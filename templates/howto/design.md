@@ -64,6 +64,7 @@ only one thing holds it. Nothing exits (the scene cuts). The entrance depends on
 | A row's leader, a bar | draws out from its start, long-tailed, 18 to 20 frames |
 | Detail lines, sources, lines under a figure | a 14 px rise, 10 frames: the quiet ones |
 | The playhead | eases both ways to its stop; the stop lands large and settles |
+| A watch scene's window | opens from 96% over 12 frames on the title edge, a hairline round it, no shadow; its lines come word by word and the newest holds the accent |
 | A split's row | word by word, like a row's label; its column's count lands large and settles each time it goes up |
 | A chapter's question | typed, a character a frame; the caret goes and the box takes the accent when it is sent, and it holds about a second more before the answer opens |
 

@@ -71,7 +71,7 @@ Tutorial episodes about a tool, in chapters, with a 9:16 Short cut from each. On
 terminal prompt whose chevron fills into a play triangle and whose caret becomes the playhead on a track with a
 stop per chapter (the opening draws it, chapter cards move the playhead, the close rolls it back into a blinking
 prompt). Scenes are `ledger`, `figure`, `bars`, `statement`, `session` (`TerminalSession` filling the frame),
-`command` and `split` (who does what, with a count under each column), and every prop is a function of `cue`, so nothing is timed by hand. Numbers live in `facts.json` with
+`command`, `split` (who does what, with a count under each column) and `watch` (a clip or a screenshot, large, in step with its own sound), and every prop is a function of `cue`, so nothing is timed by hand. Numbers live in `facts.json` with
 their source and the day they were checked. A `session` shows only what a real run printed: capture the
 commands first, and mark in `facts.json` what is captured and what is quoted. `scripts/chapters.py` writes YouTube
 chapters from the timeline (not `publish_kit.py`, which makes one per narration file). Ships as the toolkit's own

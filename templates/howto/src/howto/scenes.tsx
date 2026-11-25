@@ -3,13 +3,14 @@
  * act's field. Sizes and colours come from theme.ts only.
  */
 import React from 'react';
-import { Loop, OffthreadVideo, Img, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
+import { Freeze, Loop, OffthreadVideo, Img, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Counter, followCamera, Stage, terminalTheme, TerminalSession } from '../../../../lib/components';
 import { BRAND } from '../brand';
 import { arrive, Ground, Pen, Punch, Rail, ramp, Rise, stopAt, UnderTrack, useEnter, railGeometry, Words } from './parts';
 import { display, type Field, FIELDS, figure, label, type Layout, MONO, note, SANS, title } from './theme';
 import { ASK_SENT, ASK_START } from './timeline';
-import type { BarsProps, CommandProps, FigureProps, LedgerProps, LedgerRow, Lines, Said, ScreenProps, SessionProps, SplitProps, SplitSide, StatementProps } from './types';
+import { watchBox, watchStart } from './watch';
+import type { BarsProps, CommandProps, FigureProps, LedgerProps, LedgerRow, Lines, Said, ScreenProps, SessionProps, SplitProps, SplitSide, StatementProps, WatchProps } from './types';
 
 type Base = { L: Layout; f: Field };
 
@@ -686,5 +687,58 @@ export const Screen: React.FC<Base & ScreenProps> = ({ L, f, screen, url, path, 
   );
 };
 
-export const SCENES = { ledger: Ledger, figure: Figure, statement: Statement, bars: Bars, session: Session, command: Command, split: Split, screen: Screen };
+// ---------------------------------------------------------------- watch: a clip, large, in step with its own sound
+
+export const Watch: React.FC<Base & WatchProps> = ({ L, f, video, image, at = 0, sync, from, loop, title: head, lines = [], aspect = 16 / 9, note: foot }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const box = watchBox(L, aspect, { title: Boolean(head), lines: lines.length > 0 });
+  const start = watchStart({ at, sync, from }, fps);
+  const t = arrive(frame, at, 12);
+  const now = current(lines, frame);
+  const fill: React.CSSProperties = { width: '100%', height: '100%', objectFit: 'cover' };
+  const clip = video ? <OffthreadVideo src={staticFile(video)} muted startFrom={Math.round(start.from * fps)} style={fill} /> : null;
+  const side = L.vertical
+    ? { left: L.x, top: box.top + box.height + 56, width: L.right - L.x }
+    : { left: box.left + box.width + 64, top: box.top, width: L.right - (box.left + box.width + 64) };
+  return (
+    <>
+      {head && <SaidLine said={head} style={{ ...title(L, f), position: 'absolute', left: L.x, top: L.top, right: L.W - L.right }} thenColor={f.ink2} />}
+      <div
+        data-qc="product"
+        style={{
+          position: 'absolute',
+          left: box.left,
+          top: box.top,
+          width: box.width,
+          height: box.height,
+          borderRadius: 12,
+          overflow: 'hidden',
+          background: FIELDS.work.ground,
+          boxShadow: `0 0 0 2px ${inkAt(f, 0.16)}`,
+          opacity: Math.min(1, t * 3),
+          transform: `scale(${0.96 + 0.04 * t})`,
+          transformOrigin: 'left top',
+        }}
+      >
+        {image && <Img src={staticFile(image)} style={{ ...fill, transform: `scale(${1 + Math.min(0.06, Math.max(0, frame - at) * 0.0002)})`, transformOrigin: 'center' }} />}
+        {!clip ? null : frame < start.frame ? (
+          <Freeze frame={0}>{clip}</Freeze>
+        ) : (
+          <Sequence from={start.frame} layout="none">
+            {loop ? <Loop durationInFrames={Math.max(1, Math.round(loop * fps))}>{clip}</Loop> : clip}
+          </Sequence>
+        )}
+      </div>
+      <div style={{ position: 'absolute', ...side, display: 'flex', flexDirection: 'column', gap: L.vertical ? 22 : 28 }}>
+        {lines.map((l, i) => (
+          <Words key={i} text={l.text} at={l.at} style={{ ...label(L, f), fontSize: L.size.label * (L.vertical ? 1.25 : 1.1), lineHeight: 1.2, fontWeight: 700, color: i === now ? f.accent : f.ink }} />
+        ))}
+      </div>
+      <Foot L={L} f={f} text={foot} />
+    </>
+  );
+};
+
+export const SCENES = { ledger: Ledger, figure: Figure, statement: Statement, bars: Bars, session: Session, command: Command, split: Split, screen: Screen, watch: Watch };
 

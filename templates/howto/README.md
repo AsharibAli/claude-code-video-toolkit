@@ -84,6 +84,7 @@ of its Short as well as the episode's.
 | `command` | The one command to type, large, and what it does | typing starts on the word |
 | `split` | Who does what: two columns ("You", "Claude Code"), a running count under each | each row on its words; a column's count takes the accent and the pen when it is said (`countAt`) |
 | `screen` | A product's screen in a browser window, with a cursor and a camera (below) | every click, keystroke, page change and camera move |
+| `watch` | A clip playing large on the field (the video the episode made, a recording), or a screenshot of a tool, with a few lines beside it | the window opens on a cue, each line on its words; `sync` puts the clip's picture on a word of its own sound |
 
 A `split` row can stand for more than one thing (`count: 3` for "checks Node, uv and FFmpeg"), so the rows stay
 few and the counts stay true to what was counted. The count climbs to each row's share over a few frames, and a
@@ -93,6 +94,12 @@ without one; in a Short the two columns stack, each count at the end of its head
 A ledger row's `show` window sits under the `hero` when there is one, and in the hero's place when there isn't,
 so a ledger can show the thing without having a number to carry. One picture in the window is pushed in slowly;
 a still that follows a moving waveform reads as a clip that froze (QC's "motion stops dead").
+
+A `watch` clip is muted. To let it be heard, cut its sound into a narration file (below, "A narration file does
+not have to be the narrator") and give the scene `sync: { at: cue('its first words'), clip: <that word's seconds
+into the clip> }`: the picture then starts with the sound, wherever the timeline puts the line. Episode 4 opens
+this way, on the video it made. The window leaves the lines a column of 440 px in 16:9 and spans the frame above
+them in a Short. `image` in place of `video` shows a still, pushed in slowly.
 
 Every scene's props are a function of `cue`, so no frame number is typed by hand: `at: cue('three hundred')` is
 the frame the narrator says it. `short` on a scene gives replacement props for the 9:16 Short (titles broken by
@@ -282,6 +289,12 @@ A `session` is drawn, so it can show anything, which is the reason it has to sho
 - A number that is still moving is not narrated. A bill keeps growing until the last container has gone to sleep
   (one app here holds for ten minutes), so the total is drawn from `facts.json` and the voice says "it is on the
   bill". Read it again just before the render.
+- Measure a voice nobody has listened to. A generated line can start with a second of breath or end on a stray
+  sound, and a transcript will not show either. Print each file's level in 50 ms steps and its word times: speech
+  should start within a few tenths of a second and nothing should follow the last word. Episode 4's first video
+  had both faults in two of five lines; three retakes of each gave clean ones.
+- Count the clock from the capture files, first command to last, and say what the waits were. A number chosen
+  before the run is over ("twelve minutes") is wrong by the time a line is voiced again.
 - Nothing private on screen: no key values, account email, workspace name (it is in every Modal endpoint URL: cut
   the URL short) or home path. Read every session frame for this before the render is shown to anyone.
 
