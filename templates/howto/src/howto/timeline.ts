@@ -41,7 +41,7 @@ export type Segment =
   | { kind: 'ask'; text: string; frames: number }
   | { kind: 'close'; frames: number; hold?: boolean }
   /** A clip of the brand's ident; `over` lays the episode's name and link on it (a Short's end) */
-  | { kind: 'ident'; file: string; frames: number; over?: boolean }
+  | { kind: 'ident'; file: string; frames: number; over?: boolean; light?: boolean }
   | { kind: 'end'; frames: number };
 
 const sceneFrames = (ep: Episode, spec: SceneSpec) => Math.max(scenesOf(ep)[spec.id]?.frames ?? 0, spec.minFrames ?? 0, 30);
@@ -54,7 +54,7 @@ export const timeline = (ep: Episode, short?: number): Segment[] => {
     return [
       { kind: 'card', chapter: short, frames: CARD, instant: true },
       ...scenes.map((spec, i) => ({ kind: 'scene' as const, spec, frames: sceneFrames(ep, spec), first: i === 0 })),
-      end ? { kind: 'ident', file: end.file, frames: end.frames, over: true } : { kind: 'end', frames: END_CARD },
+      end ? { kind: 'ident', file: end.file, frames: end.frames, over: true, light: end.ground === 'light' } : { kind: 'end', frames: END_CARD },
     ];
   }
   const out: Segment[] = [];
@@ -63,7 +63,7 @@ export const timeline = (ep: Episode, short?: number): Segment[] => {
     out.push({ kind: 'scene', spec: ep.hook.scene, frames: sceneFrames(ep, ep.hook.scene), first: true, hook: true });
   }
   const opens = ident.episode?.open;
-  if (opens) out.push({ kind: 'ident', file: opens.file, frames: opens.frames });
+  if (opens) out.push({ kind: 'ident', file: opens.file, frames: opens.frames, light: opens.ground === 'light' });
   const openFrames = scenesOf(ep).open?.frames;
   out.push({ kind: 'open', frames: (openFrames ? Math.max(openFrames, OPEN_MIN) : OPEN_TITLE) - (opens ? OPEN_SKIP : 0) });
   let chapter = -1;
@@ -82,7 +82,7 @@ export const timeline = (ep: Episode, short?: number): Segment[] => {
     const said = phrasesOf(ep, 'close');
     const last = said[said.length - 1];
     out.push({ kind: 'close', frames: (last ? last.at + last.frames : 60) + LINK_HOLD, hold: true });
-    out.push({ kind: 'ident', file: closes.file, frames: closes.frames });
+    out.push({ kind: 'ident', file: closes.file, frames: closes.frames, light: closes.ground === 'light' });
   } else {
     out.push({ kind: 'close', frames: Math.max(scenesOf(ep).close?.frames ?? 0, 150) });
   }

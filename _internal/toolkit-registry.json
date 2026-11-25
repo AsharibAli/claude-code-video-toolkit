@@ -1995,7 +1995,7 @@
     },
     "manim-ident": {
       "path": "examples/manim-ident/",
-      "description": "Two idents drawn by Manim from a brand's mark.svg (optional: needs Manim), each saying what the toolkit does and ending on the flat mark: /video typed at a caret and folded into the mark, and script to voice to picture to video as one chain of morphs. Sound (key clicks, whooshes, all CC0) is placed from the events the scene writes, each click within a millisecond of its letter",
+      "description": "Two idents drawn by Manim from a brand's mark.svg (optional: needs Manim), each saying what the toolkit does and ending on the flat mark: /video typed at a caret and folded into the mark, and script to voice to picture to video as one chain of morphs. Sound (key clicks, whooshes, all CC0) is placed from the events the scene writes, each click within a millisecond of its letter. build.py renders an open and a close in 16:9 and 9:16 and adds them to a brand's ident slot",
       "stack": "manim",
       "complexity": "intermediate",
       "created": "2026-11-23"

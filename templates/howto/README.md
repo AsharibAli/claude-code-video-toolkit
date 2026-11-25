@@ -29,6 +29,7 @@ the brand `src/brand.ts` names, copies the clips to `public/ident/` and writes `
 ```bash
 uv run scripts/ident.py                          # the brand's default ident
 uv run scripts/ident.py --episode key --short clap
+uv run scripts/ident.py --episode manim --short manim   # the 2D pair: /video typed to open, script to video to close
 uv run scripts/ident.py --none                   # back to the prompt mark above
 ```
 
@@ -42,8 +43,12 @@ uv run scripts/ident.py --none                   # back to the prompt mark above
   narration files there (measure with `ffmpeg -i file.mp3 -af ebur128 -f null -`): with a voice far under it the
   ident lands much louder than the voice, and the final normalising pass pumps the quiet close up.
 
+- **Ground:** a clip says in the brand's manifest whether it is drawn on a light ground (`"ground": "light"`), and
+  the name and link a Short lays over its close take the ink that reads there. After changing the ident, look at
+  the last second of a Short.
+
 The template ships filled from `brands/video-toolkit`. With `src/ident.json` as `{}`, or `ident: false` in
-`src/episode.ts`, everything above this heading plays instead; nothing needs Blender either way, because the
+`src/episode.ts`, everything above this heading plays instead; nothing needs Blender or Manim either way, because the
 clips are already rendered.
 
 ## One conversation

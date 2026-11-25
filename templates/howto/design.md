@@ -96,9 +96,10 @@ and a soft click sound.
 
 When the brand has a mark, it heads the track in place of the chevron: its own colours on `explain`, its
 on-dark colours on `work`, one colour on `identity`. When the brand has an ident, its open clip plays before the
-opening and its close clip after the close, each a hard cut on its own dark stage; the 2D opening then starts at
+opening and its close clip after the close, each a hard cut on the clip's own ground (a dark stage, or a light
+ground when the manifest says `"ground": "light"`); the 2D opening then starts at
 the track, and the 2D close stops at the link. A Short ends on the close clip with the episode's name and the
-link at title and note size, on the title edge. The bed is silent under both clips.
+link at title and note size, on the title edge, in the ink of the field that matches the clip's ground. The bed is silent under both clips.
 
 ## Rules turned off
 
