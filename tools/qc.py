@@ -182,6 +182,42 @@ def measure_loudness(path: Path, *, target: float = YOUTUBE_LUFS,
     }
 
 
+def measure_short_loudness(path: Path, duration: float) -> dict | None:
+    """Loudness of a line too short for loudnorm's measure (a three word title): the file is read several times
+    over, so the integrated measure has enough of it to work on. Marked `short`, so the fix uses one gain."""
+    loops = max(1, math.ceil(2 * MIN_LOUDNESS_SECONDS / max(duration, 0.1)))
+    try:
+        r = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-nostats", "-stream_loop", str(loops), "-i", str(path), "-vn",
+             "-af", "ebur128=peak=true", "-f", "null", "-"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    summary = r.stderr.rsplit("Summary:", 1)[-1] if "Summary:" in r.stderr else ""
+    lufs = re.search(r"I:\s*(-?[\d.]+) LUFS", summary)
+    peak = re.search(r"Peak:\s*(-?[\d.]+) dBFS", summary)
+    value = _num(lufs.group(1)) if lufs else None
+    if r.returncode or value is None or value <= -69:  # -70 is ebur128's reading for silence
+        return None
+    return {"lufs": value, "true_peak": _num(peak.group(1)) if peak else None, "short": True}
+
+
+def gain_loudness(src: Path, dst: Path, target: float, true_peak: float, measured: dict) -> str | None:
+    """One gain and a limiter at the ceiling, for a line measured by `measure_short_loudness`."""
+    gain = target - measured["lufs"]
+    af = f"volume={gain:.2f}dB,alimiter=limit={10 ** (true_peak / 20):.3f}:level=disabled"
+    cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(src), "-af", af, "-ar", "48000"]
+    if dst.suffix.lower() == ".mp3":
+        cmd += ["-b:a", "192k"]
+    try:
+        r = subprocess.run(cmd + [str(dst)], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=600)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return str(error)
+    return r.stderr.strip()[-300:] or "ffmpeg failed" if r.returncode else None
+
+
 def normalize_loudness(src: Path, dst: Path, target: float, true_peak: float,
                        measured: dict, video: bool = False) -> str | None:
     """Second loudnorm pass using the first pass's measurements. Returns an error or None."""
@@ -466,8 +502,11 @@ def check_scene_loudness(files: list[Path], report: Report, names: dict[Path, st
     for f in files:
         dur = get_audio_duration(str(f))
         if dur is not None and dur < MIN_LOUDNESS_SECONDS:
-            continue
-        m = measure_loudness(f, target=target)
+            # A short line (a title, a sign-off) used to be left out, and a fix then left it several LU under
+            # the scenes it had just raised.
+            m = measure_short_loudness(f, dur)
+        else:
+            m = measure_loudness(f, target=target)
         if m and m["lufs"] is not None:
             levels[f] = m
     report.data["scene_loudness"] = {
@@ -1009,7 +1048,8 @@ def fix_scenes(levels: dict[Path, dict], target: float, report: Report, names: d
         if not backup.exists():  # never overwrite the true original on a re-run
             shutil.copy2(f, backup)
         tmp = f.with_name(f".qc-tmp-{f.name}")
-        err = normalize_loudness(f, tmp, target, NORMALIZE_TRUE_PEAK, m)
+        level = gain_loudness if m.get("short") else normalize_loudness
+        err = level(f, tmp, target, NORMALIZE_TRUE_PEAK, m)
         if err:
             tmp.unlink(missing_ok=True)
             report.add("error", "fix", f"{names[f]}: normalisation failed: {err}", file=names[f])
@@ -1019,8 +1059,9 @@ def fix_scenes(levels: dict[Path, dict], target: float, report: Report, names: d
         # The file's loudness warnings no longer describe it
         report.findings = [x for x in report.findings
                            if not (x["check"] == "loudness" and x.get("file") == names[f])]
+        how = "one gain, a short line; " if m.get("short") else ""
         report.add("info", "fix", f"{names[f]}: {m['lufs']:.1f} → {target:.0f} LUFS "
-                   f"(original in {backup_dir.name}/)", file=names[f])
+                   f"({how}original in {backup_dir.name}/)", file=names[f])
     return fixed
 
 
@@ -1175,8 +1216,7 @@ Examples:
         if args.skip_loudness:
             report.add("info", "loudness", "Scene loudness skipped (--skip-loudness)")
         elif files and len(levels) < len(files):
-            report.add("info", "loudness", f"Some scene loudness checks were skipped (audio is under "
-                       f"{MIN_LOUDNESS_SECONDS:g}s, silent or unreadable)")
+            report.add("info", "loudness", "Some scene loudness checks were skipped (audio is silent or unreadable)")
     if args.fix:
         report.data["fixed_scenes"] = fix_scenes(levels, args.scene_lufs, report, names)
 
