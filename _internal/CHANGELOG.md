@@ -43,6 +43,13 @@ the copy lint, a spend receipt from every paid tool, and music on your own endpo
 - **The toolkit is now Agent Video Toolkit** (`agent-video-toolkit`), formerly Claude Code Video Toolkit. Codex, Claude Code and OpenCode each made a whole video from one brief (`examples/agent-comparison-manim`), and agents with no terminal make them through `tools/video_job.py`, so the old name said less than the toolkit does. GitHub redirects the old repository address, so existing clones, forks and links keep working; to point a clone at the new address run `git remote set-url origin https://github.com/digitalsamba/agent-video-toolkit.git`. The site moved to `digitalsamba.github.io/agent-video-toolkit` and the old pages redirect. The agent skill still finds a `claude-code-video-toolkit/` folder. Thanks to Asharib Ali for proposing the name and making the case for it in #240.
 
 ### Added
+- **`templates/howto`: a `watch` scene.** A clip plays large on the field (the video an episode made, a recording), or a screenshot of a tool is shown, with a few lines beside it that land on the narration. `sync` starts the picture with a word of the clip's own sound when that sound is a narration file, so a result can be heard and seen before it is explained.
+
+- **`templates/product-demo` plays narration a scene at a time.** A scene takes `audioFile: 'scenes/01-title.mp3'` and plays it, with its captions, inside the scene. `sync_timing.py` and `qc.py` already read that field and the template ignored it, so narration made per scene was silent; one long voiceover file drifted from the scenes as soon as a duration changed. A fresh copy of the template now renders before any audio exists: the voiceover and music files its config names are left out until they are in `public/`, where the render used to stop on a 404.
+
+- **`sync_timing.py --project projects/<name>`**, so it runs from the toolkit root like every other tool. It only worked from inside the project folder.
+
+- **`music_gen.py --variations` on Modal and RunPod**, one request per take, saved as `<output>_1` to `<output>_N`.
 
 - **A spend receipt from every paid call, not only video jobs**: `voiceover.py`, `redub.py`, Scribe captions, `sixtydb_tts.py`, `music.py`, `sfx.py`, `addmusic.py`, `ideogram4.py` and cloud GPU calls run on their own append a line to `logs/media-spend.log` (provider, units, an estimate where the rate is known), so a working session can report what it spent the way a job does (#273). A wrapper that writes its own receipts sets `MEDIA_SPEND_MANAGED=1` for the tools it runs. By @AsharibAli.
 
@@ -59,9 +66,17 @@ the copy lint, a spend receipt from every paid tool, and music on your own endpo
 - **`templates/ds-release-notes` draws the room as a new team sees it**: the toolbar along the bottom (a left one reads as a customised room), title and outro on the site's page navy with its wave, and the kit pieces two release videos added: side panels, switches, inputs and dialogs, tiles that show names on hover or always, and a dashboard kit with the room settings rows. The README shows how to put one item on a Blender card.
 - **A brand's house style**: `brands/<name>/copy.md` to read and `copy.json` that `copy_lint.py --brand` enforces (spellings, product names, words it avoids, claims to check). The Digital Samba brand is read again from its site, logo and app: blue, not orange.
 
+### Changed
+
+- **`music_gen.py` uses your own endpoint by default**: Modal when `MODAL_MUSIC_GEN_ENDPOINT_URL` is set, then RunPod. The hosted ACE-Step API it defaulted to answered HTTP 410, "retired", on 2026-11-25; `--cloud acemusic` stays for the day it returns, and a 410 now says what to do. `/setup`, the `acestep` skill and the docs no longer call music free. `tools/video_job.py` still names the hosted API as its music provider and is not changed here.
+
 ### Fixed
 
 - **Music runs on your own endpoint, since the hosted ACE-Step API was retired**: api.acemusic.ai, the free default, answers HTTP 410 since 2026-11-25, and it is out of the toolkit. `music_gen.py` uses Modal when its endpoint is set, then RunPod, and with neither stops with the setup command. `--cloud acemusic` and the options only it had (`--repaint`, `--continuation`, `--thinking`, `--sample-mode`, `--guidance-scale`, `--infer-method`) are gone. Agent video jobs pick the same endpoint and quote the bed at $0.03: before, a job quoted it at $0.00 and rendered without it. The ACE-Step 1.5 weights are MIT, so commercial use of the music is free and you pay only GPU time; the docs, `/setup`, skills and the site say so.
+- **`qc.py --fix` levels a narration line under three seconds.** Short lines (a title, a sign-off) were left out of the measure, so a fix raised every other scene and left the short one about 7 LU under them. They are now measured over a few repeats and levelled with one gain and a limiter.
+
+- **`/video` on a fresh clone**: the template copy makes `projects/` first, the brand list shows the brands' real colours, narration is written a scene at a time and named in the config, and the template table points at `howto` and `lecture`. `/generate-voiceover` runs `uv run tools/voiceover.py` from the toolkit root (it said `python ../tools/voiceover.py`, which has the wrong path from a project and no `python` on many machines) and names Modal as Qwen3-TTS's default cloud. `lib/project` knows the `review` phase and the `blender` visual.
+
 - **`modal_setup.py --all` no longer rebuilds SadTalker every time**: its app file forced an image build on each deploy, so a redeploy with no changes spent 9 to 15 minutes on that one app. It now deploys in seconds like the other seven, from the image Modal already has.
 
 - **A first Manim scene trips on less.** `ToolkitMovingCameraScene` moves the camera on a narration cue, `Voice.cue()` warns when a one-word cue matches more than once, and `docs/manim.md` covers SVG marks, empty text anchors, label draw order, shared baselines and `GrowFromEdge` in place of `GrowFromBottom` (#272). By @AsharibAli.
