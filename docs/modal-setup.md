@@ -367,8 +367,8 @@ First request after idle triggers a cold start while Modal loads the model:
 
 After 60 seconds of no requests, containers scale back to zero. No charges while idle. `soulx` is the exception:
 it holds its container for 10 minutes (`scaledown_window=600`), because its first call compiles the model, and
-those minutes are billed. A talking head made on its own cost $0.27 on the bill on 2026-11-25 where the tool's
-line said $0.23.
+those minutes are billed. A six second talking head made on its own cost $0.39 on the bill on 2026-11-25 where
+the tool's line said $0.23.
 
 A cold start varies from day to day. The same Qwen3-TTS line that took 45 s on 2026-11-16 took 119 s on
 2026-11-25, and 11 s when called again straight after. Time the second call if you want to know a tool's speed.
