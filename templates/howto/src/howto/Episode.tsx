@@ -167,9 +167,11 @@ export const EpisodeVideo: React.FC<{ short?: number; episode?: string }> = ({ s
                     <br />
                     {ep.title.join(' ')}
                   </Rise>
-                  <Rise at={6} style={{ ...note(L, f), color: f.ink, marginTop: 28, whiteSpace: 'nowrap' }}>
-                    {ep.link}
-                  </Rise>
+                  {ep.link && (
+                    <Rise at={6} style={{ ...note(L, f), color: f.ink, marginTop: 28, whiteSpace: 'nowrap' }}>
+                      {ep.link}
+                    </Rise>
+                  )}
                 </div>
               )}
             </>

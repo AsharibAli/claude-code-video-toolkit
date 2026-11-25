@@ -276,8 +276,18 @@ A `session` is drawn, so it can show anything, which is the reason it has to sho
   follows, and the description says its wording differs from run to run.
 - Count from the capture. If the video says "ten things you do", `facts.json` holds the ten, and a `split` scene's
   row counts add up to the same number.
+- A sample is a thing the run made. When a row says a model makes pictures, the window beside it shows a picture
+  that model made in the capture, and `facts.json` names the file and the capture it came from. If the picture
+  has a person in it who is not real, the scene's `note` says so.
+- A number that is still moving is not narrated. A bill keeps growing until the last container has gone to sleep
+  (one app here holds for ten minutes), so the total is drawn from `facts.json` and the voice says "it is on the
+  bill". Read it again just before the render.
 - Nothing private on screen: no key values, account email, workspace name (it is in every Modal endpoint URL: cut
   the URL short) or home path. Read every session frame for this before the render is shown to anyone.
+
+`link` in `src/episode.ts` is optional. It shows under the track on the close and over a Short's end; leave it out
+(a name or an address that is about to change, a video with nowhere to send people) and neither shows one, and the
+close holds a second on its last word instead of the time a link takes to read.
 
 `open` and `close` are scene ids for the narration of the opening and the close. Both are optional: with no `open`
 lines the opening is the title for about three seconds, which is what an episode with a hook wants. Scene files sort by name, so

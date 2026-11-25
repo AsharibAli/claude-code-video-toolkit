@@ -210,7 +210,8 @@ export type Episode = {
   chapters: Chapter[];
   scenes: SceneSpec[];
   next: Lines;
-  link: string;
+  /** Under the track on the close, and over a Short's end. Leave it out and neither shows a link */
+  link?: string;
   /**
    * Before the opening: a question typed at a prompt and one scene that answers it, the most interesting thing
    * the episode has to say. The brand's ident and the title come after it. Its narration is scene id `hook`.

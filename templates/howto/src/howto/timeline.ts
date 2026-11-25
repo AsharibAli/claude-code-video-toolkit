@@ -30,6 +30,7 @@ const OPEN_TITLE = 105; // with no narration of its own the opening is the title
 const END_CARD = 75; // a Short's end card
 export const OPEN_SKIP = 30; // after an ident the 2D opening starts where its track draws: the ident has shown the mark
 const LINK_HOLD = 75; // before an ident close, the link stays this long after the last word
+const NO_LINK_HOLD = 30; // with no link to read, a beat on the last word is enough
 
 export const phrasesOf = (ep: Episode, id: string) => scenesOf(ep)[id]?.phrases ?? [];
 
@@ -81,7 +82,7 @@ export const timeline = (ep: Episode, short?: number): Segment[] => {
   if (closes) {
     const said = phrasesOf(ep, 'close');
     const last = said[said.length - 1];
-    out.push({ kind: 'close', frames: (last ? last.at + last.frames : 60) + LINK_HOLD, hold: true });
+    out.push({ kind: 'close', frames: (last ? last.at + last.frames : 60) + (ep.link ? LINK_HOLD : NO_LINK_HOLD), hold: true });
     out.push({ kind: 'ident', file: closes.file, frames: closes.frames, light: closes.ground === 'light' });
   } else {
     out.push({ kind: 'close', frames: Math.max(scenesOf(ep).close?.frames ?? 0, 150) });

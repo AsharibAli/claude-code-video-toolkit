@@ -172,7 +172,7 @@ export const ChapterCard: React.FC<Base & { index: number; of: number; text: Lin
  * The close: the playhead runs to the end, the track rolls back into the caret, the play triangle opens into a
  * prompt again and the caret blinks: your turn. "Next" rises on the narration; the link under the track.
  */
-export const Close: React.FC<Base & { chapters: number; next: Lines; link: string; nextAt: number; linkAt: number; endAt: number; runUntil?: number; hold?: boolean }> = ({
+export const Close: React.FC<Base & { chapters: number; next: Lines; link?: string; nextAt: number; linkAt: number; endAt: number; runUntil?: number; hold?: boolean }> = ({
   L,
   f,
   chapters,
@@ -199,9 +199,11 @@ export const Close: React.FC<Base & { chapters: number; next: Lines; link: strin
       <Rise at={nextAt} style={{ ...figure(L, f), position: 'absolute', left: L.x, bottom: L.H - (L.trackY - g.s - 64) }}>
         {broken(next)}
       </Rise>
-      <UnderTrack L={L} f={f} at={linkAt}>
-        <span style={{ color: f.ink }}>{link}</span>
-      </UnderTrack>
+      {link && (
+        <UnderTrack L={L} f={f} at={linkAt}>
+          <span style={{ color: f.ink }}>{link}</span>
+        </UnderTrack>
+      )}
     </>
   );
 };
