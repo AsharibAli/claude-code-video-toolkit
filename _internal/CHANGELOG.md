@@ -48,6 +48,8 @@ the copy lint, a spend receipt from every paid tool, and music on your own endpo
 
 - **`captions.py --joined` for word cues on joined narration**: transcribes each sentence clip on its own and places its words on one timeline from the decoded clip lengths and `--gap-ms`. Whisper on the joined file put a sentence's first word up to 0.9 s early, in the silence before it; a Manim or Remotion cue then missed its word (#274). By @AsharibAli.
 
+- **`templates/howto`: an episode can leave out its link.** With no `link` in `src/episode.ts` the close shows none, a Short's end card shows the episode's name alone, and the close holds one second on its last word instead of the two and a half a link takes to read.
+
 - **A Manim ident in a brand's ident slot**: `examples/manim-ident/build.py` renders `/video` typed as the open and script to voice to picture to video as the close, at 16:9 and 9:16 with sound, and adds them to `brands/<name>/ident/` beside the Blender ones (the toolkit's brand now carries `manim` with `clap` and `key`). A clip can say it is drawn on a light ground (`"ground": "light"`), and `templates/howto` lays a Short's title over it in ink that reads there. `examples/blender-ident/build.py` keeps idents it did not make.
 
 - **`tools/manim_render.py`, `lib/manim` and two examples** (optional and experimental, needs Manim): a Manim scene file rendered as a clip at 30 fps, opaque or transparent for Remotion. Scenes get narration cues from a captions file (a step that overruns its cue fails the render), a brand's colours and mark, loops that close on themselves, and notes of when each audible thing happens. `examples/manim-ident` draws two idents from a brand's SVG with sound placed from the scene; `examples/manim-diagram` builds an architecture diagram on the narration's words.
@@ -60,6 +62,7 @@ the copy lint, a spend receipt from every paid tool, and music on your own endpo
 ### Fixed
 
 - **Music runs on your own endpoint, since the hosted ACE-Step API was retired**: api.acemusic.ai, the free default, answers HTTP 410 since 2026-11-25, and it is out of the toolkit. `music_gen.py` uses Modal when its endpoint is set, then RunPod, and with neither stops with the setup command. `--cloud acemusic` and the options only it had (`--repaint`, `--continuation`, `--thinking`, `--sample-mode`, `--guidance-scale`, `--infer-method`) are gone. Agent video jobs pick the same endpoint and quote the bed at $0.03: before, a job quoted it at $0.00 and rendered without it. The ACE-Step 1.5 weights are MIT, so commercial use of the music is free and you pay only GPU time; the docs, `/setup`, skills and the site say so.
+- **`modal_setup.py --all` no longer rebuilds SadTalker every time**: its app file forced an image build on each deploy, so a redeploy with no changes spent 9 to 15 minutes on that one app. It now deploys in seconds like the other seven, from the image Modal already has.
 
 - **A first Manim scene trips on less.** `ToolkitMovingCameraScene` moves the camera on a narration cue, `Voice.cue()` warns when a one-word cue matches more than once, and `docs/manim.md` covers SVG marks, empty text anchors, label draw order, shared baselines and `GrowFromEdge` in place of `GrowFromBottom` (#272). By @AsharibAli.
 
