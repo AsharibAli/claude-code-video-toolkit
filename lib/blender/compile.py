@@ -261,6 +261,10 @@ def validate(spec, base=None):
     studio = kind == "studio"
     if st.get("door") is not None and (not isinstance(st["door"], dict) or kind not in ("desk_room", "lecture_hall", "kitchen")):
         raise SpecError('"door" is an object (it may be empty: {}), and only a desk_room has a wall to put it in')
+    if st.get("chair") is not None and (kind != "lecture_hall" or not isinstance(st["chair"], dict)
+                                        or not _board_ref(st["chair"].get("at"))):
+        raise SpecError('"chair" puts a chair in a lecture_hall behind where someone stands: {"at": {"board": [u, out]}, '
+                        '"facing": degrees}, the spot and facing of whoever sits back onto it')
     if st.get("hall") is not None and (kind != "lecture_hall" or not isinstance(st["hall"], dict)):
         raise SpecError('"hall" dresses a lecture_hall (rows, windows, lights): an object, which may be empty: {}')
     if isinstance(st.get("hall"), dict):
@@ -629,7 +633,10 @@ def build(spec, args):
                                     float(c.get("facing", 0)))
         room = LectureHall(st.get("palette"), walls=bool(st.get("walls", True)), door=door, board=st.get("board"),
                            image=picture, strength=float((st.get("board") or {}).get("brightness", 1.0)) * 2 ** -exposure,
-                           table=st.get("table"), scale=scale, hall=st.get("hall"), lights=st.get("lights", "on"))
+                           table=st.get("table"), scale=scale, hall=st.get("hall"), lights=st.get("lights", "on"),
+                           chair=({"at": board_floor(rect, scale, *st["chair"]["at"]["board"]),
+                                   "facing": float(st["chair"].get("facing", 0)), "thigh": who.thigh,
+                                   "fit": who.furniture()["chair"]} if st.get("chair") else None))
         _resolve_board(spec, room, cast)
         kit.hall = {"scale": scale, "stature_m": round(who.stature(), 3),
                     "board_m": {k: round(v, 3) for k, v in room.board.items()}}

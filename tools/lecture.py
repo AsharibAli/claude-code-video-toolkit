@@ -538,7 +538,7 @@ def spec_for(project: Path, lec: dict, tl: dict, words: Words, spans, i: int, no
             t += lr["every"]
         else:
             t += 0.7
-    if last and r["close"]:  # chalk down on the table (just out of frame), hands dusted, a look and a smile
+    if last and r["close"] is True:  # chalk down on the table (just out of frame), hands dusted, a look and a smile
         beats += [{"at": round(end + 0.3, 3), "do": "put_down", "prop": "chalk", "hand": chalk, "dur": 0.75},
                   {"at": round(end + 1.95, 3), "do": "dust_hands", "dur": 1.15},
                   {"at": round(end + 3.0, 3), "do": "look_at", "target": "camera", "dur": 0.4},
@@ -551,11 +551,15 @@ def spec_for(project: Path, lec: dict, tl: dict, words: Words, spans, i: int, no
     table = {**table_of(st), "hidden": True, "cup_on": True}
     if lec.get("opening") and not r["close"]:  # (no table where the walk in goes: it is only there for the close)
         table = False
+    if r["close"] == "table" and not last:  # (the last segment's own beats put the chalk down: the table is its clip's)
+        table = False
     spec = {
         "title": f"{sid} ({seg['id']})", "fps": fps, "resolution": f"{w}x{h}", "engine": "eevee", "transparent": True,
         "clock": round((f0 - pre_f) / fps, 4), "master_start_frame": f0 - pre_f,
         "look": {"view": "Standard", "exposure": -0.9},
         "set": {"kind": "lecture_hall", "walls": False, "table": table, **({"door": {}} if opening else {}),
+                # (a chair behind their mark, for a sit_down beat: in every clip, so it is there at every join)
+                **({"chair": {"at": {"board": list(st["stand"])}, "facing": st["facing"]}} if st.get("chair") else {}),
                 **({"lights": "off"} if opening and opening.get("lights") == "switch" else {})},
         "cast": [{"id": "presenter", "from": str(rel), "posture": "stand",
                   "at": {"door": opening["behind"]} if opening else {"board": list(st["stand"])},

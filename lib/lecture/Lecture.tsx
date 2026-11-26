@@ -117,14 +117,22 @@ const strokePath = (item: BoardItem, seed: number): string => {
 /** One segment's items on the board, chalked on their words, wiped before the next segment. */
 const SegmentBoard: React.FC<{ L: LectureTimeline; lecture: Lecture; n: number; custom: Custom; written?: number; until?: number }> = ({ L, lecture, n, custom, written, until }) => {
   const seg = lecture.segments[n];
+  // a heading stays up through the segments after it that are marked `continues`: the board under it is wiped
+  // for each, the heading with the last of them
+  let last = n;
+  while (seg.heading && lecture.segments[last + 1]?.continues) last += 1;
+  const from = written ?? (n === 0 && L.first > 0 ? L.first : L.S(n) - 12);
+  const heading = seg.heading ? (
+    <Chalk x={HX} y={HB} size={SIZE.l} at={written !== undefined ? -100 : L.S(n) - 4} quiet={written !== undefined}>{seg.heading}</Chalk>
+  ) : null;
   // `written`: the frame a short starts on, with this segment's heading already up (its first frame is the cover)
   return (
-    <Seg from={written ?? (n === 0 && L.first > 0 ? L.first : L.S(n) - 12)} to={until ?? L.N(n) - 20}>
+    <>
+    {last > n && until === undefined ? <Seg from={from} to={L.N(last) - 20} quiet>{heading}</Seg> : null}
+    <Seg from={from} to={until ?? L.N(n) - 20}>
       {/* after the room shots, the title they showed on the wall is still up, and goes with the first segment */}
       {n === 0 && L.first > 0 ? <Title lecture={lecture} /> : null}
-      {seg.heading ? (
-        <Chalk x={HX} y={HB} size={SIZE.l} at={written !== undefined ? -100 : L.S(n) - 4} quiet={written !== undefined}>{seg.heading}</Chalk>
-      ) : null}
+      {last > n && until === undefined ? null : heading}
       {(seg.board ?? []).map((item, k) => {
         const at = L.at(n, item.at);
         if (item.chalk !== undefined) {
@@ -146,6 +154,7 @@ const SegmentBoard: React.FC<{ L: LectureTimeline; lecture: Lecture; n: number; 
         return null;
       })}
     </Seg>
+    </>
   );
 };
 

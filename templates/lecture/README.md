@@ -92,6 +92,9 @@ frame (the chalk, the windows, the acting) is looked up from the captions, so no
   at a board pixel; in a window it becomes a gesture to the hall, so the inset keeps their face), `look` (at the
   lens, with a face: `happy`, `content`, `worried`, `neutral`), or `beat` with any verb from the blender skill.
   Two beats that would use the same arm at once: the later one is dropped, and `specs` says so.
+- **A heading that stays up**: `"continues": true` on a segment (with no heading of its own) keeps the heading of
+  the segment before it while the board under it is wiped. A long section is then several short segments, each
+  with its own audio file and a clean board, under one heading. There is no turn to the board at such a join.
 - **The heading**: chalked as each segment starts, while they turn to it. That turn starts in the clip before
   (`rules.carry`), so the clips join in the middle of a move, not on a stance they return to each time.
 
@@ -109,6 +112,17 @@ pane's title and source line that is the five sizes a video should hold (the `vi
 
 The hall is sized by the presenter: a fitted character of 2.25 m and one of 1.65 m stand at the same size beside
 the board, and `check` fails a clip if the presenter hides more than 10% of the board.
+
+`"staging": {"chair": true}` puts a wooden chair behind the presenter's mark in every clip, so a segment's acting
+can sit them down and stand them up on its words: `["and it runs", "beat", {"do": "sit_down", "dur": 1.8}]`, later
+`{"do": "stand_up", "dur": 1.7}`. The board camera shows them from the chest up, so sitting reads as the lean and
+the drop of the head and shoulders; the chair itself shows only in the opening and the closer shots. Give the
+seated stretch its own `look_at` beats (at the board, every four seconds or so), or the looks out at the hall go on
+as if they were standing. A silence to sit through (a clip playing in a pane) is silence in that segment's audio:
+voice the two halves, join them with the gap (ffmpeg `anullsrc`), caption the joined file.
+
+`rules.close` may also be `"table"`: the hidden table is in the last clip only and nothing is acted for you, so the
+last segment's own beats put the chalk down and dust the hands on its words (`put_down`, then `dust_hands`).
 
 `rules.close` (off by default) ends the last segment with the chalk put down on a hidden table, the hands dusted,
 a look and a smile. The table's place (`staging.table`) has to suit the presenter's arms: on the two bodies it was
