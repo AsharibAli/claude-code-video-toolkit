@@ -441,6 +441,7 @@ uv run tools/qc.py --project projects/my-video --layout         # Remotion: text
 uv run tools/contact_sheet.py out/video.mp4                      # one frame per scene, to look at before delivering
 uv run tools/captions.py projects/my-video/public/audio/scenes  # word captions aligned to the script .txt
 uv run tools/captions.py public/audio/scenes --srt --vtt        # also subtitle files, timed per scene audio
+uv run tools/captions.py --help                                 # --joined: exact word times when one narration file is sentence clips joined with a gap
 uv run tools/cutdown.py --input out/video.mp4 --platform shorts  # 16:9 -> 9:16, blur-fit
 uv run tools/cutdown.py --input talk.mp4 --platform shorts --mode track   # follow one face (uv sync --extra vision)
 uv run tools/highlights.py --video talk.mp4 --transcript words.json --seconds 45 --output reel.mp4 --save-plan edit.json
