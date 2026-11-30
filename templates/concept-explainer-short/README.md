@@ -123,6 +123,12 @@ Alternate cards and motion so the viewer gets a pattern interrupt every
 - `maxWpm` is the pacing safety net: rushed takes are slowed in place with
   pitch-preserving atempo. gen_vo.py prints per-scene wpm either way.
 - `provider: "elevenlabs"` also works (uses your configured voice).
+- **Your own MP3s**: `provider: "manual"` for audio made outside the toolkit,
+  such as a library voice your ElevenLabs plan won't serve over the API. Put
+  `audio/scenes/{id}_{slug}.mp3` per scene, voiced from exactly that scene's
+  text (gen_vo.py writes it to the matching `.txt`). gen_vo.py calls no API,
+  never deletes the files, names any missing ones, and writes
+  `vo_durations.json` from their real lengths. `maxWpm` does not touch them.
 - **Brand voice**: set `"brand": "my-brand"` to take the voice from
   `brands/my-brand/voice.json` (voiceId and settings) instead of the ambient
   config. Works with any provider, and pairs with a brand's palette so one
@@ -148,6 +154,9 @@ the bottom rows of Ideogram list cards. Set `enabled: false` to skip.
 on CPU. Set an explicit name (`"base"`, `"small"`, `"turbo"`, …) to override —
 e.g. `"base"` on a GPU with less than ~6GB. Only timing comes from whisper, so
 a bigger model buys tighter word boundaries, not different caption text.
+
+`language` is the narration's whisper code (`"en"` by default, `"de"` for
+German, and so on). Set it to the language you narrate in, or word timings drift.
 
 ## Re-rendering
 

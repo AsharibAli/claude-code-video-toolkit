@@ -52,7 +52,7 @@ except ImportError as e:
 HERE = Path(__file__).resolve().parent
 TEXT_CACHE = HERE / ".text_cache"
 
-CONFIG = json.loads((HERE / "config.json").read_text())
+CONFIG = json.loads((HERE / "config.json").read_text(encoding="utf-8"))
 FMT = CONFIG["format"]
 PALETTE = CONFIG["palette"]
 CAPTIONS = CONFIG.get("captions", {})
@@ -358,7 +358,7 @@ def estimate_duration(text: str) -> float:
 
 
 def build() -> None:
-    doc = json.loads((HERE / "scenes.json").read_text())
+    doc = json.loads((HERE / "scenes.json").read_text(encoding="utf-8"))
     scenes = doc["scenes"]
     title_card = doc.get("titleCard") or None
     dur_path = HERE / "vo_durations.json"
@@ -468,4 +468,6 @@ def build() -> None:
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):   # Windows consoles default to cp1252
+        stream.reconfigure(encoding="utf-8", errors="replace")
     build()
