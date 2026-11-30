@@ -11,6 +11,11 @@ All notable changes to Agent Video Toolkit (claude-code-video-toolkit before v0.
 ### Added
 
 - **Lecture segments can continue a heading, sit and close at a table**: `"continues": true` on a segment keeps the heading up and wipes only the board under it, `staging.chair` with `sit_down` and `stand_up` beats seats the presenter, and `rules.close: "table"` puts the chalk down on a table to end. `templates/lecture/README.md` has the fields and a section of lessons from a lecture with a screen recording and a late change; `docs/timing.md` says to count words as the voice speaks them.
+- **concept-explainer-short takes your own MP3s and narrates in any language**: `voice.provider: "manual"` builds from scene MP3s made outside the toolkit (a library voice a free ElevenLabs plan won't serve over the API), names any that are missing and refuses `--force`; `captions.language` passes the narration's language to whisper, which was fixed to English (#287). By @atabozkurtyunus-ops.
+
+### Fixed
+
+- **concept-explainer-short no longer renders silent when every scene MP3 already exists**: `gen_vo.py` returned early without writing `vo_durations.json`, so `build.py` fell back to estimated timings with no audio and no error; it now measures the files. `config.json` and `scenes.json` are read as UTF-8 and console output no longer fails on Windows (#287). By @atabozkurtyunus-ops.
 
 ---
 
