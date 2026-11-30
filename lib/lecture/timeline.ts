@@ -53,6 +53,8 @@ export type Segment = {
   closes?: unknown[];
   gap_after?: number;
   carry?: boolean;
+  /** The heading of the segment before stays up: this one wipes the board under it and has no heading of its own. */
+  continues?: boolean;
 };
 
 export type Lecture = {

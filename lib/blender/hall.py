@@ -16,6 +16,7 @@ board itself (`board_point`, `board_floor`, `board_camera`), which holds whateve
 """
 from __future__ import annotations
 
+import math
 import random
 
 import bmesh
@@ -87,8 +88,9 @@ def board_floor(rect: dict, scale: float, u, out) -> list:
 class LectureHall(DeskRoom):
     def __init__(self, palette: dict | None = None, walls: bool = True, door: dict | None = None,
                  board: dict | None = None, image=None, strength: float = 1.0, table: dict | None = None,
-                 scale: float = 1.0, hall: dict | None = None, lights: str = "on"):
+                 scale: float = 1.0, hall: dict | None = None, lights: str = "on", chair: dict | None = None):
         self.door_cfg, self.door, self.handle = door, None, None
+        self.chair_cfg, self.seat, self.chair_back = chair, None, None
         # "off": the hall starts dark, lit by its windows and the corridor, until a `lights` beat switches it on
         # (the ceiling lights and the hall's own fill in banks front to back, the presenter's lights with the
         # front bank). Built split into banks only then, so a hall that is lit from the start is as it was.
@@ -162,6 +164,8 @@ class LectureHall(DeskRoom):
         self.table_top = None
         if table is not False:  # (False: no table at all, as in a lecture that never puts its chalk down)
             self._table()
+        if chair:
+            self._chair()
         self._props()
         if table is False:
             for ob in (self.cup_table, self.chalk_table, *self.cup_table.children):
@@ -487,6 +491,27 @@ class LectureHall(DeskRoom):
                 cyl("table_leg", 0.02, h - 0.04, M["metal"], loc=(x + sx * (w / 2 - 0.05), y + sy * (d / 2 - 0.05),
                                                                  (h - 0.04) / 2))
 
+    def _chair(self):
+        """A wooden chair behind where the presenter stands, for a `sit_down` in the middle of a lecture: its seat
+        a thigh's length behind the spot (`at`, a floor point) of someone facing `facing` degrees there, at their
+        own knee height (`fit`, as a desk room's chair is fitted). It is drawn in a transparent clip too."""
+        c, M = self.chair_cfg, self.m
+        yaw = R(float(c.get("facing", 0)))
+        back = float(c.get("thigh", 0.45))
+        x = c["at"][0] - math.sin(yaw) * back
+        y = c["at"][1] + math.cos(yaw) * back
+        ch = self.chair = empty("chair", None, (x, y, 0))
+        ch.rotation_euler = (0, 0, yaw)
+        seat_z = 0.5 + float(c.get("fit", 0.0))
+        self.seat = box("seat", (0.46, 0.44, 0.045), M["wood"], ch, (0, 0.05, seat_z), bevel=0.012)
+        self.chair_back = box("chair_back", (0.44, 0.04, 0.16), M["wood"], ch, (0, 0.27, seat_z + 0.42),
+                              (R(-8), 0, 0), bevel=0.01)
+        box("chair_rail", (0.4, 0.025, 0.04), M["wood"], ch, (0, 0.265, seat_z + 0.2), (R(-8), 0, 0), bevel=0.006)
+        for sx in (-0.2, 0.2):
+            cyl("chair_leg", 0.018, seat_z, M["wood"], ch, (sx, -0.14, seat_z / 2), seg=12, smooth=True)
+            cyl("chair_leg_back", 0.02, seat_z + 0.5, M["wood"], ch, (sx, 0.25, (seat_z + 0.5) / 2), (R(-4), 0, 0),
+                seg=12, smooth=True)
+
     CUP_H, CUP_R = 0.115, 0.045
 
     def _cup(self, name):
@@ -573,7 +598,8 @@ class LectureHall(DeskRoom):
         raise ValueError("a lecture hall has no desk to pull a chair in to")
 
     def solids(self) -> list:
-        return ([(self.table_top, 0.0)] if self.table_top else []) + ([(self.leaf, 0.0)] if self.door else [])
+        return (([(self.table_top, 0.0)] if self.table_top else []) + ([(self.leaf, 0.0)] if self.door else [])
+                + ([(self.seat, 0.03), (self.chair_back, 0.02)] if self.seat else []))
 
     def screen_center(self) -> Vector:
         b = self.board

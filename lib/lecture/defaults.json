@@ -48,7 +48,7 @@
   "close_min": 1.5,
   "close_gap": 2.0,
   "note_closes": "a segment's \"closes\": [{\"in\": \"words\", \"out\": \"words\", \"type\": \"closeup\"}] cuts to a second camera on the presenter from one phrase to another (`out` defaults to the segment's last word): a `closeup` or a `medium`, placed round them as tools/blender_render.py places a shot of that type (`az`, `dist`, `h`, `lens`, `push`, `dof` override it), rendered with the hall behind them and played over the board for those frames. The cut is `close_lead` frames before the word; a close is at least `close_min` seconds, `close_gap` seconds from the next, and never while the camera is in a window or the heading goes up.",
-  "note_close": "true: after the last word the chalk goes down on a hidden table in front of the presenter (staging.table), the hands are dusted, a look and a smile. Off by default: place the table for your presenter first (`tools/lecture.py check` says if a hand is short of it or the body goes into it)"
+  "note_close": "\"table\": the hidden table is in the last clip only and nothing is acted for you, so the last segment's own beats put the chalk down and dust the hands on its words. true: after the last word the chalk goes down on a hidden table in front of the presenter (staging.table), the hands are dusted, a look and a smile. Off by default: place the table for your presenter first (`tools/lecture.py check` says if a hand is short of it or the body goes into it)"
  },
  "staging": {
   "stand": [
@@ -71,6 +71,8 @@
    ],
    "height": 0.82
   },
+  "chair": false,
+  "note_chair": "true: a wooden chair stands behind the presenter's mark in every clip, so a segment's acting can sit them down and stand them up ([\"words\", \"beat\", {\"do\": \"sit_down\", \"dur\": 1.8}] and stand_up). The board camera shows them from the chest up, so the chair itself is under the frame; the opening and the closer shots show it",
   "chalk": "left",
   "lens": 108,
   "window": [

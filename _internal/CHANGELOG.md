@@ -8,6 +8,10 @@ All notable changes to Agent Video Toolkit (claude-code-video-toolkit before v0.
 
 ## Unreleased
 
+### Added
+
+- **Lecture segments can continue a heading, sit and close at a table**: `"continues": true` on a segment keeps the heading up and wipes only the board under it, `staging.chair` with `sit_down` and `stand_up` beats seats the presenter, and `rules.close: "table"` puts the chalk down on a table to end. `templates/lecture/README.md` has the fields and a section of lessons from a lecture with a screen recording and a late change; `docs/timing.md` says to count words as the voice speaks them.
+
 ---
 
 ## 2026-11-29 (v0.31.0)
