@@ -158,6 +158,15 @@ export const form = (cue: Cue): ScreenProps => {
 - **People.** If the screen shows people who are not real, set `note: 'People shown are AI-generated'`. It sits
   over the picture's corner; `{ text, until }` takes it away on a cue when the people leave the screen.
 
+- **More than the product in the window.** The `screen` is your own React, so a scene can draw over the kit what
+  a recording could not show: a card of the source a screen came from, a click target's rectangle with its
+  numbers, the cursor's path. Draw them on the kit's canvas (children of the screen, `zIndex` under 100 so the
+  cursor stays on top) and they zoom with the camera. The window's `note` sits over its bottom right corner:
+  leave it off a scene whose screen has something there (a toast, a save bar, a card).
+- **`scripts/timeline.mjs` reads an episode whose scenes import a kit.** `chapters.py` and `stills.py` bundle
+  `src/episode.ts` outside Remotion; packages a kit or `lib/components` imports are found in the project's
+  `node_modules`.
+
 Before rendering, look at a still at each click frame: a target is easily 20 px off.
 `uv run scripts/stills.py --at "form@schedule a call@0,form@give@0"` takes stills on cues and tiles them. Then
 `qc.py --layout` on the composition: the window is marked `data-qc="product"`, so the product's own small text is

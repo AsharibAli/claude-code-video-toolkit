@@ -31,9 +31,14 @@ All notable changes to Agent Video Toolkit (claude-code-video-toolkit before v0.
 
 - **A Manim ident in a brand's ident slot**: `examples/manim-ident/build.py` renders `/video` typed as the open and script to voice to picture to video as the close, at 16:9 and 9:16 with sound, and adds them to `brands/<name>/ident/` beside the Blender ones (the toolkit's brand now carries `manim` with `clap` and `key`). A clip can say it is drawn on a light ground (`"ground": "light"`), and `templates/howto` lays a Short's title over it in ink that reads there. `examples/blender-ident/build.py` keeps idents it did not make.
 
+### Docs
+
+- **Synthetic UI demos of an app that is not yours, and an x-ray of the demo**: the `synthetic-ui-demo` skill says how to demo an open source app from its source (licence and logo, what to say on screen, what to keep out of shot) and how to keep a second mode of the demo that draws the canvas, click targets, cursor path and word times. The how-to README says what a `screen` scene can draw over its kit.
+
 ### Fixed
 
 - **The ProPainter Modal app reads a frame rate without `eval()`**: the rate ffprobe reports is parsed as a fraction, and a rate of `0/0` falls back to 30 instead of stopping the job (#303).
+- **`templates/howto`: chapters and stills work for an episode with screen scenes.** `scripts/timeline.mjs` could not read an episode whose scenes import a screen kit or `lib/components` (`Could not resolve "remotion"`), so `chapters.py` and `stills.py` failed. It now finds those packages in the project's `node_modules`.
 
 - **concept-explainer-short no longer renders silent when every scene MP3 already exists**: `gen_vo.py` returned early without writing `vo_durations.json`, so `build.py` fell back to estimated timings with no audio and no error; it now measures the files. `config.json` and `scenes.json` are read as UTF-8 and console output no longer fails on Windows (#287). By @atabozkurtyunus-ops.
 - **Fitted characters' hands hang clear of the body in every hand shape**: the rig set how far an arm hangs out with the relaxed hand alone and measured against the body's vertices, so a fist or a grip on a broad figure sat up to 4 cm inside a tunic. It now measures every hanging shape, with the hand at the angle it hangs at, against the body's faces. Fitted arms hang one to two degrees wider.
