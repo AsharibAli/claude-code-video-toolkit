@@ -1071,7 +1071,7 @@
     },
     "pick_takes": {
       "path": "tools/pick_takes.py",
-      "description": "Choose the best take per phrase from several voiceover runs: score = pitch spread minus a pace penalty outside 140-170 wpm; copies winners (+ .txt) to the output, slows only a winner over --max-wpm, never below --min-tempo; --json writes takes.json with every candidate",
+      "description": "Choose the best take per phrase from several voiceover runs: score = pitch spread minus a pace penalty outside 140-170 wpm (pace over the spoken span, not the file's length); copies winners (+ .txt) to the output, slows only a winner over --max-wpm, never below --min-tempo; --json writes takes.json with every candidate",
       "usage": "uv run tools/pick_takes.py --takes-dir public/audio/takes --output public/audio/scenes [--json]",
       "status": "beta",
       "category": "project",
@@ -1079,10 +1079,11 @@
       "options": {
         "pace-min/pace-max": "comfortable band, default 140-170 wpm",
         "max-wpm": "stretch a winner above this (default 170)",
-        "min-tempo": "stretch floor (default 0.9)"
+        "min-tempo": "stretch floor (default 0.9)",
+        "floor/ceiling": "pitch range in Hz, default 60-350 for a low voice; 100 and 500 for a voice whose median is over about 160 Hz"
       },
       "created": "2026-10-28",
-      "updated": "2026-10-28"
+      "updated": "2026-11-30"
     },
     "pick_music": {
       "path": "tools/pick_music.py",
