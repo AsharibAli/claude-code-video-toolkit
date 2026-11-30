@@ -442,7 +442,7 @@ export const Bars: React.FC<Base & BarsProps> = ({ L, f, title: head, bars, limi
         )}
       </svg>
       {limit && (
-        <div style={{ ...label(L, f), position: 'absolute', right: L.W - L.right, top: y(limit.value) - L.size.label * 1.6, color: summing ? f.accent : f.ink, fontWeight: 700, opacity: limitOn }}>
+        <div style={{ ...label(L, f), position: 'absolute', ...(limit.side === 'left' ? { left: L.x } : { right: L.W - L.right }), top: y(limit.value) - L.size.label * 1.6, color: summing ? f.accent : f.ink, fontWeight: 700, opacity: limitOn }}>
           {limit.label}
         </div>
       )}
@@ -588,7 +588,8 @@ export const Command: React.FC<Base & CommandProps> = ({ L, f, command, at, line
   const frame = useCurrentFrame();
   const typed = Math.max(0, Math.min(command.length, Math.floor((frame - at) / 3) + 1));
   const blinkOn = frame < at + command.length * 3 || Math.floor(frame / 15) % 2 === 0;
-  const size = L.size.figure;
+  // a long command is set smaller so it fits the frame (a Short is narrow): the prompt, the command and the caret
+  const size = Math.min(L.size.figure, (L.right - L.x) / ((command.length + 3.2) * 0.6));
   return (
     <>
       <Ground L={L} f={f} />

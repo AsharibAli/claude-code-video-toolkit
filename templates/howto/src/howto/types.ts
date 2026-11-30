@@ -74,8 +74,11 @@ export type BarsProps = {
   title?: { text: Lines; at: number };
   /** A bar grows on `at` (the month's word) and shows its value on `valueAt` (the amount's word) */
   bars: { label: string; value: number; at: number; valueAt?: number; sub?: { text: string; at: number } }[];
-  /** A line across the chart (a limit, a free allowance) */
-  limit?: { value: number; label: string; at: number };
+  /**
+   * A line across the chart (a limit, a free allowance). Its label sits over the line's right end; `side: 'left'`
+   * moves it when a bar's value lands under it there
+   */
+  limit?: { value: number; label: string; at: number; side?: 'left' | 'right' };
   format: (n: number) => string;
   note?: string;
   /** Last line, after the bars: what they add up to */

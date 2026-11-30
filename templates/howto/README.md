@@ -86,6 +86,15 @@ of its Short as well as the episode's.
 | `screen` | A product's screen in a browser window, with a cursor and a camera (below) | every click, keystroke, page change and camera move |
 | `watch` | A clip playing large on the field (the video the episode made, a recording), or a screenshot of a tool, with a few lines beside it | the window opens on a cue, each line on its words; `sync` puts the clip's picture on a word of its own sound |
 
+A `bars` limit label sits over the right end of its line; give the limit `side: 'left'` when a bar's value lands
+under it there (two bars, the second near the limit). A `command` longer than the frame is set smaller to fit, so
+a long slash command still reads whole in a Short.
+
+When the narrator is a cloned voice, `docs/voiceover.md` ("Clone Prosody") has what a whole episode in one taught:
+four takes, pace measured over the spoken span, a ceiling the voice can reach, a reworded line where every take
+rushes, and silence cut by level.
+`scripts/accent.py` is for a British voice and is skipped.
+
 A `split` row can stand for more than one thing (`count: 3` for "checks Node, uv and FFmpeg"), so the rows stay
 few and the counts stay true to what was counted. The count climbs to each row's share over a few frames, and a
 row can carry a `detail` line that lands on its own words (`detailAt`): a pointer, a condition, what the row is made of. A column holds six rows beside a title in 16:9 and eight
