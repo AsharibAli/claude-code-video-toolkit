@@ -51,6 +51,11 @@ Timing is critical. Keep these guidelines in mind:
 
 Before writing scripts, budget words per scene:
 
+Count the words as they are spoken, not as they are written. A figure is several words to the voice: "2,920" is
+four, a ticket key read as a pair ("99 33") is two or three, and spelled letters (A P I) are one each. A script full
+of numbers, keys and abbreviations runs about a fifth longer than its written word count says (a sprint review
+budgeted at 8:18 voiced at 10:15, at the same pace). Write the voice's text first and count that.
+
 ```
 Target duration × 2.5 = word budget (at standard pace)
 Pause seconds × 2.5 = words to subtract from budget

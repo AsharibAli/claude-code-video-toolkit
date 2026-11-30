@@ -226,3 +226,29 @@ Every layout number is under `"short"` in `lib/lecture/defaults.json`, and any o
   with `process.cwd()` (with `__dirname` it pointed elsewhere and the bundle could not find the package).
 
 The sounds in `public/audio/sfx/` are CC0 recordings from Freesound; each has its `.attribution.txt`.
+
+## What a lecture with a screen recording and a late change taught
+
+- **A screen recording in a pane** reads only if its text is large enough at board size. Crop it to the column where
+  things happen and pan the crop as the action moves (ffmpeg `crop` with `y` as an expression of `t`). Then look at
+  the cropped clip a frame a second from its first frame: a crop made for the answer can cut off where the action
+  starts (a question typed in a box at the bottom), and the pane opens blank.
+- **Screen recordings often have a variable frame rate.** Frame numbers in the file do not map to seconds (273
+  frames in 20.6 s in one case). Find moments by timestamp (`ffprobe -show_entries packet=pts_time`) and time the
+  crop in seconds; `fps=30` before the crop makes the output constant.
+- **The presenter sitting down** (`staging.chair`, then `sit_down` and `stand_up` beats) shows on the board camera
+  as a lean and a drop, since it frames them from the chest up. The chair itself shows in the opening and in closer
+  shots.
+- **A closer shot shows the board behind the head.** A long chalk line written just before it sits blurred beside
+  the face. Look at a still of the closer shot after any change to the board's words near it.
+- **One spoken line changed after the render** costs one segment: replace its `.txt`, voice and caption that file,
+  then `timeline`, keep a copy of `blender/presenter/`, run `specs` and compare. Only the specs that differ need
+  `render --ids`. Segments before it keep their start times, so cue files made from the timeline change only from
+  that segment on. Re-run `boards` first when the segment has a closer shot.
+- **An offset on a phrase counts from the phrase's first word** unless the cue has `"edge": "end"`. Something that
+  should land after a line (a screenshot, a sound) placed on the last phrase without it lands under the words.
+- **A recording shown full screen** is a window on its pane: the camera goes into the board and the presenter
+  stays as the inset. Drop a sit-down from that stretch, since the presenter would sit behind the inset.
+- **A timeline for another tool** (cue times for a bot, chapters) should not be written to `out/timeline.json`:
+  `qc.py --project` reads that name as the lecture's own timeline and reports an error.
+
