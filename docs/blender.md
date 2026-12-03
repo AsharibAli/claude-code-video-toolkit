@@ -643,6 +643,29 @@ rig, so the same verbs and shots work on it. The pattern, one step each:
    finger its bones and puts them back. If it says it found no fingers, check the tolerance before giving up:
    with a sleeve near skin's hue the hand ran up the arm and the fingers were lost in it (`"hue": 0.05` found
    five on a body that gave none at 0.1).
+   **Hands drawn nearer to life: which finger is the thumb.** The thumb is found as the finger whose web is
+   deepest. On a slim realistic hand the little finger's web can be as deep (6.3 cm from the wrist against the
+   thumb's 7.1, on a hand of 17): the little finger was taken for the thumb, the palm was read off it, and the
+   hand was seated back to front and bent out at the wrist, its fingers curling away from the leg. Where the
+   two deepest webs are within a tenth of the hand of each other, the thumb is now the one that points away
+   from the other three fingers, and the fit says so. The fit's line for the hand it kept now ends with how far
+   the thumb stands off the palm and how the fingers curl: a "left-arm hand, which is a right hand" with the
+   thumb under 10% off the palm is a warning, and `"side_from_arm": true` in `hands` then takes each hand as
+   the one its arm says (for a thumb held out level with the palm, which reads as on either side of it).
+   **The hands' surface is the body's.** A generator's own material can come with metallic at 1 and no map
+   (Tripo's does). A body whose material was set matt when its head was joined on then had hands that drew as
+   dark metal beside it in plain light, though the two textures matched. The fit sets the hands' metallic,
+   roughness and specular to the body's where both are plain numbers, and prints what it changed.
+   **A wide cuff stays with the forearm.** `"cuff_with_forearm": true` in `hands`: what the body still has on
+   a hand's bones once its own hands are off is the end of the sleeve, and a wide cuff that turns with the
+   wrist is cut by the hand inside it (creases at its edge, skin through the cloth in slits, 45% of the last
+   6 cm of one cuff on the hand's bones). With the setting that cloth goes to the forearm (2.5% left) and the
+   cuff is a stiff ring the hand turns in. Not for a bare arm.
+   **A body in an A-pose stands relaxed once its hands have bones.** Kept whole on one bone, open hands hang
+   as they were made: palms back, fingers apart, on a wrist joint read off a still (one was 5.6 cm from the
+   cuff, out in the hand, so the hand bent at its knuckles and its heel stayed in the sleeve). Naming the
+   body's own model as the hands model is the setting: the wrist joint goes to the cuff, the hand hangs palm
+   to the leg with the fingers curled, and the arm tips out only as far as that hand needs.
    **A dark sleeve of skin's own hue.** Dark brown wool was 0.04 from pale skin, nearer than the skin's own
    spread: at a `hue` of 0.05 the hand ran up the sleeve, and at 0.03 it came back in shreds, since parts of
    the skin itself were left out. `"light": 0.6` (or `"donor_light"` for the hands model alone) also leaves out
@@ -1285,6 +1308,22 @@ the plates, toward a style frame the owner supplied. The modules are project-lev
   bpy.data.node_groups.new(name, "CompositorNodeTree")`, an output socket made with
   `tree.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")`, a `NodeGroupOutput`
   node, and the filter's settings are inputs (`Size`, `Type`, `Sharpness`), not properties.
+- **A camera that follows a head is keyed on every frame.** A close camera keyed to the head's place every
+  other frame is on the head at the keys and off it between them. In a walk the face sat one to two pixels off
+  its path on alternate frames, which the owner saw as a shimmer on the face and which looked like a fault in
+  the paint. With planes, grain and strokes each turned off the flicker measured the same; the head's place in
+  the picture did not. The check: the head's place in the picture on each frame, four differences over 16, is
+  the part that goes one way on one frame and back on the next (0.43 px a frame in the walk before, 0.04
+  after).
+- **No carved planes and no rim light round the eyes.** A carved plane's edge across a socket is a hard dark
+  patch under an eye, and where it falls moves with any change to the mesh. The planes' share fades to nothing
+  within 2 to 4.5 cm of each eye's mark. The crease at an eye's inner corner and the edge of the rig's painted
+  eye patch take a rose rim as a pale shard that comes and goes as the head turns: the rim is masked there too.
+- **A fitted face can be softened by shape after the fit.** Small smooth moves of the head's own vertices
+  round the face's marks (a jaw 8% narrower at its corners, a nose drawn back 18% of its reach, lips 20%
+  fuller, 2 mm on the cheeks) change how a face reads and the kept paint rides along. Leave the skin beside
+  the eyes and the brow ridge alone: the rig's eye patches sit at the marks' depth, and skin drawn back beside
+  them leaves the patches proud, with dark sockets and a pale edge. Run the face loop after it.
 - **Eye patches keep their own shading.** A fitted character's eyes are flat planes in front of the face.
   Painted like the skin they fall into the shadow band whenever the plane faces away from the key (a violet
   patch round each eye); painted any fixed tone they show as a box across the eyes. Lit by the scene they
@@ -1447,12 +1486,111 @@ sheet had given a round young doll.
 - **A long skirt needs `"skirt": <hem height>` in the fit.** The fit parts legs that touch, and the weights
   come from a body with two legs, so a dress to the ankle got a slit up the front and the back. With the hem
   given, the cloth above it shares the two legs' weights across its width and is not cut.
+- **A skirt hangs from the hips: `"skirt_hang": 0.65` in the fit.** Weighted to the legs alone, a skirt is two
+  trouser legs joined. Standing with the feet under the hips, the halves of a skirt that was generated on a wide
+  stance (ankles 22 cm out) folded over each other down the front, a dark wedge with a pale sliver at the hem
+  (32% of the front's cloth across the middle), and on a stride the hem went as fast as the shin and rose 19 cm,
+  showing its underside. `skirt_hang` moves that share of each leg's weight on the cloth to the hips: at 0.65
+  the wedge is gone (1%), the hem rises 6 cm and moves at 0.57 of the feet's speed, and the boots step out from
+  under it. At 1.0 it is a stiff bell. The cloth is found by the clothes' own colour (a fold's shade and the
+  hem's dark underside count), so a boot's top under the hem stays on its leg; near the hem the faces that
+  join the two are cut, or they stretch 5 times standing still. It is for standing and walking: seated, a
+  skirt that hangs from the hips falls through the seat, so fit a second file without it for a seated shot.
+- **A thick sleeve bends like a hose: `"elbow_band": 0.035` in the fit.** The weights come from a thin
+  stand-in body, and its blend between upper arm and forearm runs 11 to 14 cm along a sleeve 6 cm thick. A
+  point bends the elbow 46 degrees, and spread over that length the arm reads as one curve with no elbow in
+  it. `elbow_band` keeps the two bones' total on each vertex and splits it by where the vertex lies across
+  the plane that halves the elbow's angle, over that many metres and nowhere else. At 0.06 the check passed
+  and the wide view looked the same as before; at 0.035 the under side of the sleeve has a corner that reads
+  from across the room, with one crease inside the bend. Measure it by putting each vertex where each bone
+  alone would carry it: the length of arm that is more than 4 mm from both is the bend (0.11 m before, 0.01 m
+  after, on one character; 0.14 m on another whose sleeves are as thick). Look first at whether the elbow
+  joint is in the middle of the sleeve (slice the arm and compare each slice's middle with the joint): a
+  joint at the tube's edge also bends as a hose, and no weights mend that. The shoulder end keeps its share
+  of the spine, so the arm still leaves the body in a curve: that part is the dress, not the elbow.
+- **An arm modelled against the body: `"armpit_blend": 0.08` in the fit.** A stocky figure's thick bare arm,
+  or a wide sleeve, in an A-pose runs into the side of the chest for 10 cm and more under the armpit with no
+  surface between them. The weights then go from all arm to all body across one 3 mm edge, and when the arm
+  comes down to the side that edge is 13 times its length: the face loop fails with "the skin stretches 4.7x"
+  on a model whose face is fine. Find where a stretch is before mending the part the loop is named after
+  (list the longest edges against their rest length, with each end's groups). Cutting arm from body would
+  open the model along the join. `armpit_blend` spreads the change over the skin round the join instead,
+  from that many metres under the shoulder joint down to 7 cm above the elbow (lower, it widened the
+  elbow's own blend from 0.035 m to 0.11 m and the elbow check failed).
+- **A bare arm's wrist can be given: `"hands": {"wrist": 0.145}`.** With no cuff, the fit cuts a hand off at
+  the arm's narrowest slice, 9 to 30 cm up from the fingertips. On an arm that wears a ring or a bracelet at
+  the wrist, or thins toward the elbow, the narrowest slice is not the wrist: one figure's arms were cut 6 cm
+  apart, the hands came out 25 and 31 cm long, and the fit scaled the better one 1.24 times to match. The
+  number is measured along the arm from the middle of the fingertips to the cut, not from the longest finger:
+  the fit's own "cm from cuff to fingertip" reads about 11 cm more. Take it from the arm the fit cut well
+  (fit once without it and read the log). A cut through a bracelet pulls the arm's end across to whatever
+  is nearest, a spike to the belt on that figure.
+- **A hanging arm clears the hand in every shape it takes, not only relaxed.** The rig tips a fitted arm out
+  at the shoulder until the hand is 12 mm off the hip. Measured with the relaxed hand alone, a grip and a
+  fist curled 1.5 to 2 cm into a skirt that hangs wide of the hip, and the hands loop failed ("left hand
+  3 cm inside the body") on a body whose hands were right in every shape. The clearance is now measured
+  with the relaxed hand, the hold, the grip and the fist together (`HANG_SHAPES`): one long-skirted figure's
+  arms hang 1 to 1.5 degrees wider, a trousered one's 0.4. When a hand reads as inside the body, compare the
+  hand's own vertices with the body's beside them before blaming the probe.
+- **The hang is measured with the hand as it will hang, against the body's faces.** Two things were wrong
+  with the clearance on a broad man in a belted tunic, whose grip read "4 cm inside the body". The hand was
+  put in line with the forearm, but a generated hand leaves its arm at an angle (10 to 24 degrees) and the
+  rig keeps that angle: with the arm tipped 12 degrees out, his fingertips hung 2 cm nearer the leg than the
+  measure thought. The hand is now carried as the forearm carries it: along the forearm, and about it by the
+  plane the elbow bends in. Turning it by the forearm's direction alone was right for him and 5 degrees too
+  wide for a slim woman, so prove a change like this on two bodies. And a hung skirt or a long tunic is a
+  few long faces with vertices 3 to 6 cm apart: against vertices alone a fingertip passes between them. The
+  body is now its vertices and points 8 mm apart on every face wider than that. His arms hang 1 degree
+  wider and hers 1.7 (10.2 degrees, 12 allowed), each with the relaxed hand 12 to 25 mm off the cloth.
+- **How deep a hand is in the body is measured to the surface.** The contact check asked which side of the
+  surface a fingertip was on, then took the depth from the nearest vertex. Under a long face of cloth the
+  nearest vertex was 3.2 cm away from a fingertip 2 mm under the surface, and the check said 4.4 cm. For a
+  probe that is inside, the depth is now taken to points on the faces as well.
+- **A check written on one body carries that body's sizes.** Three of the screen test's checks failed on a
+  second character for what he is, not for a fault. A limit on the fingertips' spread in metres (0.065, set
+  on a hand 7.4 cm across the knuckles) fails four thick fingers side by side on a hand 12.6 cm across:
+  judge a bigger hand by its finger bones (fingertips no more than 1.15 times as far apart as the knuckles,
+  and no wider together than the knuckles). A sleeve check that finds the cuff by the forearm's colour finds
+  skin on a bare arm and measures a cuff that is not there: when the forearm is the hand's own colour, say
+  so and skip it. And the elbow's measure (how far each vertex is from where either arm bone alone would
+  carry it) also counts skin that shares the chest's weight under `armpit_blend`: 9 cm of "hose" on an
+  elbow that is 2 cm. Count only vertices the two arm bones carry between them, and give the rest as the
+  shoulder's blend.
+- **Painted brows can be slimmed after the fit.** A kept face keeps the model's brows, and a generator
+  paints them as slabs, 10 to 14 mm thick and near black. All in the texture: read the skin round each brow
+  mark into a picture from the front out of the texels themselves (each texel put where it is on the face,
+  the brow ridge's underside included: it faces down, and left out it stays as a dark sliver under the new
+  brow), flood the dark from the mark, end the brow where its upper edge jumps (past that the dark is hair),
+  draw a new band inside the old one, paint skin where the old one was from the skin above and below, and
+  write the changed texels back. At 0.55 of the thickness, taken more from below than above, with the tail
+  thinned and the black mixed most of the way to a dark brown, a heavy scowl became a brow. It has to run
+  after every fit, as a painted mark does.
 - **A mark the generator will not place (a scar on one cheek) is painted after the fit.** Cast rays at the
   face from the front along the mark's line, turn each hit into a texel through the face's UVs, and darken
   those (`work/v4/face/after_fit.py`). The same script sets her resting face: the generated head rested with
   its mouth turned down and its brows drawn in, and a third of the rig's own smile plus a 3 mm lift of the
   inner brows, put into the mesh at rest, made it neutral. Whatever the rig reads from the fit (the line
   where the lips meet, the brows' places) has to go through the same change.
+- **A mark on the wrong cheek is moved in the texture, and it is in the mesh too.** A head made from views
+  that drew a scar on the left cheek has it there in paint, and a kept face keeps it. What moved it, with no
+  image model: unroll both cheeks round the head as two pictures (rays in toward a vertical axis through the
+  head, angle across and height up, the right cheek mirrored so the two lie over each other; a ray that hits
+  hair goes on to the skin under it); find the mark as thin cells darker than the skin round them and absent
+  from the other cheek; fill them from the skin on both sides of each line; draw the wanted mark on the other
+  cheek along points placed from the face's own marks (eye, mouth, half width), in the old mark's own colour;
+  then write only the changed cells back, texel by texel through each face's UVs, so untouched skin keeps
+  every texel and there is no patch with an edge. A front projection would do for a mark near the nose; a
+  cheek turns away from the front, and unrolled the widths stay true. Two things the first result hid. In
+  flat light the cheek was clean, and in the scene's light the old lines were still there, pale: the
+  generator had cut the scar into the surface as well, a groove under each line. Smoothing the vertices
+  under the old lines toward their neighbours took it out, with two cautions: the mesh is split along the
+  texture's seams, so vertices at one place have to move as one point (unwelded, one vertex went 11 mm and
+  dented the mouth's corner), and nothing should move more than a groove is deep (2 mm here). And a copied
+  patch was the wrong idea from the start: the model's mark was two crossed lines 6 cm long where the
+  picture has one hooked cut, so the mark is drawn, not copied. Check it as the share of each cheek that is
+  thin dark line, one cheek against the other (a clean cheek still has half a percent, the crease under the
+  eye): 0.011 to 0.043 before, 0.022 to 0.006 after. The script runs after every fit, since a fit starts from
+  the model.
 - **Head and body are separate models.** A full-body A-pose sheet gave a clean body (12,000 faces, arms clear
   of the cloak) with a face of a few smeared texels: the head is about a tenth of the picture.
 - **Making the views with an image edit model:** Qwen-Image-Edit turned a front bust to either profile and to
@@ -1514,8 +1652,62 @@ minutes, and the same body and settings reuse the cache.
 - **Debug with stills of the simulation itself, lead-in included,** at a third of the cloth's resolution
   (35 s a run, four runs side by side). Every fault above showed in which frames it began: with the body
   still, when the head turned, when the arm rose.
+- **A cloak that slides off a shoulder: look at what is under its first rows.** One body's cloak hung from one
+  shoulder as a scarf on every run, with cloth 67 mm inside the body. Three causes, found in the simulation's
+  own stills (the first frame of the lead-in showed the cone already crossed over itself):
+  - the loop round the neck was put off the body along the nearest triangle's normal, and over a nape closed
+    with flat fill faces and a collar's ragged edge each point took another way out. Keep it off the body
+    straight out from the neck's axis, take the largest radius within 15 degrees either side and smooth that,
+    and let the cone fall straight out from the axis (`"radial_off": true`);
+  - the collision mesh left out every triangle more than 0.15 the head's, and on that body the base of the
+    neck (5 cm of it, where the cloak's first rows lie) is 0.6 the head's: the cloth fell in beside the neck.
+    0.8 keeps the neck's base and still leaves out the hair (`"head_weight"`);
+  - the body's margin and the cloth's added up to 20 mm against a pinned edge 18 mm off the body (the rule
+    above, broken in a spec copied from another body).
+  With those it sat, and still opened and slid back over two seconds with nothing holding the fronts: the
+  front edges are held together for 3 columns by 8 rows under the brooch (`"front_pin"`) and the friction is
+  12, not 3.
+- **Close the collision copy of the body, not the body.** A fitted character's neck is two open edges tucked
+  together, its cuffs and hem are open too, and cloth that finds a gap goes in. `cloak.sample` fills every
+  open loop of the light copy it records (never drawn): cloth inside the body went from 4% of a 12 s run's
+  frames to none.
+- **A coarse sheet needs its own weight.** Mass is per vertex, so 72 columns at 2.4 cm with the fine sheet's
+  0.5 and a bending of 3 is a quarter of the cloth's weight on the same stiffness: a parasol that climbed to
+  her throat in five seconds. Mass 2.0 and bending 1.0 hung.
+- **A turn and a walk threw it, and what held it was sewing the front, not more pins.** Standing, a look over
+  the shoulder and a point held. From the first steps of a walk that begins with a turn, a hip-length cape
+  with no wind was slung over one shoulder and stayed there on two runs of three. In the order tried:
+  - held on top of both shoulders too (`"shoulder_pin": [4, 3]`, a patch 4 columns either side of each
+    shoulder's line and 3 rows down, riding the chest with the top edge): it no longer left the shoulders,
+    and the arm that rose to point threw its half of the cloth up over her head as a wing;
+  - air damping 12 for 4: no wing, and the cloth then stayed bunched high for the rest of the run;
+  - friction 4 for 12 with air damping 9: the half the arm lifted slid back over the shoulder and stayed
+    behind the arm when it came down, as an open cape does;
+  - the two front edges sewn to each other for 24 rows of 38 (`"sewn"`), with the lower friction: the arm
+    lifts the cloth, it falls back where it was, and it stays on both shoulders through the walk and the
+    turns. Hem rise 0.16 m against a limit of 0.2, cloth 38 mm into the body at the deepest (60), three runs
+    of three, and the three were the same file byte for byte on a quiet machine.
+  Friction 12 was there to do the pins' job: once the cloth is held, high friction keeps every fold where the
+  arm left it.
+- **The cheap test is the one to tune on.** Standing, two seconds, no wind, 72 columns at 2.4 cm a row: 30 to
+  45 s for the simulation alone with stills of the lead-in, a minute with a render. At 150 columns the same
+  failure took 25 minutes to show.
 - **In a painted look, wool takes almost no rim.** The rim that picks out a cheek runs along every fold of a
   cloak and turns it to satin: 0.10 against 0.55 on the skin.
+- **A wrap that reaches the forearms is short, and a short cloak needs holding down and pulling down.** The
+  long wrap (0.82 m) stood 0.50 m off her on a one-second turn and stayed out. At 0.64 m its edge ends between
+  elbow and wrist and it no longer flies, but the arm that rose to point carried it up and it stayed bunched
+  at the neck (hem up 0.27 m). Held 16 cm down each shoulder (`"shoulder_pin": [5, 8]`) it stayed (0.11).
+  Blender holds a cloth's air damping to 10, so `"air"` above that changes nothing: two specs at 14 and 28
+  gave the same file. What brings a short cloak back down is `"gravity"` (the cloth's share of the scene's
+  gravity): at 3 the hem is up 0.06 m at most and back where it began at the end.
+- **Measure a cloak's swing off the body, not off its middle.** The cloth's distance from the chest's middle
+  reads an arm held out as a swing. The 98th percentile of each cloth vertex's distance to the nearest body
+  vertex reads 0.12 m for a wrap that hangs and 0.3 and more for one that flies. A low number can also mean
+  the cloth is bunched at the neck: read it beside the hem's rise.
+- **A second body takes the same spec with its loop moved.** A broad man's wrap was the woman's with the neck
+  loop at his neck's height and place, a wider loop, 3.5 cm off the body where hers rides 2 (his top edge sat
+  46 mm inside his shoulders at 2), and more length for the shoulders' width. It hung at the first try.
 - **Open:** no collar (the cloth cannot fold over itself at the nape under the bun), no self-collision (off: at
   5 mm between columns it reads as stretch), and the dress's neckline shows inside the cloak's.
 
@@ -1641,6 +1833,77 @@ fitting the result gives a character that stands, blinks and holds a pose. What 
   neck for a ponytail, in front for a beard, and not at all for a bun, or a hood of hair's colour comes too.
   The body's own hair below the cut is taken off behind (a bun) or in front (a beard), not both: shaded neck
   skin and a brown hood read as hair.
+- **A ragged neck is counted in open edge.** One join left 0.84 m of edges round the neck that ended in
+  nothing, with a liner or the dark inside showing between them as a band of patches; mended, 0.04 m. Four
+  things closed it, each a setting of the join (`combine.py`, all off unless given):
+  - the line raised to where the head still has skin all round (`"rise"`, from the front too: a bust's collar
+    starts higher at the sides), and everything inside the neck's cylinder under the chin counted as skin
+    (`"neck_is_skin"` at the cylinder's own radius: shade under a jaw is nearer a dark cloak in colour, and
+    dropped it left teeth along the line);
+  - the hole the body's own ponytail leaves on its nape closed in the dress's colour, as a high back
+    (`"body_fill": "dress"`). That hole runs into the neck's open top, so the fill is cut into triangles and
+    each is the dress behind the neck and skin elsewhere; filled as one face it was a stripe from all over
+    the texture;
+  - a bust's collar classed as hair and left as a dark fan under the ears snipped by class (`"snip"` takes a
+    seventh item, a class's name, and only that class goes: the neck's skin in the same box stays);
+  - the ponytail below the bust's flat base (`"tail_paint"`): the faces that close it have corners in
+    different patches of the texture and draw whatever lies between (pink, teal). No texel of such a face is
+    its own, so each is drawn from one texel, the darkest of its corners; painting texels cannot reach them.
+  - no lid across either neck (`"open_neck"`, and the body's fill takes its faces across the neck's top out
+    again). A hole filler closes the head's cut neck and the body's open top as it closes any hole, each
+    with a flat lid at the line. Where the head's neck is narrower than the body's opening the lid's rim
+    shows round the join as a level shelf: in plain light it passes for skin, and a rim light picks it out
+    as pink patches (12 and 9 cm2 faces on one neck). Open, the two edges lie tucked one inside the other.
+    So count open edge with nothing behind it (a point 4 mm past the edge that is still within 3 mm of the
+    mesh is a tucked edge): 0.19 m before, 0.07 m after, where the plain count says 0.84 and 0.78.
+  The gain that grades the head's neck to the body's is read in front, under the chin's painted shade: right
+  there (1.3 to 1.6) and far too much at the sides, which came out as pale patches. `"grade": [r, g, b]`
+  sets it by hand (1.1, 1.18, 1.18 here). Read by sector round the neck it was no better: each sector's own
+  shade is in its reading.
+  What did work is `"seam_blend"`: the two skins' colours read at each angle round the line and the head graded
+  to the body's there, in place of one gain. Three things made the first sector reading useless, and each is
+  worth knowing for any reading taken off two generated models. A neck has too few vertices in a band 8 mm
+  tall (one sector of 36 had skin on both sides, read from vertices). Points taken on every face near the line
+  also read the hole filler's faces and whatever lies inside the neck, so the front read pale where the eye
+  sees shade. Rays cast in toward the neck's axis read what a viewer sees, and showed the cause of the line:
+  the head was painted with the chin's shade on one side of the front only (0.43 at 30 degrees one way and
+  0.61 the other, against a body at 0.55 all round), so no single gain could be right. Three more, on the
+  painting: give each texel its gain from its face's corners, not one gain a face (a body's faces are
+  centimetres long); measure the bleed past a face's edge in texels along each edge, since a share of the
+  face's size is many texels on a large face and none on a sliver; and give a texel between two patches to
+  the face it is nearest. `"share"` is how much of the step the head makes up. At 0.5 both sides move, and a
+  body with a 2048 texture in many small patches showed every patch's edge as a faint crack, so the head
+  takes all of it here (1.0). Teeth along the line were not a colour at all: they were gaps in the body's
+  edge with the dress's inside showing through. `"under": 0.014` runs the head's neck 14 mm down behind the
+  body's edge (4 mm before) and `"tucked"` gives that hidden part the colour the two meet in, so a gap shows
+  skin. In front the ring to ring step went from 0.099 to 0.087 and the open edge from 0.067 m to 0.035 m; a
+  faint level line is left, which is the body's edge standing 0.6 mm proud, not a colour.
+- **A short thick neck under a beard: read both models round the neck before choosing the line.** One stocky
+  bearded man's join left 0.54 m of open edge and no neck to speak of. Rays cast in toward the neck's axis
+  every 20 degrees and every centimetre of height, printing the radius of the first hit and whether it is
+  skin, hair or cloth, on the body and on the head, showed all of it at once. Five causes, each a setting:
+  - the neck's cylinder (`"nr"`) was narrower than the neck (0.09 m against skin at 0.092 to 0.105), so at the
+    sides both models ended on the cut's own height with nothing tucked behind. The cylinder has to hold the
+    widest skin of both necks;
+  - the line was level, and the head has no skin at the nape below its hairline (a bust's hood starts
+    there) while the body has 5 cm of it. The line (`"rise"`) follows where both have skin at each angle:
+    low in front behind the beard, up 4 to 6 cm at the sides, 9 cm at the nape;
+  - the body's collar stands 2 cm up the nape, above the cut. Raising the cut for it takes the same 2 cm off
+    the head's jaw and beard in front. `"body_cut_behind": 0.025` keeps the body that much higher behind the
+    neck's axis only;
+  - the rule that takes the body's own hair off below the cut took 126 vertices of lit collar and shaded
+    skin, which are nearer grey hair in colour: that was the torn collar. A body with short hair has none
+    to take (`"body_hair_below": -0.03`), and `"body_neck_is_skin"` counts everything the body has inside the
+    cylinder above the cut as skin, as `"neck_is_skin"` does for the head. The join prints how many
+    vertices went as hair and at what heights: read that count before the picture;
+  - the allowance that keeps a beard below the cut (`"beard": 0.1`) also kept a strip of the bust's shoulder
+    that is hair's colour, as a skin and grey smear across the collar. Set it to the beard's own length
+    (0.05 here).
+  Open edge 0.54 m to 0.09 m. A level cut by a plane (`"level_cut"`) is wrong for a beard: it ends in a ruled
+  line, where the ragged end that deleting vertices leaves reads as hair.
+  A sleeve of skin inside the join and a band where the rim light is kept off it are placed for one
+  character's neck. On another whose join is 8 cm higher they sat inside the chest, and the rim lit the
+  join pink. Give each character its join's heights, middle and reach.
 - **A low-face body's hands tear when fingers are cut into them.** A 37,000-face body has a hand of a few large
   triangles: found by colour its edge is ragged, and at every tolerance tried the back of the hand came away in
   shards. Its hands as modelled (open, relaxed) on one bone are right for a held pose. Ask for more faces if
@@ -1650,7 +1913,53 @@ fitting the result gives a character that stands, blinks and holds a pose. What 
 - **A bright or pale iris is not "the dark shape beside the white".** A bright blue iris read as its pupil
   (1.7 mm for 18), and a blink came down in blue. The fit now counts what is clearly bluer than it is red as
   iris and never as white (`facepaint.measure_eye`). A pale grey iris with almost no blue in it is still read as
-  its pupil: the blink is clean, the iris does not slide in a glance.
+  its pupil: the blink is clean, the iris does not slide in a glance. With a heavy painted lash line it is worse:
+  the lash's outer wing is then the thickest dark shape beside white and is read as the iris, and the lid's edge
+  is cut round it, so a blink comes down ragged with a notch in it. Colour cannot tell such an iris from the
+  white (0.61 against 0.55 to 0.80), so say where it is: `"iris": [[x, z, radius], [x, z, radius]]` in the fit's
+  face, on the model as `eyes` are (character's right, then left). Read the numbers off the eye patch the fit
+  samples (0.8 of `eye_size` wide and 0.75 of it tall either side of each eye, 0.2 mm a sample).
+- **Two faces that differ by how wide the eyes are come out alike on a kept painted face**, which cannot widen
+  them. `hopeful` and `worried` both used the worried brow, and the skin over the eyes moved 0.0 mm between
+  them. A kept face now reads `FACES_PAINT` (`lib/blender/character.py`): hope lifts the whole brow (`"hope"`
+  in `BROWS`) with a wider closed smile, worry lets the lid down a little. The clay cast and faces with the
+  rig's own eyes are unchanged. Two settings in the fit's face go with it, both off by default: `"brow_tilt"`
+  (0.6: how far a kept brow's skin tilts with the control; 0.9 sloped heavy level brows in worry and took
+  `brow_squeeze` from 0.72 to 0.59, where under 0.5 fails) and `"iris_in"` (0.85: how far the iris slides
+  toward the nose at a full glance, in its own radii; on an almond eye whose iris sits near the inner corner
+  0.55 keeps 0.59 of it in the opening where 0.85 kept 0.48).
+- **After a point the arm is down again.** `point` left the arm's pose as "point" when it brought the arm
+  back, and arms swing in a walk only when they are down: a walk after a point carried both arms stiff (0.00 m
+  of swing on a screen test, 0.36 m once mended).
+- **A head that turns on square shoulders reads as a puppet.** `look_at` gave the whole turn to the neck and
+  the eyes. It now takes `chest=` (or the character's `look_chest`, 0 unless its description gives one, so
+  nothing existing moves; a character's own share is used only while it stands with its arms down, since a
+  chest that turns under a hand held on a table, a glass or a board drags the hand off it). Turning it on for
+  every fitted model was tried and taken back: a seated figure's hand jumped 6.6 cm off a pint, and one fitted
+  body's skin stretched 4.2 times at the waist under any chest turn, so prove it on a body before giving it one:
+  that share of the turn is the chest's, keyed two frames behind the head, and the neck and eyes share the
+  rest; a look back to the front brings the chest back. 0.25 on a look 63 degrees aside turned the shoulders
+  15 degrees of the head's 50 (a share of 0.29; a fifth to a third is a person). The chest is one bone from
+  the pelvis, so the hips come round with it: keep the share under a third on a standing figure.
+- **The jagged lower lip of a kept face's open mouth was the face coming through the mouth.** The dark behind
+  kept lips is a sheet 1 mm off the face that follows the jaw's field point by point, and the face's own
+  triangles stretch in straight lines across the same strip, so 7% of the sheet's points were behind the face
+  (0.8 mm at most) and each showed as a tooth of a saw along the lip. With the jaw down the sheet now stands
+  off further toward its foot (`KEPT_PROUD` in `lib/blender/face.py`, 6 mm on a head 0.42 m wide at full
+  open, the teeth 0.6 of that so they stay in front of it). To see a mouth open, set the head's `jaw` and the
+  mouth's `open` on a saved scene and render it from 0.2 m: at a screen test's distance it is 20 pixels.
+- **A ponytail on a generated head is a handle until it has a bone.** The hair is one shell on the neck's
+  bone. `ClayPerson.sway_hair(f0, f1)` (new `lib/blender/hair.py`), called after everything else is keyed,
+  finds the tail (hair's colour, behind the neck, below where the hair first narrows to under 0.7 of the
+  skull's width), gives it a bone at the tie with the weight ramped in over 5 cm, and keys that bone as a
+  damped spring trailing the head: no simulation, no cache, a second for 290 frames. Two things found on the
+  way: the narrowest hair behind a head is the tail's own tip, not the tie; and a spring damped against the
+  room drags the tail back in any steady walk (5 cm on an 11 cm tail), so damp it against the speed of where
+  a rigid tail would be and only a start, a stop or a turn swings it (2 to 3 cm). It returns None on a body
+  with no tail. Loose strands beside a face are not swayed.
+- **The face loop passing is not a look at the face.** It checks that the mouth travels and the eyes are the
+  painted size. A lid in the socket's shade, a ragged lid and a band of teeth all pass. Look at every tile of
+  `faces.jpg`, the blink and the grin enlarged, before calling a face done.
 - **The drawn look on a scene built by the toolkit:** reset the scene's look, exposure and gamma before the
   passes. With them a white figure in the outline pass came out grey, and the draw step took the grey as line
   everywhere: dark blotches across a face. And a fitted character's eye patches are read for colour only: lit
