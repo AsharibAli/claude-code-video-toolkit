@@ -1,0 +1,200 @@
+# A lecture: a presenter at a board (experimental)
+
+Part of [Blender in the toolkit](../blender.md), which has the setup, the timings and the list of pages.
+
+`templates/lecture` is a presenter rendered in Blender standing at a chalkboard Remotion draws: the board, the
+chalk and the windows the camera goes into are `lib/lecture`, and the presenter is one transparent clip a segment
+from `tools/lecture.py`. A lecture is its script, `lecture.json` (per segment: a heading, what is chalked on which
+words, the windows, the acting) and the timeline the tool writes from the audio; the template's README is the
+walkthrough. It was lifted out of a nine-minute sprint review and made generic in one session; what that took:
+
+- **The hall is sized by its presenter**, as a desk is by whoever sits at it. A fitted model's height over a
+  lecturer's (1.75 m) scales the board, the table and the lights (the clay cast, which the hall was built round,
+  keeps it as built). In the first lecture the author's body, 2.25 m as fitted, stood in an unscaled hall and hid
+  15% of the board from the board camera; Mara, 1.65 m, hid 5%. Scaled, they hide 7.8% and 6.0%, and `check`
+  fails a clip over 10% (`board` in `checks.json`: `share`, the `box_px` the presenter ever reaches, `head_px`,
+  `outside_window` for a hand that leaves the clip's window). Place things by the board, not in metres:
+  `"cam": "board"` frames the board edge to edge, `{"board": [u, v]}` is a board pixel for a target, and a cast
+  member's `"at": {"board": [u, out]}` stands them in front of column u, `out` metres from the wall in the hall's
+  measure. The same numbers then stage any body.
+- **Joins inside a move, not on a stance.** The first lecture's fourteen clips each began and ended in the same
+  neutral stance, looking at the lens, so every join read as a reset. Now the turn to the next heading starts in the
+  old clip and the new clip starts inside it: both clips key the same beat at the same frames of the film (each
+  spec's `clock` is the film's), and the held part of a turn depends only on its target, so both poses agree.
+  A character's stance is keyed on a spec's first frame, so a move cannot start before it: a clip that starts
+  mid-move has a lead-in shot (`pre`) that is built and not rendered (`render --shots`). `tools/lecture.py check`
+  compares every body vertex and the face at each join: 0.2 to 1.2 mm on two bodies. When the next segment opens in a window, the
+  carried move is a gesture to the hall (a turn would show the inset a profile), and a gesture says nothing of the
+  head: the first lecture to do this left each clip's head where its own earlier beats put it, 72 mm apart. Both
+  clips now look at the lens as well, twice (a look aims from where the head is, which the neck moves), the second
+  landing on the join's frame, and the join measures 0.0 mm.
+- **A free hand turns no further than its cuff takes.** See the next section.
+
+## Opening on the hall
+
+`"opening": {}` in lecture.json makes the lecture start on the whole hall: a fade from black, the door opens, the
+presenter walks to their mark, and the camera comes down the hall and lands on the board camera's framing as the
+walk ends, then cuts to the board. What it took:
+
+- **A hall worth seeing wide** is the set's `"hall": {}`: deeper (17 m in the hall's measure), rows of desks and
+  benches on a rake, a ceiling with lights, windows down one side, slatted panels on the other, all scaled by the
+  presenter like the board. Its own lights reach only the hall (light linking: EEVEE honours it in Blender 5.3;
+  not yet tried on 4.2 LTS), so the presenter is lit as in every clip.
+- **The board camera stands 12 m out**, in the hall's measure (a 108 mm lens framing a 4 m board), so the hall is
+  deep enough to hold it, with an aisle down the middle in line with the board. With a 2 m aisle the end panels of
+  the front rows showed at the foot of the landed frame (0.6% of the board); at 2.6 m nothing does. The landing
+  check casts a grid of rays at the board from the lens on every landed frame and fails on anything but the
+  presenter in front of it.
+- **A move from one framing to another** (`"type": "move"`) eases out, comes down before it comes in, and arrives
+  along the end framing's axis, so the last of it is straight in. Ending on the board camera itself, and not on a
+  shorter lens at the same framing, keeps the presenter the size the board clips draw them: a 50 mm lens at the
+  same framing makes a presenter a metre off the wall 12% bigger. So the lens does much of the framing change
+  (26 to 108 mm) and the move gives the parallax: the rows rising past as it comes down.
+- **The cut is a match by construction.** The room shot's spec is the first clip's own (cast, beats, clock), with
+  the hall drawn; the first clip keeps the walk in as its lead-in, built and not rendered (`"built_only": true`).
+  `tools/lecture.py check` measures the join like any other: 0.0 mm.
+- **The arrival is keyed to the walk** (`"start"` and `"arrive"`: `"walk"`). One curved walk from behind the door
+  to the mark: a stop inside the door and a second walk into an 80-degree bend took a foot 22 mm past its reach.
+- **The later clips start placed on the mark**, so the walk in has to end in a placed stance. Two things did
+  not: a walk ends with the knees soft (the hips 12 mm under a placed stance), and the arms came out of the walk
+  and the door at another turn of the wrist (the fingers 7 cm off on Mara, 1 cm on the author's body). The opening
+  ends with `settle` (they stand up straight and the arms hang as a placed stance's do) and puts the door hand
+  back to `loose`; the join after the first clip went from 75 mm to 0.7 mm. (Standing every walk up straight on
+  its last step did it too, and changed the clay cast's walk: `settle` keeps it to the specs that ask.)
+- The opening walks at Jasmina's stride, 0.8 of a leg, which fitted bodies take cleanly; the clay cast's arms miss
+  that swing by 4 to 7 cm (`ik_max_error_m`), so a clay presenter walks at the default 0.5.
+- The window panes fought their frames (flicker) in a hall at the clay cast's scale and not at the author's: a
+  pane now runs on under its frame, inside its depth.
+- The lecture's hidden table (only there for the close) stood on the walk's path, and the body went 3 cm into
+  it: with an opening and no close, the clips have no table (`"table": false`).
+- With the hall lit from the start (`"lights": "on"` in the opening), the latch clicks on black, before the
+  picture: the handle goes down behind the shut door (`open_door`'s `latch`) and the event is keyed on it; the
+  door swings once the hall has been still for a second.
+
+### The hall in the dark
+
+The opening's default since 2026-11-17: the hall fades in dark, lit by its windows; the door opens onto the
+presenter in silhouette; they step in, press the switch beside the door, and the ceiling lights come on in three
+banks from the board back, each with a fluorescent stutter; then the walk to the mark, the camera coming down
+the hall as before. 9 s to the cut. In a spec it is the set's `"lights": "off"` and a `lights` beat
+(the `blender` skill has the options). What it took:
+
+- **Lights that change are events.** `kit.Lamps` holds a set's lights (their energy) and glowing materials
+  (their strength) in banks; a `lights` beat keys each bank off, through its stutter, to full, as steps (a tube is
+  on or off). Each bank's start and hold are events (`lamp_stutter`, `lamp_on`) and the switch is one
+  (`switch`), so sounds go on those frames. The hall is split into banks only when it starts dark, so a hall lit
+  from the start builds as it did, and the lecture writes the same specs as before with `"lights": "on"`.
+- **The dark has to read.** The window light (light-linked to the hall) stays on; the presenter's own lights come
+  on with the front bank, more than three seconds before the cut, so the match cut is unchanged. A picture on
+  the board glows by itself, so in the dark it is held at 6% (`hall.board_dark`). A check's still is taken once
+  the lights hold: on a frame mid-stutter the hall measured 0.06 against the 0.08 floor.
+- **Where to stand to press it.** On the door's line the switch was 11 to 16 cm out of reach on every body; a
+  fixed spot in front of it put the shoulder 18 cm from it, and the arm could not fold back onto it. A press
+  reads with the arm as straight as a point, and arm length against height differs from body to body, so
+  `{"switch": "reach"}` is worked out from the walker's own arm: side-on to the wall, a step toward the door
+  from the switch (so from the back of the hall they stand in front of the bright doorway, in silhouette).
+- **A press is a point that arrives**, not a handle. With the door's grip the hand turned on the forearm and
+  stretched the cuff 4.6 to 7.2 times; as a point (`touch`), the cuff stayed at 2.6 to 3.5 on all four bodies.
+  The pointing index sits about 14 degrees off the hand's own line, so the hand aims along the line from the
+  shoulder and the wrist is moved by what the fingertip missed: aimed from the wrist, each correction turned
+  the hand again and the tip stayed 7 cm off.
+- **Two walks, not one.** In at the door with one bend to the switch, then a walk to the mark. The stop works
+  where it failed before because the second walk's bend is small: arriving at heading -80 left a 72-degree turn
+  on the spot in about a second, and a hand brushed the body on Mara and Nell; at -50 all four pass. The second
+  walk sets off after the pressing hand is home (0.6 s after the press). The step in is the stroll stride taken
+  slowly (1.7 s, five steps on three bodies, seven on the tallest): in 1.2 s it was seven steps 0.15 s apart, a
+  shuffle, and a longer stride swung a hand into the body in the bend (3 to 8 cm on three bodies). The camera sets off with the last walk
+  (`"start": "last_walk"`), so it holds the whole hall as its lights come on.
+- **The doorway.** The corridor light is six times brighter in a dark hall, and a warm panel in the opening
+  (`hall.spill`) comes up as the door opens, so the floor inside the door catches the light. At 250 W it
+  blew out the open leaf and lit the presenter's front in the doorway by bounce; 120 keeps the silhouette.
+- **The shadow pool.** A row of fill lights to a bank, each with its own shadows, ran EEVEE's shadow pool out
+  at its 512 MB default: as the camera moved, shadows on the floor and the wall by the door popped between two
+  states, 20 to 40 levels from frame to frame (the far still points caught it; it was seen first as noise from
+  the bright doorway, and switching the bounce light to ambient occlusion did not clear it on the second body).
+  A drawn hall that starts dark sets the pool to 1024 MB, which clears both bodies.
+- **Finding a flicker's cause.** Re-render only the flagged frames from the render's own `scene.blend` with one
+  setting changed at a time (`blender -b out/<shot>/scene.blend --python ...`, a few minutes each) and read the
+  same still points: guessing pointed the wrong way once here. A level that flips between two fixed values
+  (113, 90, 113) is a shadow popping (the shadow pool); a level that wanders is noise (EEVEE's screen-space
+  bounce light: ray tracing off steadies it). Frames in Blender count from 1 and in a video from 0: Blender's
+  frame 133 is the video's frame 132.
+- **A place worked out while the set is built** reads an object's `.location`: its world matrix is not updated
+  until the view layer is, and a spot taken from it put the walk at the room's middle, 1.9 m off.
+- **Orla's hand** was 2 cm short of the handle from the lit opening's start (0.33 m behind the door); the dark
+  opening starts them at 0.30.
+
+## Closer shots and a line over the walk in
+
+A lecture filmed by one camera for four minutes reads as a slide deck with a figure in the corner. A segment's
+`"closes"` cut to a second camera on the presenter (`closeup` or `medium`) from one phrase to another, and
+`"opening": {"voice": ...}` says a line over the walk in. What it took on "Introducing Blender support":
+
+- **A second camera, not a bigger crop.** Zooming the flat frame 2x on the presenter (the board camera is a 108 mm
+  lens 12 m out, so a crop is geometrically right) left them at the frame's right edge against half a frame of
+  empty board, and soft. A `closeup` 15 degrees round shows the board's edge, the wall and the door's side going
+  back behind them: it reads as another shot, and it is the 30 degrees a cut wants between two sizes.
+- **The close is the clip's own spec seen by another camera.** `tools/lecture.py specs` copies the segment's
+  spec (cast, beats, clock), draws the hall, and gives it three shots: the clip's frames before the close and
+  after it as `"built_only"`, and the close between them. So the body is in the same pose either side of the cut
+  by construction, as at the opening's match cut, and only the close's own frames render (48 to 193 frames each
+  here, 3 to 4 s a frame at 1920x1080 on an Apple M4, 31 minutes for six).
+- **They are on the new lens as it cuts in.** A look into the lens is aimed at the camera of the shot the look
+  *ends* in. Started on the cut, the head whipped round in the close's first three frames with the eyes shut for
+  the blink a turn carries. The turn now starts 0.35 s before the cut, in the frames that are not rendered, and
+  ends on the close's first frame.
+- **No looks out at the hall in a close.** The clip's look round (every 6.5 s) held the face off the lens through
+  half of a five-second close-up. The close's spec leaves out a look at the hall that would be held as it cuts in
+  or would start in it; the wide clip keeps its own.
+- **The board behind them is the board then.** `tools/lecture.py boards` renders one Remotion still a close (the
+  `BoardAt` composition: chalk and panes, no presenter) for that shot's hall to hang on its wall.
+- **Where a close cannot go** is refused by `timeline`, with the reason: while the camera is in a window (the
+  presenter is the inset there), while the heading goes up (they are turned to the board), past the segment's
+  last word (the turn to the next heading), under 1.5 s, or within 2 s of another. Do not put one on a line about
+  the presenter being a transparent clip in front of a drawn board: the close is neither.
+- **Look at the hands before framing them.** A ten-second spec that holds each hand shape in turn, with stills
+  of both hands from four sides, showed this presenter's `open`, `loose` and `relaxed` holding up and `fist`,
+  `grip` and `point` rough at the knuckles (the hands are from a second model). So the closes are head and
+  shoulders, and the one `medium` is on an open-handed shrug.
+- **The first words in the first second.** The opening is nine seconds of hall, door, lights and walk before
+  anyone speaks. `"voice": {"id": "00_hook", "at": 0.7}` plays a line over it (the presenter says it on the way
+  in, mouth and all, since the room shot and the first clip share their beats), and the first segment was
+  reworded so it does not say it twice.
+- **Voice one segment again without rendering the rest.** Every clip's `clock` is its place in the film (the
+  breathing is in phase with it), so a segment that changes length moves every later clip and they all render
+  again. Give the changed segment a `"gap_after"` that puts the next segment back on its old start (old next
+  start, less this one's start and new length): `timeline` then prints the same frames for the rest, their specs
+  are unchanged, and only the changed clip, the room shot and the closes render.
+
+## The cuff on gestures and points
+
+A fitted model's cuff is one band of skin shared by the forearm and the hand, so any turn of the hand on the
+forearm lands in it. A point at the board behind the presenter turned the hand 150 to 180 degrees on the forearm
+(its palm kept "to the body's middle") and stretched the cuff 5.5 to 6.7 times on all four bodies, past the check's
+4; the gestures took the author's body to 4.8. Measured at rest, by the check's own measure, stretch rises
+smoothly with the turn, and each body takes a different amount before it reaches 3: about 68 degrees each way on
+the author's, 85 on Mara's and Orla's, 100 on Nell's. So the rig measures that range on each hand of each body
+(`twist_range`, once a build) and a hand whose roll is a choice (a gesture, a point) keeps inside it: the way the
+fingers point is kept and the palm rolls back toward the forearm's own. A hand that has to sit on a thing (a
+handle, a mug, the keys) is left alone. On the lecture screen test (`tests/fixtures/blender-fitted/screen-lecture.json`,
+two points at the board, every gesture and a dust) the four bodies went from 5.5 to 6.7 times to 3.2 to 3.9, and
+up close the point reads better: the index along the line, where the old one turned its knuckles to the camera.
+`skin` in `checks.json` has `wrist_twist` (the range, each hand) and `twist_held` (how often a turn was held back).
+A sip is not a free hand, and still stretches a sleeve 4.7 to 7.5 times ([characters.md](characters.md)).
+
+**The inside of the cuff.** With the turn held, the first lecture still showed a fault on every open palm: the
+far side of the cuff opened toward the camera and showed a light, ragged band round the wrist. The stretch read
+3.73, inside the limit, because it was not stretch. Rendered with the sleeve's back faces painted red, the band was
+the inside of the sleeve: a generated model's clothes are one sheet of surface, and its inside was drawn lit, in
+the cloth's own colour, so the opening read as a torn hole. Two other fixes were tried and dropped. Dual
+quaternion skinning changed nothing. A cuff bone that follows the hand's bend but not its turn (the sleeve's hand
+weight moved onto it) smoothed the rim a little, and on a point opened a black gap over the wrist. The fix is
+in the shading: `line_cloth` draws every face of a fitted model's clothes seen from behind at 0.45 of its colour
+(`LINING`), so the inside of a cuff, a collar or a hem reads as the shade inside a real one. The grafted hands are
+left as they are. At 0.12 the dark-green cuff was right, but an orange one showed a black notch at the wrist that
+read as a hole. It is done after the head is built, since the face finds the model's paint by its link into Base
+Color. `skin.lined` in `checks.json` lists each material and whether it is lined. Proof: the four walk-ins and
+lecture screen tests give the same checks as before on all four bodies, and the clay cast is unchanged. What it
+does not change: the sleeve rim still takes 40 to 85% of the hand's weight past the wrist and 10 to 16% up the
+forearm, so it turns with the palm, and on a point the skin between hand and sleeve folds. The weights are the
+next piece of rig work.

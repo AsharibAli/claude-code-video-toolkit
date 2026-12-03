@@ -13,7 +13,7 @@ mouth from the model's own marks instead:
   * eyelids: a shell over each eye that turns down to shut it, in the model's own skin colour, with a lash line.
     A shut eye is then a lid, not the white squashed to a dash.
 
-Marks come from the fit (`face` in fit.json, see docs/blender.md): "mouth" is where the lips meet (the lower edge
+Marks come from the fit (`face` in fit.json, see docs/blender/characters.md): "mouth" is where the lips meet (the lower edge
 of a moustache), "mouth_width" is corner to corner, "moustache" says the upper lip is under hair, "chin" is the
 height of the chin's underside.
 """

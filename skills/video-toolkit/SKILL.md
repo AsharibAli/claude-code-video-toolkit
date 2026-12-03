@@ -65,7 +65,7 @@ user says "3D": its clips are ordinary video files, so one can sit in a Remotion
 `file` scene in a `video_job.py` spec. If it doesn't, leave the Blender routes out of what you offer (`mark_sheet.py` still works).
 Say how long it takes before starting: a few seconds of the clay cast is minutes, but a film with a fitted
 character in a room is about 2.2 s a frame with a GPU, two to three hours a session, over a few sessions with the
-person's notes between them (`docs/blender.md`, "A film over several sessions").
+person's notes between them (`docs/blender/film-over-sessions.md`).
 
 `ds-release-notes` is built for one product's screens, but the method isn't: keep its `Stage` and `Cursor`
 wiring and rebuild your own app's screens the way `.claude/skills/synthetic-ui-demo/` describes.

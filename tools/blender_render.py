@@ -514,7 +514,7 @@ def report_flicker(out: Path, videos: dict, size) -> bool:
     write_json(out / "render_checks.json", result)
     for r in failed:
         print(f"  FAIL  {r['object']} flickers in {r['shot']}: {len(r['frames'])} frames jump and come back (worst "
-              f"{r['worst']:.0f} levels at frame {r['at']}). Two faces in one plane, or light noise: see docs/blender.md")
+              f"{r['worst']:.0f} levels at frame {r['at']}). Two faces in one plane, or light noise: see docs/blender/characters.md")
     for r in found:
         if not r["fails"]:
             print(f"  note  {r['object']} in {r['shot']}: {len(r['frames'])} frames jump (worst {r['worst']:.0f} levels at "
@@ -964,7 +964,7 @@ def main():
     o.add_argument("--out")
     f = sub.add_parser("fit", help="experimental: bind a generated 3D character (GLB) to the cast's rig")
     f.add_argument("--model", required=True, help="one textured mesh, standing in an A-pose, facing -Y")
-    f.add_argument("--fit", required=True, help="fit.json: its joints, clothes line and face (docs/blender.md)")
+    f.add_argument("--fit", required=True, help="fit.json: its joints, clothes line and face (docs/blender/characters.md)")
     f.add_argument("--out", required=True, help="the fitted .blend, named by a character file's \"model\"")
     f.add_argument("--preview", help="folder for three stills of the fitted model")
     m = sub.add_parser("reduce", help="experimental: a smaller copy of a generated model, to keep in a repository")

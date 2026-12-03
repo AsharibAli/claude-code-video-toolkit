@@ -64,7 +64,7 @@ segment, standing at a board Remotion draws, with chalk written on the narration
 into. A lecture is its script, `lecture.json` and the timeline `tools/lecture.py timeline` writes; the code is
 `lib/lecture` and `tools/lecture.py`, so a new lecture copies none. `"opening": {}` starts it on the whole hall, a
 segment's `"closes"` cut to a closer second camera on the presenter, and `"shorts"` cut vertical Shorts from
-segments. The README is the walkthrough; `docs/blender.md` "A lecture" is the method.
+segments. The README is the walkthrough; `docs/blender/lecture.md` is the method.
 
 ### howto
 Tutorial episodes about a tool, in chapters, with a 9:16 Short cut from each. One mark carries the series: a
@@ -94,7 +94,9 @@ from a JSON shot spec. It needs Blender 4.2 or later and nothing else in the too
   machine and out of the repo.
 
 Format, verbs and shot grammar are in the `blender` skill. Setup, timings and a summary of every use are in
-`docs/blender.md`.
+`docs/blender.md`, which lists the pages in `docs/blender/` that hold the method for each kind of work (fitted
+characters, cloth, the painted look, the lecture, sets, idents, a film over several sessions). Read the page for
+the job before starting it, and write what a session learns into that page.
 
 ## Manim (optional, experimental)
 

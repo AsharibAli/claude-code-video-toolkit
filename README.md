@@ -95,7 +95,7 @@ The full list, with every command, tool and example, is in [docs/features.md](do
 - [Creating Brands](docs/creating-brands.md)
 - [Project System](lib/project/README.md) — Multi-session lifecycle, schema, reconciliation
 - [Optional Components](docs/optional-components.md) — Local GPU tools setup
-- [Blender](docs/blender.md): 3D shot specs (optional): setup, what your machine needs, timings, what it has been run on, and how a character film is made over several sessions
+- [Blender](docs/blender.md): 3D shot specs (optional), with a page for each kind of work in `docs/blender/`: setup, what your machine needs, timings, what it has been run on, and how a character film is made over several sessions
 - [Voiceover](docs/voiceover.md): ElevenLabs, Qwen3-TTS and 60db, and fixing a cloned voice that is flat or rushed
 - [Timing](docs/timing.md): word budgets, scene durations, TTS drift and audio-anchored timelines
 - [QC](docs/qc.md): what `qc.py` checks before and after a render, loudness, and sound effects placed on movement
