@@ -448,7 +448,8 @@ def _solve_fixed(shot, spec, f0, f1):
     the lens would give at `frame` (16:9 unless said): the same lens from the same place, shifted and narrowed,
     so what it renders lies exactly where it would in the whole frame."""
     if not all(isinstance(shot.get(k), (list, tuple)) and len(shot[k]) == 3 for k in ("cam", "aim")):
-        raise ValueError(f'shot {shot["id"]}: a fixed shot needs "cam" and "aim", each a point as [x, y, z] in metres')
+        raise ValueError(f'shot {shot["id"]}: a fixed shot needs "cam" and "aim", each a point as [x, y, z] in metres '
+                         f'(or, in a set with a board, {{"hall": [x, out, z]}} in its own measure)')
     sc = bpy.context.scene
     cd = D.cameras.new(shot["id"])
     cd.clip_start, cd.clip_end, cd.sensor_fit = 0.05, 200.0, "HORIZONTAL"
@@ -875,7 +876,7 @@ LIMB_NEAR = 0.3  # a moving part of a character this near a still point puts its
 
 
 def still_points(cams, step: float = 0.12, most: int = 8, flat: float = 0.02, pixels: float = 0.002,
-                 far: float = 0.12) -> dict:
+                 far: float = 0.12, skip=None) -> dict:
     """Points on flat surfaces, and where each is in the picture on every frame it is seen and standing still
     (the frame before and after too). A render's pixels at such a point change smoothly or not at all: a jump
     for one frame is flicker. `blender_render.py` reads this beside the clips it has rendered.
@@ -888,7 +889,12 @@ def still_points(cams, step: float = 0.12, most: int = 8, flat: float = 0.02, pi
 
     A second set of points stands on surfaces at least half a metre across, each flat for `far` metres round it:
     from the back of a lecture hall (16 m, a 26 mm lens) a 2 cm patch is a fraction of a pixel, and the fine
-    points alone left the whole wide part of a shot unread."""
+    points alone left the whole wide part of a shot unread.
+
+    `skip` is boxes of the room ({"lo": [x, y, z], "hi": [x, y, z]}, in the scene's metres) where the picture
+    changes on every frame on purpose (flames and the light they throw close by, fairy lights that twinkle, snow
+    past a window): no point is taken inside one, and every point outside is read as ever. A set says which
+    (`not_read`); a light that only comes on is frames not read (`Lamps.changes`), not a region."""
     sc = bpy.context.scene
     pts = []
     for o in sc.objects:
@@ -920,6 +926,11 @@ def still_points(cams, step: float = 0.12, most: int = 8, flat: float = 0.02, pi
                                 round_it.append(q)
                             if all((o.closest_point_on_mesh(q)[1] - q).length < 5e-4 for q in [p] + round_it):
                                 pts.append((o, p, round_it))
+    if skip:
+        def kept(o, p):
+            w = o.matrix_world @ p
+            return not any(all(b["lo"][i] <= w[i] <= b["hi"][i] for i in range(3)) for b in skip)
+        pts = [t for t in pts if kept(t[0], t[1])]
     out = {"objects": [o.name for o, _p, _r in pts], "shots": {}}
     rigs = [o for o in sc.objects if o.type == "ARMATURE"]
 

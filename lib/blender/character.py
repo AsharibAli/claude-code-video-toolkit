@@ -1238,6 +1238,10 @@ class ClayPerson:
             o = stack.pop()
             out.add(o)
             stack.extend(o.children)
+        # (what the clay cast wears on its chest is the character too: a hoodie's strings in front of a board
+        # close to the camera were read as something standing between the board and its presenter)
+        worn = {f"{self.id}_{n}" for n in ("hood", "string", "collar")}
+        out.update(o for o in self.spine.children if o.name.split(".")[0] in worn)
         return out
 
     def face_points(self) -> list:
@@ -2842,6 +2846,26 @@ class ClayPerson:
         self._hips(f1)
         self._swing(f1)
         return f1
+
+    def stamp(self, f0: int, count: int = 3, beat: float = 8.0) -> int:
+        """Stamp the feet where they stand (snow off the boots at a door): each foot in turn comes up off the
+        floor and down flat on its own spot, `beat` frames (at 24 fps) to a stamp, the weight going onto the
+        other foot first. An event "stamp" as each foot lands. Returns the frame they stand square again."""
+        self._need("stand", "stamp")
+        f = f0
+        self._body_key(f0)
+        self._hips(f0)
+        for k in range(max(1, int(count))):
+            s = 1 if k % 2 == 0 else -1
+            up, down = f + n(beat * 0.25), f + n(beat * 0.8)
+            self._hips(up, sway=-0.2 * abs(self.hip_at.x) * s, roll=1.5 * s)  # (off the foot that comes up)
+            self._step(s, up, down, self.foot_at[s].copy(), self.foot_yaw[s], roll=False)
+            self.events[-1]["kind"] = "stamp"
+            f += n(beat)
+        self._hips(f + n(2))
+        self._body_key(f + n(2))
+        self.moves.append(("stamp", f0, f + n(2)))
+        return f + n(2)
 
     def _curve(self, p0, p1, yaw0, heading):
         """A curved way from p0 to p1: it leaves the way they face (`yaw0`) and arrives travelling `heading`

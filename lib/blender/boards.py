@@ -57,6 +57,28 @@ DECLARED = {
         "sized": True,
         "look": {"board": "#2F4A3C", "trim": "#5B3F2A"},
     },
+    # A sitting room with a fire: a blackboard on a stand of its own, out from the back wall, so its "wall" is the
+    # board's own plane (y = 0, and the room is laid out from it: its floor plan grows from the origin with the
+    # presenter). Smaller than the hall's, so the presenter is bigger against it and its camera is nearer. The
+    # door is in a side wall, not the board's: "wall" gives that wall (a point of it, the way it faces, how thick
+    # it is), "s" where the door's middle is along it, "hinge" which way along it the hinges are (the switch is on
+    # the other side of the door).
+    "fireside": {
+        "stature": 1.75,
+        "centre": (0.9, 0.0, 1.5),
+        "size": (2.8, 1.575),
+        "facing": 0.0,
+        "camera": {"distance": 5.5},
+        # (how much of the board a presenter may hide: more than the hall's tenth, because a board this size
+        # shows them from the hips up and a third of its width across, which is the point of a small room)
+        "cover": 0.2,
+        "door": {"wall": {"at": (4.0, 0.0), "facing": -90.0, "thick": 0.1}, "s": 2.2, "hinge": 1},
+        "switch": {"jamb": 0.07, "half": 0.09, "over_handle": 0.2, "along": 0.25},
+        "props": ("cup", "chalk"),
+        "dark": True,
+        "sized": "all",
+        "look": {"board": "#2F4A3C", "trim": "#5B3F2A"},
+    },
 }
 KINDS = tuple(DECLARED)
 
@@ -227,6 +249,18 @@ class Stage:
         w, s = self.door_wall, self.door["x"]
         return w.spot(s, out * self.scale) if out >= 0 else w.behind(s, out * self.scale)
 
+    def switch_floor(self, out: float, along: float = 0.0) -> list:
+        """A spot on the floor in front of the switch, `out` metres into the room and `along` metres from it
+        toward the door (both the set's measure), worked out from the declaration (the hall asks its built plate)."""
+        if not self.switch:
+            raise SpecError(f'this {self.kind} has no light switch: a set with a "door" and "lights": "off" has one')
+        toward = 1 if self.door["x"] > self.switch["x"] else -1
+        return self.door_wall.spot(self.switch["x"] + toward * along * self.scale, out * self.scale)
+
+    def switch_point(self, off: float = 0.028) -> list:
+        """Where a fingertip presses the switch: on the rocker's face, `off` the wall."""
+        return self.door_wall.spot(self.switch["x"], off) + [self.switch["z"]]
+
     def in_room(self, point) -> bool:
         """Whether someone is in the room yet and not still behind its door: 0.3 m or more in front of the wall
         the door is in (the board's, in a set whose spec has no door)."""
@@ -248,8 +282,23 @@ def stage(kind: str, st: dict | None = None, scale: float = 1.0, door: dict | No
     lens = d["camera"]["distance"] * (SENSOR / 2) / (w / 2)
     board = Board(wall, rect["x0"], rect["x1"], rect["z0"], rect["z1"], lens, k)
     sw = None
+    dd = d.get("door") or {}
+    if door is not None and dd.get("wall"):
+        # (a door in a wall of its own: the wall is placed with the room, which grows from the origin with its
+        # presenter; the door's "x" is how far along that wall its middle is, and the switch is beside it on the
+        # side away from the hinges)
+        dw = dd["wall"]
+        at, n_ = (dw["at"][0] * k, dw["at"][1] * k), _unit(dw["facing"])[1]
+        own = Wall(at, dw["facing"], (at[0] - n_[0] * dw["thick"], at[1] - n_[1] * dw["thick"]))
+        if "x" not in door:
+            door = {**door, "x": dd["s"] * k}
+        door = {**door, "hinge": int(door.get("hinge", dd.get("hinge", 1)))}
+        ds = d.get("switch")
+        if ds and "handle" in door:
+            sw = {"x": door["x"] - door["hinge"] * (door["width"] / 2 + ds["jamb"] + ds["half"] * k),
+                  "z": door["handle"] + ds["over_handle"] * k, "along": ds["along"]}
+        return Stage(kind, board, k, door, own, sw)
     if door is not None:
-        dd = d.get("door")
         if not dd:
             raise SpecError(f'a {kind} has no door (a board and a door are in {names("door")})')
         if "x" not in door:  # (beside the board, clear of its frame)

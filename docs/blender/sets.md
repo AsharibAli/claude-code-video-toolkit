@@ -1,10 +1,12 @@
-# Sets: a kitchen, a living room, a pub and a video call
+# Sets: a kitchen, a living room, a pub, a video call and a fireside
 
 Part of [Blender in the toolkit](../blender.md), which has the setup, the timings and the list of pages.
 
 A set that a lecture can be given in has a board, and says so in `lib/blender/boards.py`: where the board is, how
-big, which way it faces, where its camera stands, where the door and the switch are. The lecture hall is the one
-such set so far; [lecture.md](lecture.md) has what a second one needs ("The board is something a set declares").
+big, which way it faces, where its camera stands, where the door and the switch are. The lecture hall and the
+fireside room are such sets; [lecture.md](lecture.md) has what a set needs for it ("The board is something a set
+declares") and what the second one taught ("A second room: the fireside"). The fireside as a room, its dressing
+and its light are at the end of this page.
 
 ## A kitchen
 
@@ -135,3 +137,43 @@ What building them taught, each now in the code, a check or a rule:
 - **Frame the prop clear of the captions.** A pint that matters to the joke stood in the lower third of a 9:16
   frame, where burned captions go. Decide the caption band first (above the Shorts interface, below the faces)
   and aim the camera so the prop and the hands sit above it.
+
+## A fireside, and dressing it for Christmas
+
+Set kind `fireside` (experimental) is a sitting room on a winter evening for the lecture format: a blackboard on
+a stand beside a fireplace, a window on the night, an armchair, a door in the side wall. `"dress": "christmas"`
+adds a tree with fairy lights and a star, presents, stockings, a garland, a wreath and snow past the window. The
+room is `lib/blender/fireside.py`, the props `lib/blender/festive.py`, the colours `lib/blender/fireside_look.py`.
+The fields are in the skill. What building it taught:
+
+- **Lay a room out from the thing the film is about, and scale it from one empty.** The hall multiplies every
+  number by the presenter's scale by hand. The fireside's board plane is y = 0, the room is written in metres for
+  a 1.75 m presenter, and every mesh hangs from one empty whose scale is the presenter's. A prop is then written
+  once at its real size (`festive.tree(parent, loc)`), and the board, which the stage has already scaled, lands
+  where the room's own numbers put it. Lights are not children of that empty: a light's power does not scale with
+  an object, so the room places each one at the scaled point and gives it its watts times the scale squared.
+- **A prop says what it gives the room, not only what it draws.** Each of `festive.py`'s functions returns its
+  objects, its lights, its `emitters` by name in the order they come on (`string0` to `string3`, then `star`) and
+  a `region`, the box round what it moves on purpose. The room puts the emitters in banks of `kit.Lamps`, scales
+  the lights and lists the regions for the flicker check, and never reaches into a prop.
+- **Two things can dim one bulb if they own different things.** `kit.Lamps` keys a material's emission strength
+  in steps (on or off), and makes every curve on that material a step. A twinkle keyed on the same material
+  would become steps the moment the room banked it. So the twinkle is keyed on each bulb object's own colour,
+  smoothly, three or four objects to a string out of phase, and the bulb material reads that colour (an Object
+  Info node). Neither undoes the other. A light whose power is keyed (the fire's) is made brighter by scaling
+  its keys (`festive.scale_light`): setting the number is undone on the next frame.
+- **A brand's colours are four roles, not a list of every surface.** `"palette": {"brand": {"field", "field2",
+  "accent", "accent2"}}` puts the fields on the walls, the board and the rug, the accents on what a room dresses
+  in (the chair, the stockings, the ribbons, the baubles, the bulbs), and mixes the neutrals (floor, wood, white
+  paint) toward the field so they sit with it. A fire stays the colour of fire and a tree stays green: they are
+  things, not branding, and a palette can still name `fire` or `tree` itself.
+- **A small board shows more of its presenter, so the cover limit is the set's.** At the hall's 4 m board the
+  presenter hides under a tenth of it. A board that fills the frame in a sitting room is under 3 m wide, and a
+  presenter seen from the chest up hides a seventh of it. The first try kept the tenth by raising the board
+  until only a head showed, which lost the hands. The set now declares `"cover"` (a fifth), and the lecture's
+  layout keeps the presenter's corner of the board clear, as it does in the hall.
+- **What stands in front of a fire hides it.** Three stockings across the mantel covered the flames from every
+  camera. They hang in pairs over the jambs.
+- **Lights close under a ceiling paint a shape on it.** The presenter's key and top lights, a metre under a 3 m
+  ceiling, drew a hard bright wedge across it. The ceiling is left out of those lights (light linking, as the
+  hall leaves its back wall out of the top light) and takes the lamps' fill alone.

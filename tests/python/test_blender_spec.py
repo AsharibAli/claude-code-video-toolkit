@@ -32,7 +32,7 @@ class BoardTests(unittest.TestCase):
         """The lecture hall's declaration gives, to the last bit, the rectangle, the camera and the places its
         own constants and sums gave before the board was a capability: so every hall film renders as it did."""
         import boards
-        self.assertEqual(boards.KINDS, ('lecture_hall',))
+        self.assertEqual(boards.KINDS, ('lecture_hall', 'fireside'))
         for k in (1.0, 1.2857, 0.9371):                       # the clay cast, a tall fitted body, a short one
             door = {'width': 0.9 * k, 'height': 2.1 * k, 'handle': 1.02 * k}
             st = boards.stage('lecture_hall', {}, k, door)
@@ -69,11 +69,11 @@ class BoardTests(unittest.TestCase):
             with self.assertRaises(SpecError) as ctx:
                 boards.stage(kind, {})
             self.assertIn(f'a {kind} has none', str(ctx.exception))
-            self.assertIn('a board is in lecture_hall', str(ctx.exception))
+            self.assertIn('a board is in lecture_hall or fireside', str(ctx.exception))
         with self.assertRaises(SpecError) as ctx:
             boards.need('living_room', 'shot \'A\': "cam": "board"')
         self.assertEqual(str(ctx.exception), 'shot \'A\': "cam": "board" needs a set with a board, and a living_room '
-                                             'has none (a board is in lecture_hall)')
+                                             'has none (a board is in lecture_hall or fireside)')
         self.assertFalse(boards.has('kitchen'))
         self.assertTrue(boards.has('lecture_hall', 'dark') and boards.has('lecture_hall', 'door'))
         self.assertEqual(boards.props('lecture_hall'), ('cup', 'chalk'))
@@ -111,6 +111,65 @@ class BoardTests(unittest.TestCase):
             with self.assertRaises(SpecError) as ctx:
                 boards.stage('fireside', {}, 1.0, {'width': 0.9, 'height': 2.1, 'handle': 1.0})
             self.assertIn('has no door', str(ctx.exception))
+
+    def test_the_fireside_declares_a_board_on_a_stand_and_a_door_in_a_side_wall(self):
+        """The second room: its board's plane is y = 0 and the room grows from the origin with its presenter, the
+        door is in the right wall (which faces -X), the switch beside it on the side away from the hinges, and
+        its board may be hidden more than the hall's, because it shows its presenter closer."""
+        import boards
+        self.assertEqual(boards.names(), 'lecture_hall or fireside')
+        self.assertEqual(boards.names('dark'), 'lecture_hall or fireside')
+        d = boards.DECLARED['fireside']
+        self.assertAlmostEqual(d['size'][0] / d['size'][1], boards.PX[0] / boards.PX[1], places=3)
+        self.assertGreater(d['cover'], 0.10)
+        self.assertNotIn('cover', boards.DECLARED['lecture_hall'])          # (the hall keeps the compiler's tenth)
+        for k in (1.0, 1.3):
+            door = {'width': 1.1, 'height': 2.4, 'handle': 1.05}
+            st = boards.stage('fireside', {}, k, door)
+            b = st.board
+            self.assertAlmostEqual(b.width, 2.8 * k)
+            self.assertAlmostEqual(b.mid[1], 1.5 * k)
+            self.assertEqual(b.normal, (0.0, -1.0, 0.0))
+            self.assertEqual(b.wall.at, (0.0, 0.0))                          # the board's own plane: nothing behind it
+            cam, aim = b.camera()
+            self.assertAlmostEqual(aim[1] - cam[1], 5.5 * k)
+            w = st.door_wall
+            self.assertEqual(w.normal, (-1.0, 0.0))                          # into the room from the right wall
+            self.assertEqual(w.at, (4.0 * k, 0.0))
+            self.assertEqual(st.door['x'], 2.2 * k)
+            inside, behind = st.door_floor(0.5), st.door_floor(-0.3)
+            self.assertAlmostEqual(inside[0], (4.0 - 0.5) * k)
+            self.assertAlmostEqual(inside[1], -2.2 * k)
+            self.assertAlmostEqual(behind[0], 4.0 * k + 0.1 + 0.3 * k)       # past the wall's far face, in the corridor
+            self.assertTrue(st.in_room(inside + [1.0]) and not st.in_room(behind + [1.0]))
+            self.assertLess(st.switch['x'], st.door['x'] - door['width'] / 2)  # away from the hinges: toward the board
+            press = st.switch_point()
+            self.assertAlmostEqual(press[0], 4.0 * k - 0.028)
+            self.assertAlmostEqual(press[2], door['handle'] + 0.2 * k)
+            spot = st.switch_floor(0.5, 0.25)                                 # 0.25 m from the switch toward the door
+            self.assertAlmostEqual(spot[1], -(st.switch['x'] + 0.25 * k))
+            self.assertAlmostEqual(spot[0], (4.0 - 0.5) * k)
+        self.assertIsNone(boards.stage('fireside').door)
+        self.assertAlmostEqual(boards.lecture('fireside')['lens'], 5.5 * 18 / 1.4)
+
+    def test_the_fireside_palette_is_warm_or_a_brands(self):
+        import fireside_look as look
+        warm = look.palette(None)
+        self.assertEqual(warm, look.PALETTE)
+        ds = look.palette({'brand': {'field': '#3c486d', 'field2': '#444f74', 'accent': '#3771e0', 'accent2': '#F06859'}})
+        self.assertEqual((ds['wall'], ds['board'], ds['rug'], ds['chair'], ds['stocking']),
+                         ('#3c486d', '#3c486d', '#444f74', '#3771e0', '#F06859'))
+        self.assertEqual(ds['fire'], warm['fire'])                           # a fire stays the colour of fire
+        self.assertEqual(ds['tree'], warm['tree'])
+        self.assertEqual(set(ds), set(warm))
+        self.assertEqual(look.palette({'brand': {'field': '#101010', 'field2': '#202020', 'accent': '#FF0000'},
+                                       'chair': '#00FF00'})['chair'], '#00FF00')   # the caller's own key is last
+        self.assertEqual(look.mix('#000000', '#FFFFFF', 0.5), '#808080')
+        self.assertEqual(set(look.festive(warm)), set(look.FESTIVE))
+        for bad, said in (({'sofa': '#fff'}, 'not sofa'), ({'brand': {'field': '#fff'}}, 'field2, accent missing')):
+            with self.assertRaises(ValueError) as ctx:
+                look.palette(bad)
+            self.assertIn(said, str(ctx.exception))
 
     def test_the_frame_is_one_number_for_blender_and_remotion(self):
         import boards
@@ -833,14 +892,14 @@ class BlenderCheckTests(unittest.TestCase):
                 'from': {'cam': {'hall': [0.8, 16.2, 5.0]}, 'aim': {'hall': [0, 0, 1.7]}, 'lens': 26}}
         for spec, said in (
                 ({'set': {'kind': 'kitchen'}, 'shots': [{'id': 'A', 'dur': 2, 'type': 'fixed', 'cam': 'board'}]},
-                 'shot \'A\': "cam": "board" needs a set with a board, and a kitchen has none (a board is in lecture_hall)'),
-                ({'set': {'kind': 'pub'}, 'shots': [move]}, 'a pub has none (a board is in lecture_hall)'),
+                 'shot \'A\': "cam": "board" needs a set with a board, and a kitchen has none (a board is in lecture_hall or fireside)'),
+                ({'set': {'kind': 'pub'}, 'shots': [move]}, 'a pub has none (a board is in lecture_hall or fireside)'),
                 ({'shots': shots, 'beats': [{'at': 0.2, 'do': 'point', 'target': {'board': [700, 400]}}]}, 'target'),
                 ({'shots': shots, 'cast': [{'id': 'dev', 'posture': 'stand', 'at': {'board': [1600, 1.0]}}]},
-                 'a set with a board (lecture_hall)'),
+                 'a set with a board (lecture_hall or fireside)'),
                 ({'set': {'kind': 'living_room', 'chair': {'at': {'board': [1600, 1.0]}}}, 'shots': shots},
-                 'a set with a board (lecture_hall)'),
-                ({'set': {'kind': 'kitchen', 'lights': 'off'}, 'shots': shots}, 'a lecture_hall that starts dark')):
+                 'a set with a board (lecture_hall or fireside)'),
+                ({'set': {'kind': 'kitchen', 'lights': 'off'}, 'shots': shots}, 'a lecture_hall or fireside that starts dark')):
             with self.assertRaises(RuntimeError) as ctx:
                 self.compile({'beats': [], **spec})
             self.assertIn(said, str(ctx.exception))
@@ -921,6 +980,40 @@ class BlenderCheckTests(unittest.TestCase):
                           ({'beats': [{'at': 1, 'do': 'lights', 'banks': 0}]}, '"banks"'),
                           ({'set': {'kind': 'desk_room', 'lights': 'off'}, 'shots': [{'id': 'A', 'dur': 2, 'type': 'wide'}],
                             'beats': [], 'cast': [{'id': 'dev'}]}, 'lecture_hall')):
+            with self.assertRaises(RuntimeError) as ctx:
+                self.compile({**spec, **bad})
+            self.assertIn(said, str(ctx.exception))
+
+    def test_a_fireside_at_christmas_is_come_into_from_the_dark(self):
+        """The second room with a board, dressed for Christmas and dark: a door in the side wall, three stamps of
+        the feet inside it, one press of the switch, the fairy lights string by string up the tree, the star, the
+        lamps, and the camera landing on a board that stands on no wall. The clay cast, which stands 2.6 m, sizes
+        the room as a fitted presenter does, and the strings of its hoodie are not something in front of the board."""
+        spec = {'fps': 30, 'set': {'kind': 'fireside', 'door': {}, 'table': False, 'lights': 'off', 'dress': 'christmas',
+                        'kindle': 1.5},
+                'cast': [{'id': 'dev', 'posture': 'stand', 'at': {'door': -0.3}, 'facing': -90}],
+                'shots': [{'id': 'E1', 'dur': 11.6, 'type': 'move',
+                           'from': {'cam': {'hall': [-3.0, 6.0, 1.9]}, 'aim': {'hall': [-0.6, 0.8, 1.3]}, 'lens': 22},
+                           'to': {'cam': 'board'}, 'start': 'last_walk', 'arrive': 'walk'}],
+                'beats': [{'at': 1.6, 'do': 'open_door', 'dur': 0.8, 'by': 'dev', 'hand': 'right'},
+                          {'at': 2.3, 'do': 'walk', 'to': {'switch': 'reach'}, 'facing': -180, 'curve': True,
+                           'heading': -180, 'until': 4.0},
+                          {'at': 4.15, 'do': 'stamp', 'count': 3, 'beat': 0.34},
+                          {'at': 5.6, 'do': 'lights', 'by': 'dev', 'hand': 'right', 'gap': 0.4},
+                          {'at': 7.8, 'do': 'walk', 'to': {'board': [1500, 0.9]}, 'facing': -8, 'curve': True,
+                           'heading': -115, 'until': 11.1, 'stride': 0.65},
+                          {'at': 11.1, 'do': 'settle', 'dur': 0.3}]}
+        checks, events = self.compile(spec)
+        self.assertTrue(checks['passed'], (checks.get('body_problems'), checks['shots'][0]['issues']))
+        self.assertLess(checks['touch_miss_m'], 0.02)
+        kinds = [e['kind'] for e in events['events']
+                 if e['kind'] in ('stamp', 'switch', 'light_ripple', 'star_on', 'lamp_on')]
+        self.assertEqual(kinds, ['stamp'] * 3 + ['switch'] + ['light_ripple'] * 4 + ['star_on', 'lamp_on'])
+        for bad, said in (({'set': {**spec['set'], 'dress': 'easter'}}, '"dress" dresses a fireside'),
+                          ({'set': {'kind': 'lecture_hall', 'dress': 'christmas'}}, '"dress" dresses a fireside'),
+                          ({'set': {**spec['set'], 'palette': {'sofa': '#fff'}}}, 'not sofa'),
+                          ({'set': {**spec['set'], 'lights': 'on', 'kindle': 2}}, '"kindle" opens a dark fireside'),
+                          ({'beats': [{'at': 1, 'do': 'stamp', 'count': 9}]}, 'stamp takes "count"')):
             with self.assertRaises(RuntimeError) as ctx:
                 self.compile({**spec, **bad})
             self.assertIn(said, str(ctx.exception))

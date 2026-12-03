@@ -504,8 +504,12 @@ def report_flicker(out: Path, videos: dict, size) -> bool:
         return True
     found = flicker(out, videos, size)
     failed = [r for r in found if r["fails"]]
-    changes = json.loads((out / "still_points.json").read_text()).get("light_changes", [])
+    points = json.loads((out / "still_points.json").read_text())
+    changes, regions = points.get("light_changes", []), points.get("not_read_regions", [])
     result = {"passed": not failed, "flicker": failed, "flicker_notes": [r for r in found if not r["fails"]]}
+    if regions:  # (parts of the room that change on every frame on purpose: a fire, fairy lights, snow)
+        result["not_read_regions"] = regions
+        print("  not read for flicker (they change on purpose): " + "; ".join(r["name"] for r in regions))
     if changes:  # (said, so a reader knows which frames the check did not read)
         result["not_read"] = {"frames": changes, "why": "lights change on purpose here (a lights beat: banks coming "
                                                         "on, each tube's stutter); one frame either side is left out too"}

@@ -39,6 +39,7 @@ from character import FACES, LEANS, LOOKS, POSES, POSTURES, TYPING, ClayPerson  
 HAND_SHAPES = tuple(ClayPerson.HAND_SHAPES)
 import boards  # noqa: E402
 from hall import LectureHall  # noqa: E402
+from fireside import Fireside  # noqa: E402
 from kitchen import Kitchen  # noqa: E402
 from lounge import LivingRoom  # noqa: E402
 from pub import Pub  # noqa: E402
@@ -47,16 +48,16 @@ import studio as studio_set  # noqa: E402
 from studio import PROP_KINDS, STAGES, Studio  # noqa: E402
 from timeline import SpecError, Timeline  # noqa: E402
 
-SET_KINDS = ("desk_room", "desk", "studio", "lecture_hall", "kitchen", "living_room", "pub")
+SET_KINDS = ("desk_room", "desk", "studio", "lecture_hall", "fireside", "kitchen", "living_room", "pub")
 # A set with a board (boards.py says which, and what each has: a door, a switch, things to carry, a dark start)
 # is built by one of these, each taking the stage its declaration gives.
-BOARD_ROOMS = {"lecture_hall": LectureHall}
+BOARD_ROOMS = {"lecture_hall": LectureHall, "fireside": Fireside}
 HOLDING = (*boards.KINDS, "kitchen", "pub")  # the sets with things to carry and put down
 SCORE_MOODS = ("calm", "tension", "resolve")
 CHAR_VERBS = {"type", "pose", "expression", "look", "lean", "head_bob", "shake_head", "gulp", "blink", "sweat",
               "tremble", "tap", "celebrate", "hold_arms", "settle", "stand_up", "sit_down", "walk", "turn", "wink", "glance",
               "look_at", "reach", "hand", "point", "talk", "blinks", "gesture", "dust_hands", "carry", "put_down",
-              "pick_up", "hold", "present", "whistle", "sip", "phone", "wag", "lap", "let_go"}
+              "pick_up", "hold", "present", "whistle", "sip", "phone", "wag", "lap", "let_go", "stamp"}
 # how far (m) each kind of contact may be out before the check fails and says where (see ClayPerson.contacts)
 CONTACT_LIMITS = {"hand_in_body": 0.03, "through": 0.03, "foot_slide": 0.03, "touch_miss": 0.03, "snap": 0.02}
 HANDS_APART = 0.005  # nearer than this the two hands are into each other (m)
@@ -243,6 +244,10 @@ def _resolve_board(spec, room, cast):
                     if _hall_ref(fr.get(k)):
                         fr[k] = room.hall_point(*fr[k]["hall"])
                 s[end] = fr
+        if s.get("type") == "fixed":  # (a fixed camera's place and aim, in the set's own measure)
+            for k in ("cam", "aim"):
+                if _hall_ref(s.get(k)):
+                    s[k] = room.hall_point(*s[k]["hall"])
         if s.get("cam") == "board":
             s["lens"] = float(s.get("lens", own))
             s["cam"], s["aim"] = room.board_camera(s["lens"])
@@ -278,6 +283,19 @@ def validate(spec, base=None):
                         f'"facing": degrees}}, the spot and facing of whoever sits back onto it')
     if st.get("hall") is not None and (kind != "lecture_hall" or not isinstance(st["hall"], dict)):
         raise SpecError('"hall" dresses a lecture_hall (rows, windows, lights): an object, which may be empty: {}')
+    if st.get("dress") is not None and (kind != "fireside" or st["dress"] not in ("christmas", "plain")):
+        raise SpecError('"dress" dresses a fireside: "christmas" (a tree, fairy lights, stockings, snow past the window) '
+                        'or "plain"')
+    if st.get("kindle") is not None and (kind != "fireside" or st.get("lights") != "off" or not _number(st["kindle"])
+                                         or not 0.5 <= st["kindle"] <= 8):
+        raise SpecError('"kindle" opens a dark fireside on black and brings the fire up: seconds, 0.5 to 8, with '
+                        '"lights": "off"')
+    if kind == "fireside" and st.get("palette") is not None:
+        import fireside_look
+        try:
+            fireside_look.palette(st["palette"])
+        except (ValueError, AttributeError, TypeError) as e:
+            raise SpecError(f'"palette": {e}') from None
     if isinstance(st.get("hall"), dict):
         from hall import HALL
         unknown = set(st["hall"]) - set(HALL)
@@ -517,6 +535,10 @@ def validate(spec, base=None):
                                                                    if has_board else ''))
         elif verb == "glance" and not (_number(b.get("yaw", 0)) and _number(b.get("pitch", 0))):
             raise SpecError(f'beat at {b["at"]!r}: glance takes "yaw" and "pitch" in degrees')
+        elif verb == "stamp" and not (_number(b.get("count", 3)) and 1 <= b.get("count", 3) <= 8
+                                      and _number(b.get("beat", 0.33)) and 0.2 <= b.get("beat", 0.33) <= 1.0):
+            raise SpecError(f'beat at {b["at"]!r}: stamp takes "count" (1 to 8 stamps, 3 unless said) and "beat" '
+                            f'(seconds to a stamp, 0.2 to 1.0)')
         elif verb == "turn" and not _number(b.get("facing")):
             raise SpecError(f'beat at {b["at"]!r}: turn needs "facing", a number of degrees '
                             f'(0 faces -Y, positive turns to their left)')
@@ -638,7 +660,9 @@ def build(spec, args):
         # built round is in its declaration, and the clay cast, which the hall was built round, keeps it as built)
         who = next(iter(cast.values()))
         declared = boards.DECLARED[kind]
-        scale = round(who.stature() / declared["stature"], 4) if who.desc.get("model") and declared.get("sized") else 1.0
+        # A room written in real metres ("sized": "all") is sized by the clay cast too, which stands 2.6 m.
+        fits = declared.get("sized") == "all" or (declared.get("sized") and who.desc.get("model"))
+        scale = round(who.stature() / declared["stature"], 4) if fits else 1.0
         stage = boards.stage(kind, st, scale, door)
         for c in spec.get("cast", []):  # (a spot named by the board or its door is a place once the board is sized)
             if _board_ref(c.get("at")):
@@ -652,7 +676,9 @@ def build(spec, args):
                                  table=st.get("table"), scale=scale, hall=st.get("hall"), lights=st.get("lights", "on"),
                                  chair=({"at": stage.board.floor(*st["chair"]["at"]["board"]),
                                          "facing": float(st["chair"].get("facing", 0)), "thigh": who.thigh,
-                                         "fit": who.furniture()["chair"]} if st.get("chair") else None), stage=stage)
+                                         "fit": who.furniture()["chair"]} if st.get("chair") else None), stage=stage,
+                                 # (and what else of the spec's "set" this room takes: a fireside's "dress")
+                                 **{key: st[key] for key in getattr(BOARD_ROOMS[kind], "SET_KEYS", ()) if key in st})
         _resolve_board(spec, room, cast)
         kit.hall = {"scale": scale, "stature_m": round(who.stature(), 3),
                     "board_m": {k: round(v, 3) for k, v in stage.board.rect.items()}}
@@ -848,6 +874,8 @@ def build(spec, args):
                         walked.setdefault(p.id, []).append((f0, end))  # (a move can set off and land on them)
                     elif verb == "turn":
                         p.turn(f0, f1 if timed else f0 + kit.n(20), b["facing"])
+                    elif verb == "stamp":  # (feet stamped where they stand: "count" stamps, "beat" seconds each)
+                        p.stamp(f0, int(b.get("count", 3)), float(b.get("beat", 1 / 3)) * 24)
                     elif verb == "stand_up":
                         p.stand_up(f0, f1 if timed else f0 + kit.n(40))
                     elif verb == "sit_down":
@@ -990,6 +1018,7 @@ def build(spec, args):
     kit.skin = p.skin_report(range(1, tl.frames, max(1, tl.frames // 14)))
     kit.fighting = cameras.fighting(cams)  # faces in one plane that a camera sees: they would flicker
     kit.lamps = getattr(room, "lamps", None)  # (lights that change on purpose: the flicker check leaves them out)
+    kit.not_read = getattr(room, "not_read", None)  # (and boxes of the room that change on every frame on purpose)
     kit.board = _board_cover(room, p, spec, tl, cams) if boards.has(kind) else None
     return tl, cams, reports, ik, events
 
@@ -1160,11 +1189,13 @@ def main():
     board = getattr(kit, "board", None)
     if board is not None:  # a lecture: the hall's size, and how much of the board the presenter hides
         hall = getattr(kit, "hall", None)
-        checks["board"] = {**(hall or {}), **board, "limit": BOARD_COVER}
+        # (the hall's tenth unless the set declares its own: a small room's board shows more of its presenter)
+        cover = float(boards.DECLARED.get((spec.get("set") or {}).get("kind"), {}).get("cover", BOARD_COVER))
+        checks["board"] = {**(hall or {}), **board, "limit": cover}
         said_board = []
-        if board["share"] > BOARD_COVER:
+        if board["share"] > cover:
             said_board.append(f'the presenter hides {100 * board["share"]:.0f}% of the board at '
-                              f'{(board["frame"] - 1) / tl.fps:.2f} s (limit {100 * BOARD_COVER:.0f}%): stand them further '
+                              f'{(board["frame"] - 1) / tl.fps:.2f} s (limit {100 * cover:.0f}%): stand them further '
                               f'from the board, or nearer its edge')
         if board["outside_window"]:
             said_board.append(f'the presenter reaches out of the shot\'s window on {board["outside_window"]} of the '
@@ -1201,10 +1232,12 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=str(out / "scene.blend"))
     if args.mode == "render" and not args.bench:  # where still surfaces are in each frame: read against the render
         wanted_cams = [c for c in cams if not args.shots or c[2].name in [x.strip() for x in args.shots.split(",")]]
-        found = cameras.still_points(wanted_cams)
+        found = cameras.still_points(wanted_cams, skip=getattr(kit, "not_read", None))
         lamps = getattr(kit, "lamps", None)
         if lamps is not None and lamps.changes:  # (the frames where lights change on purpose: not flicker)
             found["light_changes"] = [list(c) for c in sorted({tuple(c) for c in lamps.changes})]
+        if getattr(kit, "not_read", None):  # (said in the file, so the report can say what was left out)
+            found["not_read_regions"] = kit.not_read
         (out / "still_points.json").write_text(json.dumps(found))
 
     if args.bench:
