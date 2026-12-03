@@ -66,6 +66,10 @@ export type Lecture = {
   opening?: Partial<Omit<typeof defaults.opening, 'sounds'>> & { sounds?: Record<string, Sound> } | boolean;
   rules?: Partial<typeof defaults.rules>;
   staging?: Partial<typeof defaults.staging>;
+  /** The drawn board: "look" replaces any of its colours (defaults.json "board.look" names them). */
+  board?: { look?: Partial<typeof defaults.board.look> };
+  /** The room (tools/lecture.py reads it): a set with a board, {"kind": "lecture_hall"} unless it says. */
+  set?: { kind?: string } & Record<string, unknown>;
   sounds?: Record<string, Sound>;
   segments: Segment[];
   /** Vertical shorts made from some consecutive segments (lib/lecture/defaults.json "short" has the layout). */
@@ -100,6 +104,7 @@ export const makeTimeline = (lecture: Lecture, tl: Timeline) => {
   }
   const rules = { ...defaults.rules, ...(lecture.rules ?? {}) };
   const staging = { ...defaults.staging, ...(lecture.staging ?? {}) };
+  const look = { ...defaults.board.look, ...(lecture.board?.look ?? {}) };
   const seg = (n: number) => tl.segments[n];
   /** Frame a phrase is said in segment n (0-based), as tools/lecture.py finds it. */
   const cue = (n: number, phrase: string, nth = 1, edge: 'start' | 'end' = 'start') => {
@@ -132,7 +137,7 @@ export const makeTimeline = (lecture: Lecture, tl: Timeline) => {
     from: i === 0 ? first : s.startFrame - rules.lead_frames,
     until: i + 1 < tl.segments.length ? tl.segments[i + 1].startFrame - rules.lead_frames : tl.totalFrames,
   }));
-  return { tl, rules, staging, cue, at, S, E, N, clips, first };
+  return { tl, rules, staging, look, cue, at, S, E, N, clips, first };
 };
 
 export type LectureTimeline = ReturnType<typeof makeTimeline>;

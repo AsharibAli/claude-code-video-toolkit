@@ -559,6 +559,12 @@ def _seen(sc, dg, origin, way, reach):
     return None
 
 
+def _in_room(room, head) -> bool:
+    """Whether someone is in the room yet (they come in through a door): the set with a board says, by its door's
+    wall. A move in a set with no board asks it of a desk room's back wall, whose face is at y = 2.95."""
+    return room.stage.in_room(head) if room is not None else head.y < 2.95 - 0.3
+
+
 def _solve_between(shot, spec, sub, f0, f1, fps, avoid=(), scenery=(), board=None):
     """A camera from framing "from" to framing "to", setting off at "start" and landing at "arrive" (frames),
     keyed on every frame and checked on every frame: the lens clear of the set and the cast, the board in frame
@@ -591,7 +597,7 @@ def _solve_between(shot, spec, sub, f0, f1, fps, avoid=(), scenery=(), board=Non
     issues = []
     near_set, near_cast, worst_px, hidden = 9.9, 9.9, 0.0, 0.0
     person = getattr(sub, "person", None)
-    from hall import WALL_Y
+    stage = board.stage.board if board is not None else None  # (the board as its set declares it: boards.py)
     for f in range(f0, f1 + 1):
         sc.frame_set(f)
         bpy.context.view_layer.update()
@@ -619,7 +625,7 @@ def _solve_between(shot, spec, sub, f0, f1, fps, avoid=(), scenery=(), board=Non
                     blocked, culprit = blocked + 1, ob.name
             if blocked >= BLOCKED_LIMIT:
                 issues.append(f"f{f}: the board is behind {culprit}")
-        if person is not None and person.head.matrix_world.translation.y < WALL_Y - 0.3:  # (in the room)
+        if person is not None and _in_room(board, person.head.matrix_world.translation):
             for p in sub.points_fn():
                 v = world_to_camera_view(sc, cam, p)
                 if v.z <= 0 or not (MARGIN <= v.x <= 1 - MARGIN and MARGIN <= v.y <= 1 - MARGIN):
@@ -634,16 +640,15 @@ def _solve_between(shot, spec, sub, f0, f1, fps, avoid=(), scenery=(), board=Non
             if blocked >= BLOCKED_LIMIT:
                 issues.append(f"f{f}: {person.id} is behind {culprit}")
         if board is not None and b.get("board") and f >= s1:  # landed: the frame is the board, and whoever is at it
-            bb = board.board
-            corners = [Vector((x, WALL_Y - 0.03, z)) for x, z in ((bb["x0"], bb["z0"]), (bb["x1"], bb["z1"]))]
+            corners = [Vector(stage.at(x, z)) for x, z in ((stage.s0, stage.z0), (stage.s1, stage.z1))]
             vs = [world_to_camera_view(sc, cam, p) for p in corners]
             res = sc.render.resolution_x
             worst_px = max(worst_px, abs(vs[0].x) * res, abs(vs[0].y) * res, abs(1 - vs[1].x) * res, abs(1 - vs[1].y) * res)
             grid, other, culprit = 0, 0, ""
             for i in range(24):
                 for j in range(14):
-                    p = Vector((bb["x0"] + (i + 0.5) / 24 * (bb["x1"] - bb["x0"]), WALL_Y - 0.03,
-                                bb["z0"] + (j + 0.5) / 14 * (bb["z1"] - bb["z0"])))
+                    p = Vector(stage.at(stage.s0 + (i + 0.5) / 24 * (stage.s1 - stage.s0),
+                                        stage.z0 + (j + 0.5) / 14 * (stage.z1 - stage.z0)))
                     way = p - here
                     ob = _seen(sc, dg, here, way, way.length + 0.05)
                     grid += 1

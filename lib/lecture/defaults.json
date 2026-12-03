@@ -74,7 +74,8 @@
   "chair": false,
   "note_chair": "true: a wooden chair stands behind the presenter's mark in every clip, so a segment's acting can sit them down and stand them up ([\"words\", \"beat\", {\"do\": \"sit_down\", \"dur\": 1.8}] and stand_up). The board camera shows them from the chest up, so the chair itself is under the frame; the opening and the closer shots show it",
   "chalk": "left",
-  "lens": 108,
+  "lens": null,
+  "note_lens": "the board camera's lens in mm. null: the board's own, as its set declares it (lib/blender/boards.py: 108 in a lecture_hall, whose camera stands 12 m out from a 4 m board)",
   "window": [
    0.64,
    0.0,
@@ -91,6 +92,37 @@
    "fade": 2.0
   },
   "note_shadow": "The presenter's shadow on the board (CSS drop-shadow, board pixels): straight down and soft, as the hall's ceiling lights throw it. After an opening it fades in over `fade` seconds from the cut: the room shot has no shadow on the board, and one switched on at the cut showed as a dark outline round the body."
+ },
+ "board": {
+  "note": "The board Remotion draws. \"px\" is the board in pixels: the video frame, which the board camera fills with the board (the same numbers as PX in lib/blender/boards.py, where each set declares its board in metres; a test holds the two together). \"look\" is every colour of the drawn board and what sits on it, a chalkboard's by default: lecture.json \"board\": {\"look\": {...}} replaces any of them, so a brand's field colours reach the slate, its frame, the panes and the inset from one place (run `npm run board` after a change: the video uses stills of it). ground: behind and round the board; base and slate (middle, edge): the surface; frame (top to bottom) and frame_side (left to right): the wooden frame and tray, lip: the tray's edge; pane, pane_text, pane_source: a pane's panel, its code and its source line; inset: behind the presenter's inset; card, card_text: the stand-in before the room shots are rendered.",
+  "px": [
+   1920,
+   1080
+  ],
+  "look": {
+   "ground": "#222d2a",
+   "base": "#26332f",
+   "slate": [
+    "#33453f",
+    "#222d2a"
+   ],
+   "frame": [
+    "#8a6240",
+    "#6f4c30",
+    "#5a3c25"
+   ],
+   "frame_side": [
+    "#7d5839",
+    "#5f4129"
+   ],
+   "lip": "#a37a52",
+   "pane": "#1b2422",
+   "pane_text": "#d9e0dc",
+   "pane_source": "#aebbb4",
+   "inset": "#2a3633",
+   "card": "#161b1a",
+   "card_text": "#5d6b66"
+  }
  },
  "window": {
   "zoom": 1.4,

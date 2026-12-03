@@ -17,6 +17,7 @@ All notable changes to Agent Video Toolkit (claude-code-video-toolkit before v0.
 
 ### Changed
 
+- **A board is something a set declares (Blender)**: the lecture format's board, its camera, the places named by it and the door and switch walks were the lecture hall's alone. A set now says it has a board in `lib/blender/boards.py` (its middle, size, facing, camera distance, door and switch places), and the compiler, the camera solver, `tools/lecture.py` and `lib/lecture` read it from there, so a second room can host a lecture. Hall films render as before. `"cam": "board"` in a set without one names the set and the sets that have a board. lecture.json takes `"set"` (the room) and `"board": {"look": {...}}` (the drawn board's colours). `docs/blender/lecture.md` has the method.
 - **The Blender doc is split into pages**: `docs/blender.md` had grown past 2,200 lines, more than an agent reads in one go. It is now the entry (what Blender does here, setup, timings, limits and an index), and the method for each kind of work is on its own page in `docs/blender/`: fitted characters, cloth, generated heads and bodies, the painted look, the lecture, sets, idents, and a film over several sessions. No words changed. The skill, `CLAUDE.md` and the tools' messages point at the page that holds what they cite.
 
 ### Fixed

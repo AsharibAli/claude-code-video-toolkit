@@ -25,6 +25,103 @@ def have_blender():
     return bool(binary) and blender_render.blender_version(binary)[0] >= blender_render.MIN_VERSION
 
 
+class BoardTests(unittest.TestCase):
+    """A board is something a set declares (lib/blender/boards.py), read without Blender."""
+
+    def test_the_hall_declares_the_board_it_always_built(self):
+        """The lecture hall's declaration gives, to the last bit, the rectangle, the camera and the places its
+        own constants and sums gave before the board was a capability: so every hall film renders as it did."""
+        import boards
+        self.assertEqual(boards.KINDS, ('lecture_hall',))
+        for k in (1.0, 1.2857, 0.9371):                       # the clay cast, a tall fitted body, a short one
+            door = {'width': 0.9 * k, 'height': 2.1 * k, 'handle': 1.02 * k}
+            st = boards.stage('lecture_hall', {}, k, door)
+            b = st.board
+            rect = {'x0': -2.3 * k, 'x1': 1.7 * k, 'z0': 0.55 * k, 'z1': 2.8 * k}
+            self.assertEqual(b.rect, rect)
+            self.assertEqual(b.lens, 108.0)
+            self.assertEqual(b.floor(1600, 1.0), [rect['x0'] + 1600 / 1920 * (rect['x1'] - rect['x0']), 2.95 - 1.0 * k])
+            self.assertEqual(b.point(700, 400), [rect['x0'] + 700 / 1920 * (rect['x1'] - rect['x0']), 2.95 - 0.05,
+                                                 rect['z1'] - 400 / 1080 * (rect['z1'] - rect['z0'])])
+            cx, cz = (rect['x0'] + rect['x1']) / 2, (rect['z0'] + rect['z1']) / 2
+            d = (rect['x1'] - rect['x0']) / 2 * 108.0 / 18.0
+            self.assertEqual(b.camera(), ([cx, 2.95 - 0.03 - d, cz], [cx, 2.95 - 0.03, cz]))
+            self.assertAlmostEqual(d, 12.0 * k)               # the board camera stands 12 m out, in the hall's measure
+            self.assertEqual(b.measure(0.8, 16.2, 5.0), [cx + 0.8 * k, 2.95 - 16.2 * k, 5.0 * k])
+            x = max(2.6, rect['x1'] + 0.3 + door['width'] / 2)
+            self.assertEqual(st.door['x'], x)
+            self.assertEqual(st.door_floor(0.5), [x, 2.95 - 0.5 * k])
+            self.assertEqual(st.door_floor(-0.3), [x, 3.05 - -0.3 * k])        # behind it, in the corridor
+            self.assertEqual(st.switch['x'], x - (door['width'] / 2 + 0.07 + 0.09 * k))
+            self.assertEqual(st.switch['z'], door['handle'] + 0.2 * k)
+            self.assertTrue(st.in_room([x, 2.0, 1.6]) and not st.in_room([x, 3.3, 1.6]))
+            u, v = b.px(b.point(700, 400))
+            self.assertAlmostEqual(u, 700)
+            self.assertAlmostEqual(v, 400)
+        given = boards.stage('lecture_hall', {'board': {'x0': -2.0, 'z1': 2.5}}, 1.3).board.rect   # in metres, as given
+        self.assertEqual((given['x0'], given['z1']), (-2.0, 2.5))
+        self.assertEqual(given['x1'], 1.7 * 1.3)
+        self.assertIsNone(boards.stage('lecture_hall').door)
+
+    def test_a_set_without_a_board_says_so_and_names_the_sets_that_have_one(self):
+        import boards
+        for kind in ('kitchen', 'desk_room', 'pub'):
+            with self.assertRaises(SpecError) as ctx:
+                boards.stage(kind, {})
+            self.assertIn(f'a {kind} has none', str(ctx.exception))
+            self.assertIn('a board is in lecture_hall', str(ctx.exception))
+        with self.assertRaises(SpecError) as ctx:
+            boards.need('living_room', 'shot \'A\': "cam": "board"')
+        self.assertEqual(str(ctx.exception), 'shot \'A\': "cam": "board" needs a set with a board, and a living_room '
+                                             'has none (a board is in lecture_hall)')
+        self.assertFalse(boards.has('kitchen'))
+        self.assertTrue(boards.has('lecture_hall', 'dark') and boards.has('lecture_hall', 'door'))
+        self.assertEqual(boards.props('lecture_hall'), ('cup', 'chalk'))
+
+    def test_a_second_set_declares_a_board_at_another_place_size_and_facing(self):
+        """What the next room needs: a smaller board that faces another way, its camera nearer, its door in the
+        same plane, no switch and nothing dark. The same pixels and the same measures place things by it, and an
+        error names both sets."""
+        import boards
+        easel = {'stature': 1.75, 'centre': (1.2, 2.4, 1.4), 'size': (2.0, 1.125), 'facing': 90.0,
+                 'camera': {'distance': 4.0}, 'props': ('chalk',), 'sized': True,
+                 'look': {'board': '#3c486d', 'trim': '#444f74'}}
+        with mock.patch.dict(boards.DECLARED, {'fireside': easel}):
+            self.assertEqual(boards.names(), 'lecture_hall or fireside')
+            self.assertEqual(boards.names('dark'), 'lecture_hall')
+            b = boards.stage('fireside', {}, 1.0).board
+            self.assertAlmostEqual(b.lens, 72.0)                       # 4 m out from a 2 m board
+            self.assertEqual(b.normal, (1.0, 0.0, 0.0))                # facing 90: it looks along +X
+            cam, aim = b.camera()
+            self.assertAlmostEqual(cam[0] - aim[0], 4.0)
+            self.assertAlmostEqual(aim[2], 1.4)
+            top_left, bottom_right = b.point(0, 0, d=boards.FACE), b.point(1920, 1080, d=boards.FACE)
+            self.assertAlmostEqual(abs(top_left[1] - bottom_right[1]), 2.0)      # its width runs along Y
+            self.assertAlmostEqual(top_left[2] - bottom_right[2], 1.125)
+            for u, v in ((0, 0), (1920, 1080), (640, 300)):
+                got = b.px(b.point(u, v))
+                self.assertAlmostEqual(got[0], u)
+                self.assertAlmostEqual(got[1], v)
+            self.assertAlmostEqual(b.out(b.floor(960, 1.5) + [0]), 1.5)          # 1.5 m in front of it
+            self.assertAlmostEqual(b.out(b.measure(0, 3.0, 1.0)), 3.0)
+            big = boards.stage('fireside', {}, 1.25).board                      # sized by a taller presenter
+            self.assertAlmostEqual(big.width, 2.5)
+            self.assertAlmostEqual(big.distance(), 5.0)
+            self.assertEqual(boards.lecture('fireside')['lens'], b.lens)
+            with self.assertRaises(SpecError) as ctx:
+                boards.stage('fireside', {}, 1.0, {'width': 0.9, 'height': 2.1, 'handle': 1.0})
+            self.assertIn('has no door', str(ctx.exception))
+
+    def test_the_frame_is_one_number_for_blender_and_remotion(self):
+        import boards
+        defaults = json.loads((ROOT / 'lib' / 'lecture' / 'defaults.json').read_text())
+        self.assertEqual(tuple(defaults['board']['px']), boards.PX)
+        hall = boards.lecture('lecture_hall')
+        self.assertAlmostEqual(hall['aspect'], boards.PX[0] / boards.PX[1], places=3)   # a board has the frame's shape
+        self.assertIsNone(defaults['staging']['lens'])                # the lens is the board's own: 108 in the hall
+        self.assertEqual(hall['lens'], 108.0)
+
+
 class TimelineTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -727,6 +824,26 @@ class BlenderCheckTests(unittest.TestCase):
         with self.assertRaises(RuntimeError) as ctx:
             self.compile({'shots': [{'id': 'A', 'dur': 2, 'type': 'fixed', 'cam': 'board'}], 'beats': []})
         self.assertIn('lecture_hall', str(ctx.exception))
+
+    def test_a_set_without_a_board_is_refused_by_name_with_the_sets_that_have_one(self):
+        """The board is a thing a set declares: asked of a set that has none (its camera, a place by it, a point
+        in its measure, a dark start), the error says which set that is and where a board is."""
+        shots = [{'id': 'A', 'dur': 2, 'type': 'wide'}]
+        move = {'id': 'A', 'dur': 3, 'type': 'move', 'to': {'cam': 'board'},
+                'from': {'cam': {'hall': [0.8, 16.2, 5.0]}, 'aim': {'hall': [0, 0, 1.7]}, 'lens': 26}}
+        for spec, said in (
+                ({'set': {'kind': 'kitchen'}, 'shots': [{'id': 'A', 'dur': 2, 'type': 'fixed', 'cam': 'board'}]},
+                 'shot \'A\': "cam": "board" needs a set with a board, and a kitchen has none (a board is in lecture_hall)'),
+                ({'set': {'kind': 'pub'}, 'shots': [move]}, 'a pub has none (a board is in lecture_hall)'),
+                ({'shots': shots, 'beats': [{'at': 0.2, 'do': 'point', 'target': {'board': [700, 400]}}]}, 'target'),
+                ({'shots': shots, 'cast': [{'id': 'dev', 'posture': 'stand', 'at': {'board': [1600, 1.0]}}]},
+                 'a set with a board (lecture_hall)'),
+                ({'set': {'kind': 'living_room', 'chair': {'at': {'board': [1600, 1.0]}}}, 'shots': shots},
+                 'a set with a board (lecture_hall)'),
+                ({'set': {'kind': 'kitchen', 'lights': 'off'}, 'shots': shots}, 'a lecture_hall that starts dark')):
+            with self.assertRaises(RuntimeError) as ctx:
+                self.compile({'beats': [], **spec})
+            self.assertIn(said, str(ctx.exception))
 
     def test_a_move_comes_down_a_dressed_hall_and_lands_on_the_board_as_the_walk_ends(self):
         """The lecture's opening on the clay cast: the hall dressed (rows on a rake, an aisle down the middle,

@@ -30,6 +30,65 @@ walkthrough. It was lifted out of a nine-minute sprint review and made generic i
   landing on the join's frame, and the join measures 0.0 mm.
 - **A free hand turns no further than its cuff takes.** See the next section.
 
+## The board is something a set declares
+
+The lecture format was built in the lecture hall, and the board was the hall's: the compiler asked "is this a
+`lecture_hall`" in 28 places before it would take `"cam": "board"`, a `{"board": [u, v]}` place, a `{"hall": [x,
+out, z]}` point, a walk to the door or the switch, or lights that start off. A second room for the same format (a
+sitting room with an easel, a screen with a projector) needs every one of those, so the question is now "does
+this set have a board", and the answer is data. `lib/blender/boards.py` (plain Python, no Blender) holds what each
+set with a board says of itself, in its own measure, metres for a presenter of its `stature`:
+
+| It declares | The hall's | Read by |
+|---|---|---|
+| `centre`, `size`, `facing` | the middle of a 4 by 2.25 m board at (-0.3, 2.95, 1.675), facing 0 (toward -Y) | every place named by the board, the board's own geometry, the share of it a presenter hides |
+| `camera.distance` | 12 m, so the lens that frames the board edge to edge is 108 mm | `"cam": "board"`, a `move` that lands on it, `tools/lecture.py` (`staging.lens` is the board's own unless a lecture gives one) |
+| `door`, `switch` | in the board's wall, beside the board; the switch beside the door, a step along | `{"door": out}` and `{"switch": ..}` walks, the press, "is the walker in the room yet" |
+| `props`, `dark`, `sized` | a cup and chalk; it can start dark; a fitted presenter's height scales it | `carry` and `put_down`, `"lights": "off"`, the scale |
+| `look` | slate green and a wooden trim | the board's own colours when no picture is on it; a palette's `board` and `trim` replace them |
+
+`boards.stage(kind, set, scale, door)` turns a declaration into a placed `Stage`: a `Board` (its `floor`,
+`point`, `camera`, `px`, `measure`), the door's place and the switch's. The compiler makes the stage before
+anything is built (the cast is placed by it), hands it to the set's builder (`LectureHall` takes `stage=`), and
+the camera solver and the board check read the same object. `hall.hang_board` builds a board from a `Board` at
+any facing, for the next set to use. What it took, and what to keep to:
+
+- **The hall declares what it built, to the last bit.** The proof of a change like this is that nothing moves, so
+  the declaration is written so the sums come out the same: a wall's far face is given, not worked out from its
+  thickness (2.95 + 0.1 is not 3.05 in floating point), an offset is added to a point in the order the old code
+  added it, and a board facing 0 has a normal of exactly (0, -1). A test compares the stage's numbers with the old
+  expressions with `assertEqual`, at three scales. Then the films, each built by the old code and the new:
+  nine hall films (the clay cast in the lit opening, the dark one, at the board and in a plain room; Mara and
+  the author's body at the board and through the dark opening) and the lecture template's four clips gave the
+  same `checks.json`, `events.json` and written specs, and the template's 14 Remotion stills were the same
+  files byte for byte.
+- **A still from EEVEE is not the same file twice.** The old code rendered against itself differs by one level
+  in 255 on up to 0.02% of a still's pixels, with the same checks. So measure that first, and call a change
+  proven when the checks and events are the same and the stills are inside it (they were: one level, 0.01%).
+- **A place read back from Blender is not the number that went in.** The switch's spot on the floor is worked
+  out from the plate's own `location`, which Blender holds in 32 bits, so the same sum from the declaration's 64
+  would not give the same digits. It stays a question the built room answers (`switch_floor`, `switch_point`);
+  the declaration says where the plate goes.
+- **An error names the set and the sets that have a board.** `"cam": "board"` in a kitchen says `needs a set with
+  a board, and a kitchen has none (a board is in lecture_hall)`. `boards.names()` writes the list, so a second
+  set appears in every message the day it is declared. `"hall": {}` (rows, windows, ceiling lights) is still the
+  hall's own dressing, and says so.
+- **`{"hall": [x, out, z]}` is any board set's measure.** The key keeps the first set's name: x from the board's
+  middle, `out` from its wall, z up, all times the scale.
+- **Nothing of the hall in the board's colours.** In Blender the board's two colours come with its declaration.
+  In Remotion every colour of the drawn board and what sits on it (slate, frame, tray, panes, the inset, the
+  stand-in card) is `board.look` in `lib/lecture/defaults.json`, a chalkboard's by default, and a lecture's own
+  `"board": {"look": {...}}` replaces any of them: a brand's navy field is a change of data, checked by a still
+  (`npm run board`). The frame in board pixels is `board.px` there and `PX` in `boards.py`; a test holds the two
+  together. A lecture names its room with `"set": {"kind": ...}` in lecture.json (the hall unless it says), and
+  whatever else that set takes (a `palette`) goes to every clip.
+- **To add a set with a board:** an entry in `boards.DECLARED`, a builder in `compile.BOARD_ROOMS` that takes the
+  hall's arguments and `stage=` and answers the hall's methods (`stage`, `board_point`, `board_floor`,
+  `board_camera`, `board_px`, `door_floor`, `switch_floor`, `switch_point`, `hall_point`, `lights`, `prop`,
+  `screen_points`, `board_face`), and its name in `SET_KINDS`. Not yet asked of a second set: a door in another
+  wall than the board's (`Stage` takes a `door_wall`, and `stage()` gives it the board's), and a board that is
+  not on a wall at all, where "out from the wall" is out from the board's own plane.
+
 ## Opening on the hall
 
 `"opening": {}` in lecture.json makes the lecture start on the whole hall: a fade from black, the door opens, the

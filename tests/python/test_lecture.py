@@ -199,6 +199,27 @@ class LectureTests(unittest.TestCase):
                 lecture.cmd_timeline(self.tmp, None)
             self.assertIn('"lights"' if 'lights' in bad else 'in that order', str(ctx.exception))
 
+    def test_the_room_is_a_set_with_a_board_and_its_lens_is_the_boards_own(self):
+        """A lecture's room is lecture.json "set": the hall unless it says, with the board camera's lens read from
+        what that set declares (lib/blender/boards.py) and anything else the set takes passed on to every clip.
+        A set with no board is refused by name, with the sets that have one."""
+        lec = lecture.load(self.tmp)
+        self.assertEqual(lec['set'], {'kind': 'lecture_hall'})
+        self.assertEqual(lec['staging']['lens'], 108)
+        self.lec.update(set={'palette': {'board': '#3c486d'}}, staging={'lens': 90})
+        self.write()
+        lecture.cmd_timeline(self.tmp, None)
+        lecture.cmd_specs(self.tmp, None)
+        spec = json.loads((self.tmp / 'blender' / 'presenter' / 'P01.json').read_text())
+        self.assertEqual(spec['set']['kind'], 'lecture_hall')
+        self.assertEqual(spec['set']['palette'], {'board': '#3c486d'})
+        self.assertEqual({s['lens'] for s in spec['shots']}, {90})
+        self.lec['set'] = {'kind': 'kitchen'}
+        self.write()
+        with self.assertRaises(lecture.LectureError) as ctx:
+            lecture.load(self.tmp)
+        self.assertIn('a kitchen has none (a board is in lecture_hall)', str(ctx.exception))
+
     def test_a_beat_that_would_collide_is_dropped_and_said(self):
         """A gesture on the first words, while the arm shows the heading, is left out, and the run says so; a turn
         to the board while the camera is in a window becomes a gesture to the hall."""

@@ -35,11 +35,15 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "lib" / "blender"))
+import boards  # noqa: E402  (what a set with a board declares: plain Python, no Blender)
+from timeline import SpecError  # noqa: E402
 
 # The rules and the staging, as the first lecture (an eight-minute sprint review) was made with them, shared with
 # lib/lecture: lib/lecture/defaults.json. A lecture.json "rules" or "staging" key overrides the default.
 DEFAULTS = json.loads((ROOT / "lib" / "lecture" / "defaults.json").read_text(encoding="utf-8"))
 RULES, STAGING, WINDOW = DEFAULTS["rules"], DEFAULTS["staging"], DEFAULTS["window"]
+W, H = boards.PX  # board pixels: the video frame, which the board camera fills with the board
 FACES = ("happy", "content", "worried", "neutral", "grin", "smile", "shocked")
 ROOM_PER = 3.0  # seconds a frame for the opening's room shot (the dressed hall, opaque, 1920x1080) on an Apple M4
 
@@ -102,6 +106,18 @@ def load(project: Path) -> dict:
     lec = json.loads(p.read_text(encoding="utf-8"))
     lec["rules"] = {**RULES, **lec.get("rules", {})}
     lec["staging"] = {**STAGING, **lec.get("staging", {})}
+    # the room: a set with a board (lecture.json "set": {"kind": ..., and anything else that set takes, such as a
+    # "palette"}); the board camera's lens is the board's own unless "staging" gives one
+    room = lec.get("set") or {}
+    if not isinstance(room, dict):
+        raise LectureError('"set" is an object: {"kind": "lecture_hall"} (the default), with what that set takes')
+    lec["set"] = {"kind": "lecture_hall", **room}
+    try:
+        board = boards.lecture(lec["set"]["kind"])
+    except SpecError as e:
+        raise LectureError(f"lecture.json: {e}")
+    if lec["staging"].get("lens") is None:
+        lec["staging"]["lens"] = int(board["lens"]) if float(board["lens"]).is_integer() else round(board["lens"], 2)
     op = lec.get("opening")
     if op is True:
         op = {}
@@ -546,8 +562,8 @@ def spec_for(project: Path, lec: dict, tl: dict, words: Words, spans, i: int, no
     cast = presenter_cast(project, lec)
     rel = Path(*[".."] * 2) / cast.relative_to(project) if cast.is_relative_to(project) else cast
     win = st["window"]
-    w = round((win[2] - win[0]) * 1920 * st["density"] / 2) * 2
-    h = round((win[3] - win[1]) * 1080 * st["density"] / 2) * 2
+    w = round((win[2] - win[0]) * W * st["density"] / 2) * 2
+    h = round((win[3] - win[1]) * H * st["density"] / 2) * 2
     table = {**table_of(st), "hidden": True, "cup_on": True}
     if lec.get("opening") and not r["close"]:  # (no table where the walk in goes: it is only there for the close)
         table = False
@@ -557,10 +573,12 @@ def spec_for(project: Path, lec: dict, tl: dict, words: Words, spans, i: int, no
         "title": f"{sid} ({seg['id']})", "fps": fps, "resolution": f"{w}x{h}", "engine": "eevee", "transparent": True,
         "clock": round((f0 - pre_f) / fps, 4), "master_start_frame": f0 - pre_f,
         "look": {"view": "Standard", "exposure": -0.9},
-        "set": {"kind": "lecture_hall", "walls": False, "table": table, **({"door": {}} if opening else {}),
+        "set": {"kind": lec["set"]["kind"], "walls": False, "table": table, **({"door": {}} if opening else {}),
                 # (a chair behind their mark, for a sit_down beat: in every clip, so it is there at every join)
                 **({"chair": {"at": {"board": list(st["stand"])}, "facing": st["facing"]}} if st.get("chair") else {}),
-                **({"lights": "off"} if opening and opening.get("lights") == "switch" else {})},
+                **({"lights": "off"} if opening and opening.get("lights") == "switch" else {}),
+                # (and what lecture.json's "set" says of the room itself: a palette, a dressing)
+                **{k: v for k, v in lec["set"].items() if k != "kind"}},
         "cast": [{"id": "presenter", "from": str(rel), "posture": "stand",
                   "at": {"door": opening["behind"]} if opening else {"board": list(st["stand"])},
                   "facing": 0 if opening else st["facing"]}],
@@ -757,7 +775,7 @@ def cmd_render(project: Path, args) -> None:
     lec = load(project)
     st = lec["staging"]
     win = st["window"]
-    pixels = (win[2] - win[0]) * 1920 * (win[3] - win[1]) * 1080 * st["density"] ** 2
+    pixels = (win[2] - win[0]) * W * (win[3] - win[1]) * H * st["density"] ** 2
     per = 0.81 * pixels / (864 * 836)  # (measured: 0.81 s a frame for Mara's 864x836 clips on an Apple M4; a heavier body is slower)
     room = sum(c["frames"] for c in index if c.get("room") or c.get("close"))
     # (measured: the dressed hall at 1920x1080 is about ROOM_PER s a frame on an Apple M4)
@@ -780,8 +798,8 @@ def cmd_bg(project: Path, args) -> None:
     """The part of the bare board the presenter's clips cover, for the inset to draw behind their cropped clip."""
     lec = load(project)
     win = lec["staging"]["window"]
-    x, y = round(win[0] * 1920), round((1 - win[3]) * 1080)
-    w, h = round((win[2] - win[0]) * 1920), round((win[3] - win[1]) * 1080)
+    x, y = round(win[0] * W), round((1 - win[3]) * H)
+    w, h = round((win[2] - win[0]) * W), round((win[3] - win[1]) * H)
     src, dst = project / "public/board/bg.png", project / "public/board/bg-presenter.png"
     if not src.exists():
         raise LectureError(f"{src} not found: npx remotion still BoardBg public/board/bg.png")

@@ -2,6 +2,10 @@
 
 Part of [Blender in the toolkit](../blender.md), which has the setup, the timings and the list of pages.
 
+A set that a lecture can be given in has a board, and says so in `lib/blender/boards.py`: where the board is, how
+big, which way it faces, where its camera stands, where the door and the switch are. The lecture hall is the one
+such set so far; [lecture.md](lecture.md) has what a second one needs ("The board is something a set declares").
+
 ## A kitchen
 
 Set kind `kitchen` is a home kitchen at night round the desk room's table, chair and laptop: units with a sink

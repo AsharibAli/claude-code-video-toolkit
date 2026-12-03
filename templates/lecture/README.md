@@ -100,6 +100,12 @@ frame (the chalk, the windows, the acting) is looked up from the captions, so no
 
 ## Staging and rules
 
+The room is `"set": {"kind": "lecture_hall"}` in lecture.json (the default, and the one set with a board so far;
+anything else the set takes, such as a `"palette"`, goes to every clip). The board camera's lens is the board's
+own, as its set declares it. The drawn board's colours are `"board": {"look": {...}}`: `lib/lecture/defaults.json`
+names each one (slate, frame, tray, panes, inset), a chalkboard's unless you change them, and `npm run board`
+draws the stills again after a change.
+
 `"staging"` and `"rules"` in lecture.json override the defaults in `lib/lecture/defaults.json`:
 where they stand (a board column and metres out from the wall, in the hall's measure), the part of the frame their
 clips cover (`window`), the board camera's lens, the gap between segments, how long a gesture is held, how often they

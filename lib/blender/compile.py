@@ -37,7 +37,8 @@ import svg  # noqa: E402
 from character import FACES, LEANS, LOOKS, POSES, POSTURES, TYPING, ClayPerson  # noqa: E402
 
 HAND_SHAPES = tuple(ClayPerson.HAND_SHAPES)
-from hall import STATURE as HALL_STATURE, LectureHall, board_floor, board_rect, door_floor  # noqa: E402
+import boards  # noqa: E402
+from hall import LectureHall  # noqa: E402
 from kitchen import Kitchen  # noqa: E402
 from lounge import LivingRoom  # noqa: E402
 from pub import Pub  # noqa: E402
@@ -47,7 +48,10 @@ from studio import PROP_KINDS, STAGES, Studio  # noqa: E402
 from timeline import SpecError, Timeline  # noqa: E402
 
 SET_KINDS = ("desk_room", "desk", "studio", "lecture_hall", "kitchen", "living_room", "pub")
-PROPS = ("cup", "chalk")  # what a lecture hall has to carry and put down
+# A set with a board (boards.py says which, and what each has: a door, a switch, things to carry, a dark start)
+# is built by one of these, each taking the stage its declaration gives.
+BOARD_ROOMS = {"lecture_hall": LectureHall}
+HOLDING = (*boards.KINDS, "kitchen", "pub")  # the sets with things to carry and put down
 SCORE_MOODS = ("calm", "tension", "resolve")
 CHAR_VERBS = {"type", "pose", "expression", "look", "lean", "head_bob", "shake_head", "gulp", "blink", "sweat",
               "tremble", "tap", "celebrate", "hold_arms", "settle", "stand_up", "sit_down", "walk", "turn", "wink", "glance",
@@ -64,7 +68,7 @@ CARRIED_TILT = 12.0     # a mug in the hand is level to within this (degrees; th
 CARRIED_THROUGH = 0.006  # and no deeper than this in a table or a door (m)
 GRIP_OPEN = 0.75  # a hand holding something has its fingertips within this share of a finger's length of it
 SKIN_LIMITS = {"leg_above_hips": 50, "stretch": 4.0}  # a fitted model's weights (character.skin_report)
-BOARD_COVER = 0.10  # the most of a lecture hall's board its presenter may hide from the board camera
+BOARD_COVER = 0.10  # the most of a board its presenter may hide from the board camera
 SET_VERBS = {"alert", "work", "done", "open_door", "close_door", "pull_in", "open_lid", "close_lid", "claude_type",
              "claude_turn", "lights"}
 KITCHEN_VERBS = ("open_lid", "close_lid", "claude_type", "claude_turn")  # verbs only a kitchen has
@@ -90,8 +94,8 @@ def _point(v):
 
 
 def _board_ref(v):
-    """A place named by the lecture hall's board: {"board": [u, v]} in board pixels (a spot on the floor takes
-    [u, metres out from the wall])."""
+    """A place named by a set's board: {"board": [u, v]} in board pixels (a spot on the floor takes [u, metres
+    out from the board's wall])."""
     return isinstance(v, dict) and set(v) == {"board"} and _point(v["board"])
 
 
@@ -102,22 +106,22 @@ def tl_time_ok(b, spec):
 
 
 def _door_ref(v):
-    """A spot named by a lecture hall's door: {"door": out}, on the door's line, `out` metres (the hall's measure)
-    into the room from it, or behind it (in the corridor) when negative."""
+    """A spot named by the door of a set with a board: {"door": out}, on the door's line, `out` metres (the
+    set's measure) into the room from it, or behind it (in the corridor) when negative."""
     return isinstance(v, dict) and set(v) == {"door"} and _number(v["door"])
 
 
 def _switch_ref(v):
-    """A spot named by a dark lecture hall's light switch: {"switch": out}, on the floor in front of the plate,
-    `out` metres (the hall's measure) into the room from its wall, or {"switch": "reach"}: as far out as the
+    """A spot named by the light switch of a set that starts dark: {"switch": out}, on the floor in front of the
+    plate, `out` metres (the set's measure) into the room from its wall, or {"switch": "reach"}: as far out as the
     walker, side-on to the wall, presses it with a straight arm (their own arm's length, so any body)."""
     return isinstance(v, dict) and set(v) == {"switch"} and ((_number(v["switch"]) and v["switch"] > 0)
                                                               or v["switch"] == "reach")
 
 
 def _hall_ref(v):
-    """A point named in a lecture hall's own measure: {"hall": [x, out, z]}, x from the board's middle, out from
-    its wall, z up from the floor."""
+    """A point named in the own measure of a set with a board: {"hall": [x, out, z]}, x from the board's middle,
+    out from its wall, z up from the floor (the key is the first such set's name, and any of them takes it)."""
     return isinstance(v, dict) and set(v) == {"hall"} and isinstance(v["hall"], (list, tuple)) and len(v["hall"]) == 3 \
         and all(_number(x) for x in v["hall"])
 
@@ -128,7 +132,7 @@ def _framing(v, end=False):
     if not isinstance(v, dict):
         return False
     if end and v.get("cam") == "board":
-        return set(v) <= {"cam", "lens"} and _number(v.get("lens", 108))
+        return set(v) <= {"cam", "lens"} and _number(v.get("lens", 1))
     pt = lambda x: (isinstance(x, list) and len(x) == 3 and all(_number(c) for c in x)) or _hall_ref(x)  # noqa: E731
     return set(v) == {"cam", "aim", "lens"} and pt(v["cam"]) and pt(v["aim"]) and _number(v["lens"]) and v["lens"] > 0
 
@@ -141,9 +145,12 @@ def _board_cover(room, p, spec, tl, cams):
     shots = [s for s in spec.get("shots", []) if s.get("board_cam") and not s.get("built_only")]
     if not shots:
         return None
-    from hall import WALL_Y
     sc = kit.scene()
-    b = room.board
+    b = room.stage.board
+    W, H = boards.PX
+    # (the board's face as numpy sees it: a point of it, the way it faces, the way its columns run)
+    face, nrm = np.array(b.centre()), np.array(b.normal)
+    right, corner = np.array([*b.wall.right, 0.0]), np.array(b.at(b.s0, b.z1))
     gw, gh = 192, 108
     objs = [o for o in p.visible_objects() if o.type == "MESH"]
     out = {"share": 0.0, "frame": None, "box_px": None, "head_px": None, "outside_window": 0}
@@ -166,13 +173,13 @@ def _board_cover(room, p, spec, tl, cams):
                 pts.append(co)
             P = np.concatenate(pts)
             c = np.array(cam.matrix_world.translation)
-            t = (WALL_Y - 0.03 - c[1]) / (P[:, 1] - c[1])
+            t = ((face - c) @ nrm) / ((P - c) @ nrm)
             on = c + (P - c) * t[:, None]
-            u = (on[:, 0] - b["x0"]) / (b["x1"] - b["x0"]) * 1920
-            v = (b["z1"] - on[:, 2]) / (b["z1"] - b["z0"]) * 1080
+            u = ((on - corner) @ right) / b.width * W
+            v = (b.z1 - on[:, 2]) / b.height * H
             if f == f0 and out["head_px"] is None:
-                hu, hv = room.board_px(c + (np.array(p.head.matrix_world.translation) - c)
-                                       * ((WALL_Y - 0.03 - c[1]) / (p.head.matrix_world.translation.y - c[1])))
+                head = np.array(p.head.matrix_world.translation)
+                hu, hv = b.px(c + (head - c) * (((face - c) @ nrm) / ((head - c) @ nrm)))
                 out["head_px"] = [round(hu), round(hv)]
             box = [float(u.min()), float(v.min()), float(u.max()), float(v.max())]
             out["box_px"] = box if out["box_px"] is None else [min(out["box_px"][0], box[0]), min(out["box_px"][1], box[1]),
@@ -180,13 +187,13 @@ def _board_cover(room, p, spec, tl, cams):
             if win:  # (the window is shares of the frame from the left and the bottom; what is off the frame
                 # is cut off by the frame anyway, legs below its bottom edge included)
                 wx0, wy0, wx1, wy1 = win
-                seen = [max(0.0, box[0]), max(0.0, box[1]), min(1920.0, box[2]), min(1080.0, box[3])]
-                if (seen[0] < wx0 * 1920 - 1 or seen[2] > wx1 * 1920 + 1 or seen[1] < (1 - wy1) * 1080 - 1
-                        or seen[3] > (1 - wy0) * 1080 + 1):
+                seen = [max(0.0, box[0]), max(0.0, box[1]), min(float(W), box[2]), min(float(H), box[3])]
+                if (seen[0] < wx0 * W - 1 or seen[2] > wx1 * W + 1 or seen[1] < (1 - wy1) * H - 1
+                        or seen[3] > (1 - wy0) * H + 1):
                     out["outside_window"] += 1
-            inside = (u >= 0) & (u < 1920) & (v >= 0) & (v < 1080)
+            inside = (u >= 0) & (u < W) & (v >= 0) & (v < H)
             grid = np.zeros((gh, gw), bool)
-            grid[(v[inside] / 1080 * gh).astype(int), (u[inside] / 1920 * gw).astype(int)] = True
+            grid[(v[inside] / H * gh).astype(int), (u[inside] / W * gw).astype(int)] = True
 
             def grow(g):
                 h = g.copy()
@@ -204,9 +211,10 @@ def _board_cover(room, p, spec, tl, cams):
 
 
 def _resolve_board(spec, room, cast):
-    """Turn the places a lecture spec names by the board into the hall's metres, now that the hall is sized: a
-    cast member's spot, a walk's end, a beat's target, and a "board" camera (square on, edge to edge with the
-    shot's lens, 108 mm unless it says)."""
+    """Turn the places a spec names by the board into the set's metres, now that the set is sized: a cast
+    member's spot, a walk's end, a beat's target, and a "board" camera (square on, edge to edge with the shot's
+    lens, the board's own unless it says: 108 mm in a lecture_hall)."""
+    own = room.stage.board.lens
     for b in spec.get("beats", []):
         if _board_ref(b.get("target")):
             b["target"] = room.board_point(*b["target"]["board"])
@@ -224,11 +232,11 @@ def _resolve_board(spec, room, cast):
                 out = cast[who].press_reach(hand, room.switch_point(), along * room.scale) / room.scale
             b["to"] = room.switch_floor(out, along)
     for s in spec.get("shots", []):
-        if s.get("type") == "move":  # (a move's two framings, in the hall's own measure or on the board)
+        if s.get("type") == "move":  # (a move's two framings, in the set's own measure or on the board)
             for end in ("from", "to"):
                 fr = dict(s[end])
                 if fr.get("cam") == "board":
-                    fr["lens"] = float(fr.get("lens", 108))
+                    fr["lens"] = float(fr.get("lens", own))
                     fr["cam"], fr["aim"] = room.board_camera(fr["lens"])
                     fr["board"] = True
                 for k in ("cam", "aim"):
@@ -236,7 +244,7 @@ def _resolve_board(spec, room, cast):
                         fr[k] = room.hall_point(*fr[k]["hall"])
                 s[end] = fr
         if s.get("cam") == "board":
-            s["lens"] = float(s.get("lens", 108))
+            s["lens"] = float(s.get("lens", own))
             s["cam"], s["aim"] = room.board_camera(s["lens"])
             s["board_cam"] = True
             # (a long lens stands the camera well back, behind the room's front wall: the wall still lights the
@@ -259,12 +267,15 @@ def validate(spec, base=None):
     if kind not in SET_KINDS:
         raise SpecError(f"unknown set kind {kind!r} (have: {', '.join(SET_KINDS)})")
     studio = kind == "studio"
-    if st.get("door") is not None and (not isinstance(st["door"], dict) or kind not in ("desk_room", "lecture_hall", "kitchen")):
+    has_board = boards.has(kind)  # (a board is a thing a set declares: boards.py)
+    at_board = f'a set with a board ({boards.names()})'
+    if st.get("door") is not None and (not isinstance(st["door"], dict)
+                                       or not (kind in ("desk_room", "kitchen") or boards.has(kind, "door"))):
         raise SpecError('"door" is an object (it may be empty: {}), and only a desk_room has a wall to put it in')
-    if st.get("chair") is not None and (kind != "lecture_hall" or not isinstance(st["chair"], dict)
+    if st.get("chair") is not None and (not has_board or not isinstance(st["chair"], dict)
                                         or not _board_ref(st["chair"].get("at"))):
-        raise SpecError('"chair" puts a chair in a lecture_hall behind where someone stands: {"at": {"board": [u, out]}, '
-                        '"facing": degrees}, the spot and facing of whoever sits back onto it')
+        raise SpecError(f'"chair" puts a chair in {at_board} behind where someone stands: {{"at": {{"board": [u, out]}}, '
+                        f'"facing": degrees}}, the spot and facing of whoever sits back onto it')
     if st.get("hall") is not None and (kind != "lecture_hall" or not isinstance(st["hall"], dict)):
         raise SpecError('"hall" dresses a lecture_hall (rows, windows, lights): an object, which may be empty: {}')
     if isinstance(st.get("hall"), dict):
@@ -275,17 +286,17 @@ def validate(spec, base=None):
     # (a studio stage's "lights" is its own: shares of its key, fill and rim, checked with the stage below)
     if kind == "studio":
         pass
-    elif st.get("lights", "on") not in ("on", "off") or (st.get("lights", "on") == "off" and kind != "lecture_hall"):
-        raise SpecError('"lights" is "on" (the default) or "off": a lecture_hall that starts dark, lit by its windows '
-                        'until a "lights" beat switches it on')
+    elif st.get("lights", "on") not in ("on", "off") or (st.get("lights", "on") == "off" and not boards.has(kind, "dark")):
+        raise SpecError(f'"lights" is "on" (the default) or "off": a {boards.names("dark")} that starts dark, lit by '
+                        f'its windows until a "lights" beat switches it on')
     if kind != "studio" and any(b.get("do") == "lights" for b in spec.get("beats", [])) and st.get("lights") != "off":
-        raise SpecError('a "lights" beat switches on a hall that starts dark: give the set "lights": "off" '
-                        '(a lecture_hall\'s, for now)')
-    if st.get("table") is False and kind == "lecture_hall" and any(b.get("do") in ("put_down", "pick_up")
+        raise SpecError(f'a "lights" beat switches on a set that starts dark: give the set "lights": "off" '
+                        f'(a {boards.names("dark")}\'s, for now)')
+    if st.get("table") is False and has_board and any(b.get("do") in ("put_down", "pick_up")
                                                                    for b in spec.get("beats", [])):
         raise SpecError('"table": false leaves the table out, and put_down and pick_up need it')
     tab = (st.get("table") or {}).get("at") if isinstance(st.get("table"), dict) else None
-    if tab is not None and not (_point(tab) or (kind == "lecture_hall" and _board_ref(tab))):
+    if tab is not None and not (_point(tab) or (has_board and _board_ref(tab))):
         raise SpecError('"table": "at" is a spot on the floor as [x, y] in metres, or {"board": [u, out]}')
     if not _number(st.get("chair_out", 0)):
         raise SpecError('"chair_out" is how far the chair starts pulled back from the desk, in metres')
@@ -301,11 +312,11 @@ def validate(spec, base=None):
         if c.get("posture", "sit") not in POSTURES:
             raise SpecError(f'cast member {c.get("id")!r}: "posture" is one of {", ".join(POSTURES)}, '
                             f'not {c["posture"]!r}')
-        at_ok = _point(c.get("at", [0, 0])) or (kind == "lecture_hall" and (_board_ref(c.get("at")) or (
+        at_ok = _point(c.get("at", [0, 0])) or (has_board and (_board_ref(c.get("at")) or (
             _door_ref(c.get("at")) and st.get("door") is not None)))
         if not at_ok or not _number(c.get("facing", 0)):
-            raise SpecError(f'cast member {c.get("id")!r}: "at" is a spot on the floor as [x, y] in metres (in a '
-                            f'lecture_hall also {{"board": [u, out]}}: in front of board pixel column u, out metres '
+            raise SpecError(f'cast member {c.get("id")!r}: "at" is a spot on the floor as [x, y] in metres (in '
+                            f'{at_board} also {{"board": [u, out]}}: in front of board pixel column u, out metres '
                             f'from the wall) and "facing" a number of degrees (0 faces -Y, positive turns to their left)')
     props = st.get("props") or [] if studio else []
     for p in props:
@@ -387,16 +398,18 @@ def validate(spec, base=None):
                             f'(the acting runs up to the next shot, or on after it)')
         if s.get("side") not in (None, "left", "right"):
             raise SpecError(f'shot {s.get("id")!r}: "side" is "left" or "right"')
-        if s.get("cam") == "board" and (kind != "lecture_hall" or s["type"] != "fixed"):
-            raise SpecError(f'shot {s.get("id")!r}: "cam": "board" is a fixed shot square on to a lecture_hall\'s board')
+        if s.get("cam") == "board":
+            boards.need(kind, f'shot {s.get("id")!r}: "cam": "board"')
+            if s["type"] != "fixed":
+                raise SpecError(f'shot {s.get("id")!r}: "cam": "board" is a fixed shot square on to the board of '
+                                f'{at_board}')
         if s["type"] == "move":
             if not (_framing(s.get("from")) and _framing(s.get("to"), end=True)):
                 raise SpecError(f'shot {s.get("id")!r}: a move needs "from" and "to", each {{"cam": [x, y, z], "aim": '
-                                f'[x, y, z], "lens": mm}} (points may be {{"hall": [x, out, z]}} in a lecture_hall, and '
+                                f'[x, y, z], "lens": mm}} (points may be {{"hall": [x, out, z]}} in {at_board}, and '
                                 f'"to" may be {{"cam": "board"}}, the board camera, with a "lens")')
-            if kind != "lecture_hall" and any(_hall_ref(s[e].get(k)) for e in ("from", "to") for k in ("cam", "aim")) \
-                    or (s["to"].get("cam") == "board" and kind != "lecture_hall"):
-                raise SpecError(f'shot {s.get("id")!r}: "hall" points and "cam": "board" are a lecture_hall\'s')
+            if any(_hall_ref(s[e].get(k)) for e in ("from", "to") for k in ("cam", "aim")) or s["to"].get("cam") == "board":
+                boards.need(kind, f'shot {s.get("id")!r}: a "hall" point or "cam": "board"')
             for k in ("start", "arrive"):
                 v = s.get(k)
                 if v is not None and v not in ("walk", "last_walk") and not (_number(v) and 0 <= v <= float(s.get("dur", 0))):
@@ -455,10 +468,11 @@ def validate(spec, base=None):
         if verb in CHAR_VERBS and b.get("who", ids[0]) not in ids:
             raise SpecError(f'beat at {b["at"]!r}: nobody in the cast is called {b["who"]!r} (have: {", ".join(ids)})')
         if verb in ("carry", "put_down", "pick_up", "hold", "dust_hands", "talk", "blinks", "gesture"):
-            if kind not in ("lecture_hall", "kitchen", "pub") and verb in ("carry", "put_down", "pick_up", "hold"):
-                raise SpecError(f'beat at {b["at"]!r}: {verb} needs a set with things to hold (set kind lecture_hall, '
-                                f'kitchen or pub)')
-            have = ("cup",) if kind == "kitchen" else ("pint", "cup") if kind == "pub" else PROPS
+            if kind not in HOLDING and verb in ("carry", "put_down", "pick_up", "hold"):
+                raise SpecError(f'beat at {b["at"]!r}: {verb} needs a set with things to hold (set kind '
+                                f'{", ".join(HOLDING[:-1])} or {HOLDING[-1]})')
+            have = ("cup",) if kind == "kitchen" else ("pint", "cup") if kind == "pub" else (
+                boards.props(kind) or boards.props("lecture_hall"))
             if verb in ("carry", "put_down", "pick_up", "hold") and b.get("prop") not in have:
                 raise SpecError(f'beat at {b["at"]!r}: {verb} needs "prop", one of {", ".join(have)}')
             if b.get("hand", "left") not in ("left", "right"):
@@ -475,13 +489,13 @@ def validate(spec, base=None):
             _one_of(b, "target", LOOKS, numbers=True, default="screen")
         elif verb == "lean":
             _one_of(b, "amount", LEANS, numbers=True, default="none")
-        elif verb == "walk" and (not (_point(b.get("to")) or (kind == "lecture_hall" and (_board_ref(b.get("to")) or (
+        elif verb == "walk" and (not (_point(b.get("to")) or (has_board and (_board_ref(b.get("to")) or (
                 _door_ref(b.get("to")) and st.get("door") is not None) or (
                 _switch_ref(b.get("to")) and st.get("door") is not None and st.get("lights") == "off")))) or not _number(b.get("facing", 0))
                                  or not _number(b.get("heading", 0)) or not isinstance(b.get("curve", False), bool)
                                  or not (_number(b.get("stride", 0.5)) and 0.3 <= b.get("stride", 0.5) <= 0.85)):
-            raise SpecError(f'beat at {b["at"]!r}: walk needs "to", a spot on the floor as [x, y] in metres (in a '
-                            f'lecture_hall also {{"board": [u, out]}}, {{"door": out}}, or {{"switch": out}} in one '
+            raise SpecError(f'beat at {b["at"]!r}: walk needs "to", a spot on the floor as [x, y] in metres (in '
+                            f'{at_board} also {{"board": [u, out]}}, {{"door": out}}, or {{"switch": out}} in one '
                             f'that starts dark) (and '
                             f'takes "facing", degrees, for the way they end up looking; "curve": true for a bend '
                             f'in place of a line, with "heading", degrees, for the way they are going as they arrive; "stride", 0.3 to '
@@ -497,10 +511,10 @@ def validate(spec, base=None):
             raise SpecError(f'beat at {b["at"]!r}: point takes "back": true or false (the arm goes back after)')
         elif verb in ("look_at", "reach", "point", "present") and not (b.get("target") in LOOK_AT or (
                 isinstance(b.get("target"), list) and len(b["target"]) == 3 and all(_number(x) for x in b["target"]))
-                or (kind == "lecture_hall" and _board_ref(b.get("target")))):
+                or (has_board and _board_ref(b.get("target")))):
             raise SpecError(f'beat at {b["at"]!r}: {verb} needs "target": a point in the room as [x, y, z] in metres'
                             f', or one of {", ".join(LOOK_AT)}' + (' (or {"board": [u, v]}, a board pixel)'
-                                                                   if kind == "lecture_hall" else ''))
+                                                                   if has_board else ''))
         elif verb == "glance" and not (_number(b.get("yaw", 0)) and _number(b.get("pitch", 0))):
             raise SpecError(f'beat at {b["at"]!r}: glance takes "yaw" and "pitch" in degrees')
         elif verb == "turn" and not _number(b.get("facing")):
@@ -614,32 +628,34 @@ def build(spec, args):
         raise SpecError("spec needs a cast")
     # the picture's emission cancels the film's exposure, so under the Standard view its colours come out as made
     door = ({**next(iter(cast.values())).door_fit(), **st["door"]} if isinstance(st.get("door"), dict) else None)
-    if kind == "lecture_hall":
+    if boards.has(kind):
         picture = (st.get("board") or {}).get("image")
         if picture:
             picture = Path(picture) if Path(picture).is_absolute() else base / picture
             if not picture.exists():
                 raise SpecError(f"board image not found: {picture}")
-        # (the hall is sized by its presenter, as a desk is by whoever sits at it: hall.py)
+        # (a set with a board is sized by its presenter, as a desk is by whoever sits at it: the stature it was
+        # built round is in its declaration, and the clay cast, which the hall was built round, keeps it as built)
         who = next(iter(cast.values()))
-        scale = round(who.stature() / HALL_STATURE, 4) if who.desc.get("model") else 1.0
-        rect = board_rect(st.get("board"), scale)
+        declared = boards.DECLARED[kind]
+        scale = round(who.stature() / declared["stature"], 4) if who.desc.get("model") and declared.get("sized") else 1.0
+        stage = boards.stage(kind, st, scale, door)
         for c in spec.get("cast", []):  # (a spot named by the board or its door is a place once the board is sized)
             if _board_ref(c.get("at")):
-                cast[c["id"]].place(c.get("posture", "stand"), board_floor(rect, scale, *c["at"]["board"]),
+                cast[c["id"]].place(c.get("posture", "stand"), stage.board.floor(*c["at"]["board"]),
                                     float(c.get("facing", 0)))
             elif _door_ref(c.get("at")):
-                cast[c["id"]].place(c.get("posture", "stand"), door_floor(rect, scale, door, c["at"]["door"]),
+                cast[c["id"]].place(c.get("posture", "stand"), stage.door_floor(c["at"]["door"]),
                                     float(c.get("facing", 0)))
-        room = LectureHall(st.get("palette"), walls=bool(st.get("walls", True)), door=door, board=st.get("board"),
-                           image=picture, strength=float((st.get("board") or {}).get("brightness", 1.0)) * 2 ** -exposure,
-                           table=st.get("table"), scale=scale, hall=st.get("hall"), lights=st.get("lights", "on"),
-                           chair=({"at": board_floor(rect, scale, *st["chair"]["at"]["board"]),
-                                   "facing": float(st["chair"].get("facing", 0)), "thigh": who.thigh,
-                                   "fit": who.furniture()["chair"]} if st.get("chair") else None))
+        room = BOARD_ROOMS[kind](st.get("palette"), walls=bool(st.get("walls", True)), door=door, board=st.get("board"),
+                                 image=picture, strength=float((st.get("board") or {}).get("brightness", 1.0)) * 2 ** -exposure,
+                                 table=st.get("table"), scale=scale, hall=st.get("hall"), lights=st.get("lights", "on"),
+                                 chair=({"at": stage.board.floor(*st["chair"]["at"]["board"]),
+                                         "facing": float(st["chair"].get("facing", 0)), "thigh": who.thigh,
+                                         "fit": who.furniture()["chair"]} if st.get("chair") else None), stage=stage)
         _resolve_board(spec, room, cast)
         kit.hall = {"scale": scale, "stature_m": round(who.stature(), 3),
-                    "board_m": {k: round(v, 3) for k, v in room.board.items()}}
+                    "board_m": {k: round(v, 3) for k, v in stage.board.rect.items()}}
     elif kind == "pub":
         who = next(iter(cast.values()))
         room = Pub(st.get("palette"), fit=who.furniture(), pint=st.get("pint"),
@@ -934,7 +950,7 @@ def build(spec, args):
                     s[k + "_frame"] = at
             scenery = [o for o in sc.objects if o.type == "MESH" and not o.hide_render and o.visible_camera
                        and o not in people and abs(o.matrix_world.determinant()) > 1e-12]
-            board = room if kind == "lecture_hall" and getattr(room, "board_face", None) is not None else None
+            board = room if boards.has(kind) and getattr(room, "board_face", None) is not None else None
         try:
             cam, rep = cameras.solve(s, sub, f0, f1, seed=i, fps=fps, avoid=people, scenery=scenery, board=board)
         except ValueError as e:
@@ -974,7 +990,7 @@ def build(spec, args):
     kit.skin = p.skin_report(range(1, tl.frames, max(1, tl.frames // 14)))
     kit.fighting = cameras.fighting(cams)  # faces in one plane that a camera sees: they would flicker
     kit.lamps = getattr(room, "lamps", None)  # (lights that change on purpose: the flicker check leaves them out)
-    kit.board = _board_cover(room, p, spec, tl, cams) if kind == "lecture_hall" else None
+    kit.board = _board_cover(room, p, spec, tl, cams) if boards.has(kind) else None
     return tl, cams, reports, ik, events
 
 
