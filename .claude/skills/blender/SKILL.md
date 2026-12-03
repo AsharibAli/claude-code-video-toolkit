@@ -37,7 +37,7 @@ uv run tools/blender_render.py sheet  kits/acme/cast/lead.json --out sheet/   # 
 2.2 s a frame at 1080p (45 s of film is close to an hour, and is rendered more than once), so a film of this kind
 is two to three hours of unattended work a session, and takes a few sessions with the person's notes between
 them. End each session with the film, its checks, a decisions file and a prompt for the next session that leaves
-a gap for their notes: `docs/blender.md`, "A film over several sessions".
+a gap for their notes: `docs/blender/film-over-sessions.md`.
 
 Output in `<spec dir>/out/` (`out/<name>/` for a spec not called `spec.json`): `checks.json`, `contact_sheet.png`, `stills/`, `events.json`, `scene.blend` (open it
 in Blender and scrub), and after `render` the `.mp4` named after the spec's folder, or `clips/` with `--clips`.
@@ -78,7 +78,7 @@ installed, don't propose it unless the user asks for 3D; then say what it needs 
    shot names; not the sheet, which prints each shot's name), have it retell what happens in time order and
    where the camera is, and mark each storyboard row seen, partly seen or not seen against that retelling. A
    row it did not name is a fault or a question. Do it again on the finished film, tiled with
-   `contact_sheet.py --count`. `docs/blender.md`, "A second reader who has not seen the brief".
+   `contact_sheet.py --count`. `docs/blender/film-over-sessions.md`, "A second reader who has not seen the brief".
 4. **Fix in the spec, not in Blender**: change a shot's `type`, `az`, `dist`, `dur`, or a beat's `at`. If the
    solver had to move a camera, consider writing its fix into the spec (`"az": ...`) so the intent is explicit.
 5. Repeat 2–4 until it passes and reads right, then **`render`**. Check the result with
@@ -181,11 +181,11 @@ at its knee height, keyboard under its hands). `glasses` is the one accessory a 
 lip, teeth and lids on the model's lip line and eyes, with the cheeks and chin moving for a smile or an open
 mouth). If `check` says the rig's eyes are far taller than the ones painted on the model (a stare, on a face
 painted nearer to life than a cartoon), put `"paint": "keep"` in the fit's `face` and fit again: the painted face
-stays, the eyes that move are cut from it, the painted lips part when the mouth opens, and `happy` becomes a closed smile. A model in a long skirt or dress takes `"skirt": <hem height>` in the fit, or the cloth is cut between the legs. A long skirt that folds between the legs takes `"skirt_hang"` too, a thick sleeve that bends like a hose `"elbow_band"`, an arm modelled against the body `"armpit_blend"`, a bare arm with no cuff `"hands": {"wrist": ...}`, and a pale iris the fit cannot find `"iris"` in the face (`docs/blender.md`, "A character from a generated 3D model", says when and how much). `"look_chest": 0.25` in a cast file turns the chest with a look aside, and `sway_hair` trails a ponytail behind the head. A cloak or cape is its own piece of cloth, simulated and baked for each shot, not part of the generated body (`docs/blender.md`, "A cloak as its own piece of cloth"). With a second model of the same character with open hands the fit gives it fingers: hand shapes, a
+stays, the eyes that move are cut from it, the painted lips part when the mouth opens, and `happy` becomes a closed smile. A model in a long skirt or dress takes `"skirt": <hem height>` in the fit, or the cloth is cut between the legs. A long skirt that folds between the legs takes `"skirt_hang"` too, a thick sleeve that bends like a hose `"elbow_band"`, an arm modelled against the body `"armpit_blend"`, a bare arm with no cuff `"hands": {"wrist": ...}`, and a pale iris the fit cannot find `"iris"` in the face (`docs/blender/characters.md`, "A character from a generated 3D model", says when and how much). `"look_chest": 0.25` in a cast file turns the chest with a look aside, and `sway_hair` trails a ponytail behind the head. A cloak or cape is its own piece of cloth, simulated and baked for each shot, not part of the generated body (`docs/blender/cloth.md`). With a second model of the same character with open hands the fit gives it fingers: hand shapes, a
 grip on a door handle, hands laid flat on the desk, fingertips on the keys. The fit lays a generated thumb in to
 the palm (it stands off it on a thick wedge), so the hands type at a typist's slope. The donor's hands are sized to the body's own, the wrist joint
 is put at the cuff, and the desk, the keys and how far apart the hands lie come from the body's measures, so one spec
-runs on characters of different builds (run a spec on two to find a number tuned on one; `docs/blender.md` has the
+runs on characters of different builds (run a spec on two to find a number tuned on one; `docs/blender/characters.md` has the
 method). Head shots aim at a fitted character's own head, whatever its
 proportions. A worked example with an invented character is `tests/fixtures/blender-fitted`, and one with bare arms and
 her painted face kept is `tests/fixtures/blender-bare`. To make a generated model smaller, use
@@ -196,7 +196,7 @@ fit's output: any line with FAIL (a torn thumb web, faces painted from the wrong
 moving with the body) is a fault that will show in a close shot. A body's hand read as over 21 cm from cuff to
 fingertip means the sleeve was taken for skin (brown or tan wool): put `"hue": 0.05` in the fit's `hands`. To recolour a generated model's costume, work by mesh faces, not by the picture: its texture is hundreds of scattered islands, and a blur over it bleeds one into the next (`docs/blender.md`, "Lit 3D that reads as paint", which also has a painterly look for lit 3D: banded light as an emission, a Kuwahara pass over the frame). The joints are written for the left and mirrored:
 slice both arms of the mesh, and where the right differs give it in `"joints_right"` (a right elbow mirrored 3 cm
-outside the arm left a sheet of skin hanging from it to the hip). The steps and their costs are in `docs/blender.md`.
+outside the arm left a sheet of skin hanging from it to the hip). The steps and their costs are in `docs/blender/characters.md`.
 **When a fitted character does not read as the person**, make a review sheet before changing anything:
 `blender_render.py sheet cast.json --photos photos.json` renders the character in even light from every angle, in
 every face and in the poses a walk-in never reaches (arms up, hands on and behind the head, sitting, typing), and
@@ -205,7 +205,7 @@ Compare proportions as shares of the head's height and colours as lightness agai
 down (Seen, Wanted, Layer, Measure, Status), and fix the top ones. The fit file takes `"recolour"` (shift the
 model's painted hair, beard or skin to a colour read off a photo, with `fill` for stubble painted as dots) and
 `"lid"` in `face` (hooded eyes: the lids rest part of the way down). Glasses are placed and sized by the eyes.
-The method is in `docs/blender.md`, "Refining a character".
+The method is in `docs/blender/characters.md`, "Refining a character".
 For a character of a real person, the reference photos come from `uv run tools/reference_capture.py --out <folder>`:
 a local page that talks the sitter through eight poses at a webcam. It needs the person at a browser, so ask
 them to run it; never commit their photos. Two things to settle on the character sheet, before any 3D spend: the
@@ -613,7 +613,7 @@ board and `tools/lecture.py` for the presenter (`timeline`, `specs`, `check`, `r
 cuts to a `closeup` or a `medium` on the presenter from one phrase to another) and copy no
 code. The generator joins the clips inside a move (the turn to the next heading starts in the old clip; the new one
 starts mid-turn from a lead-in shot it is not rendered from), and `check` compares the pose at every join, vertex
-by vertex. Its README is the walkthrough; `docs/blender.md` "A lecture" is what it learned.
+by vertex. Its README is the walkthrough; `docs/blender/lecture.md` is what it learned.
 
 ## Extending
 

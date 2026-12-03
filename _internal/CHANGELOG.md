@@ -15,6 +15,10 @@ All notable changes to Agent Video Toolkit (claude-code-video-toolkit before v0.
 - **Fitted characters in skirts, thick sleeves and bare arms (experimental)**: four settings in a fit's JSON for bodies the first fits did not cover. `"skirt_hang"` hangs a long skirt from the hips so it does not fold between the legs, `"elbow_band"` keeps a thick sleeve from bending like a hose, `"armpit_blend"` is for an arm modelled against the body, and `"hands": {"wrist": ...}` gives the cut for a bare arm with no cuff. A face's `"iris"` gives a pale iris the fit cannot find. `docs/blender.md` says when each is needed and what it was tuned on.
 - **A fitted character's ponytail sways and the chest turns with a look**: `sway_hair` gives a tail of hair on a generated head a bone of its own and trails it behind the head, with no simulation. `"look_chest"` in a character's cast file gives the chest a share of a look to one side, so the head no longer turns on square shoulders.
 
+### Changed
+
+- **The Blender doc is split into pages**: `docs/blender.md` had grown past 2,200 lines, more than an agent reads in one go. It is now the entry (what Blender does here, setup, timings, limits and an index), and the method for each kind of work is on its own page in `docs/blender/`: fitted characters, cloth, generated heads and bodies, the painted look, the lecture, sets, idents, and a film over several sessions. No words changed. The skill, `CLAUDE.md` and the tools' messages point at the page that holds what they cite.
+
 ### Fixed
 
 - **concept-explainer-short no longer renders silent when every scene MP3 already exists**: `gen_vo.py` returned early without writing `vo_durations.json`, so `build.py` fell back to estimated timings with no audio and no error; it now measures the files. `config.json` and `scenes.json` are read as UTF-8 and console output no longer fails on Windows (#287). By @atabozkurtyunus-ops.

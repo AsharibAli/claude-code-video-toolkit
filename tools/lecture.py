@@ -358,7 +358,7 @@ def presenter_cast(project: Path, lec: dict) -> Path:
     model = desc.get("model")
     if model and not (path.parent / model).exists():
         raise LectureError(f"{path.name} names the fitted model {model}, which is not there yet: fit it once "
-                           f"(docs/blender.md, 'A character from a generated 3D model'), e.g. for Mara "
+                           f"(docs/blender/characters.md, 'A character from a generated 3D model'), e.g. for Mara "
                            f"`uv run tools/blender_render.py fit --model tests/fixtures/blender-fitted/mara.glb "
                            f"--fit tests/fixtures/blender-fitted/fit.json --out {path.parent / model}`")
     return path

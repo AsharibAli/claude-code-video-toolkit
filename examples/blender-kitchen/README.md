@@ -59,8 +59,8 @@ uv run tools/blender_render.py render examples/blender-kitchen/spec-conal.json  
 
 The two specs are not one spec with the name changed, and that is the point of having both. Mara's film fails
 on his body by a hair (the sleeve at 4.1x while he sits with the mug) and his passes; each film was timed on
-the body that plays it. A rig is proven by running one spec on two bodies (`docs/blender.md`, "Refining a
+the body that plays it. A rig is proven by running one spec on two bodies (`docs/blender/characters.md`, "Refining a
 rig"); a film is finished on one.
 
 Method and format: `.claude/skills/blender/SKILL.md`. How a model is fitted, and how a film like this is made
-over several sessions: `docs/blender.md`.
+over several sessions: `docs/blender/film-over-sessions.md`.
