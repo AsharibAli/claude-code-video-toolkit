@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import os
 import sys
@@ -259,6 +260,17 @@ def _resolve_board(spec, room, cast):
                 front.visible_camera = False
 
 
+def _set_value(key, value, base):
+    """A set key passed on to the room, with a file in it found from the spec's folder (a fireside's fire clip)."""
+    if key == "fire" and isinstance(value, dict) and value.get("video"):
+        p = Path(value["video"])
+        p = p if p.is_absolute() else Path(base) / p
+        if not p.exists():
+            raise SpecError(f'"fire": "video" not found: {p}')
+        return {**value, "video": str(p)}
+    return value
+
+
 def validate(spec, base=None):
     """Everything about a spec that can be wrong without Blender: a clear SpecError now, not a traceback later."""
     base = Path(base or ".")
@@ -476,8 +488,9 @@ def validate(spec, base=None):
                     and _number(b.get("gap", 0.45)) and b.get("gap", 0.45) >= 0):
                 raise SpecError(f'beat at {b["at"]!r}: lights takes "banks" (how many groups come on, front to back: 3), '
                                 f'"stutter" (true: each flashes before it holds), "gap" (seconds between groups: 0.45)')
-            if b.get("by") is not None and st.get("door") is None:
-                raise SpecError(f'beat at {b["at"]!r}: the light switch is beside the door: give the set "door": {{}}')
+            if b.get("by") is not None and st.get("door") is None and not (boards.has(kind, "seated") and st.get("chair")):
+                raise SpecError(f'beat at {b["at"]!r}: the light switch is beside the door: give the set "door": {{}} '
+                                f'(or, in a fireside, a "chair": its switch is on a table by it)')
             if b.get("hand", "right") not in ("left", "right"):
                 raise SpecError(f'beat at {b["at"]!r}: "hand" is "left" or "right"')
         if verb in ("open_door", "close_door", "open_lid", "close_lid", "lights") and b.get("by") is not None and b["by"] not in ids:
@@ -666,8 +679,14 @@ def build(spec, args):
         stage = boards.stage(kind, st, scale, door)
         for c in spec.get("cast", []):  # (a spot named by the board or its door is a place once the board is sized)
             if _board_ref(c.get("at")):
-                cast[c["id"]].place(c.get("posture", "stand"), stage.board.floor(*c["at"]["board"]),
-                                    float(c.get("facing", 0)))
+                spot = stage.board.floor(*c["at"]["board"])
+                if c.get("posture") == "sit":  # (seated from the start: in the chair behind that spot, as sit_down puts them)
+                    cast[c["id"]]._leg_rig()  # (it measures the thigh)
+                    yaw = math.radians(float(c.get("facing", 0)))
+                    spot = (spot[0] - math.sin(yaw) * cast[c["id"]].thigh, spot[1] + math.cos(yaw) * cast[c["id"]].thigh)
+                cast[c["id"]].place(c.get("posture", "stand"), spot, float(c.get("facing", 0)))
+                if c.get("posture") == "sit":
+                    cast[c["id"]].rest_on_lap()
             elif _door_ref(c.get("at")):
                 cast[c["id"]].place(c.get("posture", "stand"), stage.door_floor(c["at"]["door"]),
                                     float(c.get("facing", 0)))
@@ -678,7 +697,8 @@ def build(spec, args):
                                          "facing": float(st["chair"].get("facing", 0)), "thigh": who.thigh,
                                          "fit": who.furniture()["chair"]} if st.get("chair") else None), stage=stage,
                                  # (and what else of the spec's "set" this room takes: a fireside's "dress")
-                                 **{key: st[key] for key in getattr(BOARD_ROOMS[kind], "SET_KEYS", ()) if key in st})
+                                 **{key: _set_value(key, st[key], base)
+                                    for key in getattr(BOARD_ROOMS[kind], "SET_KEYS", ()) if key in st})
         _resolve_board(spec, room, cast)
         kit.hall = {"scale": scale, "stature_m": round(who.stature(), 3),
                     "board_m": {k: round(v, 3) for k, v in stage.board.rect.items()}}
@@ -947,6 +967,12 @@ def build(spec, args):
     for i, s in enumerate(spec["shots"]):
         subj = s.get("subject", default_who)
         sub = cameras.screen_subject(room) if subj == "screen" else cameras.character_subject(cast[subj])
+        seat = getattr(room, "chair", None)
+        if (seat is not None and subj != "screen" and getattr(cast[subj], "posture", "") == "sit"
+                and boards.has(spec.get("set", {}).get("kind", ""))):
+            # (the chair a presenter sits in at the board is theirs: an armchair's back shows over their shoulders,
+            # and is not something standing in front of the board)
+            sub.visible = list(sub.visible) + [seat, *seat.children_recursive]
         f0, f1 = F(tl.shots[s["id"]][0]), F(tl.shots[s["id"]][1]) - 1
         if s["type"] == "fixed" and (s.get("cam") == "phone" or s.get("aim") == "face"):
             # a camera that looks back from the phone at the face: what the other end of the call sees

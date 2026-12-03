@@ -53,14 +53,14 @@ FIRE_REACH = 0.8  # how far from the flames their light is strong enough to read
 
 
 class Fireside(LectureHall):
-    SET_KEYS = ("dress", "kindle")                            # what else of a spec's "set" the room takes
+    SET_KEYS = ("dress", "kindle", "fire")                          # what else of a spec's "set" the room takes
     SWITCH_ALONG = DECLARED["switch"]["along"]
 
     def __init__(self, palette: dict | None = None, walls: bool = True, door: dict | None = None,
                  board: dict | None = None, image=None, strength: float = 1.0, table: dict | None = None,
                  scale: float = 1.0, hall: dict | None = None, lights: str = "on", chair: dict | None = None,
                  stage: boards.Stage | None = None, dress: str | None = None,
-                 kindle: float | None = None):
+                 kindle: float | None = None, fire: dict | None = None):
         if dress not in DRESSES:
             raise ValueError(f'a fireside "dress" is "christmas" or "plain" (not {dress!r})')
         self.stage = stage = stage or boards.stage("fireside", {"board": board}, scale, door)
@@ -70,6 +70,7 @@ class Fireside(LectureHall):
         self.dark = lights == "off"
         self.dress = dress if dress != "plain" else None
         self.kindle = float(kindle or 0)
+        self.fire_cfg = fire or {}
         self.lamps = Lamps()
         self.switch, self.hall = None, None
         self.chair, self.desk_y, self.desk_z, self.chair_z = None, 0.0, 0.0, 0.0
@@ -375,7 +376,11 @@ class Fireside(LectureHall):
         """The fire in the hearth (festive.py's: logs, flames, the light that wanders), and the box round it
         that the flicker check does not read."""
         import festive
-        f = festive.fire(self.root, self.fire_at, width=FIRE["open"][0] * 0.66, palette=look.festive(self.p))
+        v = self.fire_cfg.get("video")
+        ow, oh = FIRE["open"]
+        f = festive.fire(self.root, self.fire_at, width=ow * 0.66, palette=look.festive(self.p), video=v,
+                         video_size=(ow * 0.96, min(oh * 0.98, ow * 0.96)) if v else None,
+                         brightness=float(self.fire_cfg.get("brightness", 1.0)))
         self.fire = f
         self._own(f)
         fx, fy, _ = self.fire_at
@@ -511,12 +516,58 @@ class Fireside(LectureHall):
         box("door_switch_rocker", (0.03 * k, 0.012, 0.05 * k), plate, self.rocker, (0, -0.004, 0), bevel=0.002)
         self.rocker.rotation_euler = (R(-9), 0, 0)
 
+    def _chair(self):
+        """The lecture's chair, as an armchair: for someone who sits by the fire and talks (a lecture's "chair",
+        with a `sit_down` beat). Placed as the hall's wooden chair is (its seat a thigh's length behind the spot,
+        at the sitter's own knee height), with arms wide of the hips and a back that clears the spine. With no
+        door, a dark room gets its switch here instead: a fairy-light switch on a small table at the sitter's
+        right hand, which a "lights" beat with "by" presses from the chair."""
+        c, M = self.chair_cfg, self.m
+        yaw = R(float(c.get("facing", 0)))
+        back = float(c.get("thigh", 0.45))
+        x = c["at"][0] - math.sin(yaw) * back
+        y = c["at"][1] + math.cos(yaw) * back
+        ch = self.chair = empty("chair", None, (x, y, 0))
+        ch.rotation_euler = (0, 0, yaw)
+        seat_z = 0.5 + float(c.get("fit", 0.0))
+        box("chair_base", (0.86, 0.78, seat_z - 0.14), M["chair"], ch, (0, 0.06, (seat_z - 0.14) / 2 + 0.1), bevel=0.05)
+        self.seat = box("seat", (0.6, 0.6, 0.12), M["chair"], ch, (0, 0.04, seat_z - 0.06), bevel=0.05)
+        self.chair_back = box("chair_back", (0.8, 0.2, 0.9), M["chair"], ch, (0, 0.5, seat_z + 0.36), (R(-9), 0, 0),
+                              bevel=0.07)
+        for sx in (-1, 1):
+            box("chair_arm", (0.15, 0.72, seat_z * 0.62), M["chair"], ch, (sx * 0.4, 0.08, seat_z * 0.31 + 0.1 + seat_z * 0.25),
+                bevel=0.06)
+            for fy in (-0.26, 0.4):
+                cyl("chair_foot", 0.026, 0.1, M["wood"], ch, (sx * 0.34, fy, 0.05), seg=12)
+        box("chair_cushion", (0.42, 0.12, 0.36), M["cushion"], ch, (0.06, 0.36, seat_z + 0.3), (R(-14), R(5), R(6)),
+            bevel=0.05)
+        if self.switch is None and self.dark:
+            # (the sitter faces -y of the chair: their right hand is on its -x side)
+            tx, tz = -0.68, seat_z + 0.16
+            cyl("chair_table_top", 0.2, 0.03, M["wood"], ch, (tx, -0.02, tz), seg=36)
+            cyl("chair_table_leg", 0.02, tz, M["wood"], ch, (tx, -0.02, tz / 2))
+            cyl("chair_table_foot", 0.13, 0.02, M["wood"], ch, (tx, -0.02, 0.01), seg=28)
+            body = mat("switch_plate", "#ECE8DE", 0.4)
+            # (on the table's chair side and toward the knee: 0.62 out was 4 cm past Orla's reach from the chair)
+            self.switch = empty("chair_switch", ch, (tx + 0.13, -0.1, tz + 0.015))
+            box("chair_switch_box", (0.07, 0.1, 0.035), body, self.switch, (0, 0, 0.0175), bevel=0.008)
+            self.rocker = empty("chair_switch_pivot", self.switch, (0, 0, 0.036))
+            box("chair_switch_rocker", (0.04, 0.05, 0.012), mat("switch_rocker", "#C8402F", 0.5), self.rocker,
+                (0, 0, 0.003), bevel=0.004)
+            self.rocker.rotation_euler = (R(-9), 0, 0)
+            # (the flex to the tree, along the floor: a dark line, not a thing to read)
+            self.side_switch = self.switch
+
     def switch_floor(self, out: float, along: float = 0.0) -> list:
         return self.stage.switch_floor(out, along)
 
     def switch_point(self) -> Vector:
         if self.switch is None:
-            raise ValueError('this room has no light switch: a fireside with a "door" and "lights": "off" has one')
+            raise ValueError('this room has no light switch: a fireside with a "door" and "lights": "off" has one, '
+                             'and so has one with a "chair" and no door (on a table by it)')
+        if getattr(self, "side_switch", None) is not None:
+            bpy.context.view_layer.update()
+            return self.rocker.matrix_world @ Vector((0, 0, 0.012))
         return Vector(self.stage.switch_point())
 
     def _spill(self):

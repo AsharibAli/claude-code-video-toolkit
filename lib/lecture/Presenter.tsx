@@ -189,7 +189,8 @@ export const PropSounds: React.FC<{ L: LectureTimeline; lecture: Lecture }> = ({
   const sounds = { ...defaults.sounds, ...(lecture.sounds ?? {}) } as Record<string, Sound>;
   // the room shots' events (the latch, the door, the footsteps of the walk in) take the opening's sounds
   const opening = typeof lecture.opening === 'object' ? lecture.opening : {};
-  const roomSounds = { ...sounds, ...defaults.opening.sounds, ...(opening.sounds ?? {}) } as Record<string, Sound>;
+  // (a room of another kind brings its own: the timeline carries public/audio/sfx/<kind>/sounds.json)
+  const roomSounds = { ...sounds, ...defaults.opening.sounds, ...(L.tl.roomSounds ?? {}), ...(opening.sounds ?? {}) } as Record<string, Sound>;
   // a room shot starts where the shots before it (by id) end, as Room plays them; a presenter clip at its span
   const starts: Record<string, number> = {};
   let t = 0;

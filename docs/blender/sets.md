@@ -177,3 +177,18 @@ The fields are in the skill. What building it taught:
 - **Lights close under a ceiling paint a shape on it.** The presenter's key and top lights, a metre under a 3 m
   ceiling, drew a hard bright wedge across it. The ceiling is left out of those lights (light linking, as the
   hall leaves its back wall out of the top light) and takes the lamps' fill alone.
+
+### A fire that reads as real
+
+The modelled flames (`festive.fire`) read as a cartoon beside a fitted face in a close shot. `"fire": {"video":
+"fire-loop.mp4", "brightness": 1}` in a fireside's `"set"` plays a clip of a real fire on a card that fills the
+firebox instead, round and round, and keeps the light that wanders. What made the clip:
+
+- Two LTX-2.3 clips from "realistic log fire flames ... isolated on a pure black background, locked-off static
+  camera" (8 s, 768x512, about $0.10 each). One looked down on the fire from above and read wrong at eye level;
+  the other was straight on. Pick the one shot from the height the camera will see it from.
+- Cropped square (the clip had a firebox wall down one side), set to the film's fps, and made a loop by
+  crossfading its first 1.5 s over its end (6.5 s). A clip plays one frame a scene frame, so it is made at the
+  film's fps.
+- The card is unlit emission (`kit.media`), cast no shadow, and sits in the box the flicker check does not read.
+

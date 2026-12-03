@@ -146,6 +146,35 @@ room itself is in [sets.md](sets.md). What the board and the opening took:
   going to the other first. It is done at the switch, before the press: a stop inside the door would have been
   a third walk with a bend in it.
 
+### Seated by the fire
+
+A greeting is told from an armchair, not from the board's side: lecture.json `"opening": {"entry": "seated"}`
+(times under `opening.seated` in `lib/lecture/defaults.json`) and `staging.seated`, which the opening sets.
+
+- **No door: the room's switch moves to the chair.** A fireside with a `"chair"` and no `"door"` puts a
+  fairy-light switch on a small table at the sitter's right hand, and a `lights` beat with `"by"` presses it
+  from the chair (`touch_miss` under 2 cm). Its first place, 0.78 m out, was 7 cm past Conal's seated reach;
+  0.55 m out, on the table's chair side and toward the knee, reaches it for all four fitted bodies.
+- **The lecture's chair is an armchair in this room.** `Fireside._chair` builds one where the hall puts its
+  wooden chair (a thigh's length behind the mark, at the sitter's knee height), with arms wide of the hips.
+- **Seated from the first frame, not sat down.** `"posture": "sit"` with `"at": {"board": ...}` puts the
+  presenter in the chair behind that spot, hands on the lap (`rest_on_lap`). A `sit_down` in the black would
+  do the same on screen, and on Conal it stretched the skin 4.7 times at the hip (the rig, with or without the
+  hat), so the clips start seated. Without `rest_on_lap` the hands hovered where a desk's keys would be.
+- **The press is small in the wide.** In a 22 mm wide from the back of the room the press on the switch reads
+  as a dark figure moving. The seated opening starts 3.5 m out at 18 mm, low (1.15 m): the fire, the board, the
+  sitter and the whole tree to its star in one frame, the sitter big enough to read the press.
+- **Seated is near the skin check's limit on a fitted body.** The proof (the seated opening on Conal, Mara,
+  Nell, Orla and the clay cast) passes on Mara, Orla and the clay cast. Nell measures 4.05 to 4.08 just sitting
+  with her hands on her lap (the belly over the thighs and the arm on them; limit 4.0), and Conal goes from 3.77
+  to 4.08 on the frame of the press (the forearm). `sit_down` ends in the same pose, so it is the rig's seated
+  limit, not the opening's: rig work in `lib/blender`, with the full sip's sleeve.
+- **The chair a presenter sits in is theirs.** The landing check counts anything between the camera and the
+  board; the armchair's back over the sitter's shoulders read as "4% of the board is behind chair_back". In a
+  room with a board, a seated presenter's chair counts with them.
+- **A shot's id must not be an object's name.** A shot called `hearth` gave its camera the name `hearth.001`
+  (the room has a `hearth`), and its still was never written, with no error. Name shots `E1`, `F2` or the like.
+
 ### What changes on purpose: regions not read
 
 The flicker check reads still points and fails a point that jumps for a frame and comes back. A fire, fairy

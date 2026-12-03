@@ -121,8 +121,27 @@ def load(project: Path) -> dict:
     op = lec.get("opening")
     if op is True:
         op = {}
-    if isinstance(op, dict):  # (the establishing shot: defaults under the lecture's own keys)
+    if isinstance(op, dict) and op.get("entry", DEFAULTS["opening"]["entry"]) == "seated":
+        # (no door: in the chair from the first frame, the fire glows up, the switch by the chair, the lights)
         base = DEFAULTS["opening"]
+        o = {**base["seated"], **{k: v for k, v in op.items() if k != "camera"}, "entry": "seated",
+             "camera": {**base["seated"]["camera"], **op.get("camera", {})},
+             "sounds": {**base["sounds"], **op.get("sounds", {})}, "first_word": op.get("first_word", base["first_word"]),
+             "voice": op.get("voice", base["voice"]), "hall": op.get("hall", base["hall"])}
+        if not (o["fade"][0] + o["fade"][1] <= o["kindle"] < o["switch"] < o["move"][0] < o["move"][1] <= o["seconds"]):
+            raise LectureError('"opening" (seated): the fade, the kindle, the switch, the camera move and the cut have to '
+                               f'come in that order (fade {o["fade"]}, kindle {o["kindle"]}, switch {o["switch"]}, '
+                               f'move {o["move"]}, cut {o["seconds"]})')
+        if not boards.has(lec["set"]["kind"], "seated"):
+            raise LectureError(f'"opening" (seated) has the lights pressed from the chair: {lec["set"]["kind"]} has no '
+                               f'switch by it (one is in {boards.names("seated")})')
+        lec["opening"] = o
+        lec["staging"]["seated"] = True
+    elif isinstance(op, dict):  # (the establishing shot: defaults under the lecture's own keys)
+        base = DEFAULTS["opening"]
+        if op.get("entry", base["entry"]) != "door":
+            raise LectureError('"opening": "entry" is "door" (the default: in at the door) or "seated" (in the chair '
+                               'from the start)')
         lights = op.get("lights", base["lights"])
         if lights not in ("switch", "on"):
             raise LectureError('"opening": "lights" is "switch" (the hall starts dark and the presenter switches it on) '
@@ -153,6 +172,21 @@ def load(project: Path) -> dict:
     if not ids or len(set(ids)) != len(ids):
         raise LectureError('lecture.json needs "segments", each with its own "id" (the audio file stem)')
     return lec
+
+
+def board_look(room: dict) -> dict | None:
+    """The drawn board's colours from the room's own board and trim, so the board Remotion draws is the one the room
+    shot shows, in a warm palette or a brand's (a fireside; the hall keeps defaults.json's chalkboard). lecture.json
+    "board": {"look": {...}} still has the last word, in lib/lecture."""
+    if room.get("kind") != "fireside":
+        return None
+    import fireside_look
+    p = fireside_look.palette(room.get("palette"))
+    b, t, mix = p["board"], p["trim"], fireside_look.mix
+    dark, light = "#0B0D0C", "#F2EEE6"
+    return {"ground": mix(b, dark, 0.3), "base": mix(b, dark, 0.2), "slate": [mix(b, light, 0.06), mix(b, dark, 0.3)],
+            "frame": [mix(t, light, 0.12), t, mix(t, dark, 0.2)], "frame_side": [mix(t, light, 0.06), mix(t, dark, 0.15)],
+            "lip": mix(t, light, 0.3), "pane": mix(b, dark, 0.45), "inset": mix(b, dark, 0.15), "card": mix(b, dark, 0.6)}
 
 
 def room_seconds(lec: dict) -> float:
@@ -204,6 +238,16 @@ def cmd_timeline(project: Path, args) -> dict:
     tl = {"note": "written by tools/lecture.py timeline from the audio, the captions and lecture.json",
           "fps": fps, "segments": segs, "end": round(end, 3), "totalFrames": round(end * fps),
           "roomFrames": round(room_seconds(lec) * fps)}
+    look = board_look(lec["set"])
+    if look:
+        tl["boardLook"] = look
+    # (a room of another kind has its own sounds for the opening and its own bed: public/audio/sfx/<kind>/sounds.json)
+    own = project / "public" / "audio" / "sfx" / str(lec["set"].get("kind", "")) / "sounds.json"
+    if lec["set"].get("kind") not in (None, "lecture_hall") and own.exists():
+        room = json.loads(own.read_text(encoding="utf-8"))
+        tl["roomSounds"] = room.get("sounds", {})
+        if room.get("room_tone"):
+            tl["roomTone"] = room["room_tone"]
     if lec.get("opening"):
         o = lec["opening"]
         tl["opening"] = {"fadeFrom": round(o["fade"][0] * fps), "fadeFrames": round(o["fade"][1] * fps)}
@@ -214,7 +258,7 @@ def cmd_timeline(project: Path, args) -> dict:
             mp3 = scenes / f"{v['id']}.mp3"
             if not mp3.exists():
                 raise LectureError(f"{mp3} not found: voice the opening's line (voiceover.py --scene-dir {scenes})")
-            vdur, vat = probe_seconds(mp3), float(v.get("at", o["door"]))
+            vdur, vat = probe_seconds(mp3), float(v.get("at", o.get("door", o.get("look", 0.0))))
             if vat + vdur > segs[0]["start"] - 0.2:
                 raise LectureError(f'"opening": its voice runs from {vat:.2f} to {vat + vdur:.2f} s and the first segment '
                                    f'starts at {segs[0]["start"]:.2f} s: a shorter line, an earlier "at", or a longer opening')
@@ -450,7 +494,16 @@ def spec_for(project: Path, lec: dict, tl: dict, words: Words, spans, i: int, no
     beats = [{"at": setup_t, "do": "hand", "shape": "loose", "hand": hand, "dur": 0},
              {"at": round(0.2 if opening else pre + 0.1, 3), "do": "blinks"},
              {"at": round(at, 4), "do": "talk", "until": round(end + 0.2, 4)}]
-    if opening:  # the latch behind the door, the door, the walk to the mark (the room shot lands as it ends)
+    seated = bool(st.get("seated"))
+    if opening and opening.get("entry") == "seated":  # in the chair: the switch by it, a look to the lens
+        o = opening
+        beats += [{"at": o["switch"], "do": "lights", "by": "presenter", "hand": "right", "gap": o["gap"]},
+                  {"at": o["look"], "do": "expression", "face": "happy", "dur": 0.4},
+                  {"at": round(o["look"] + 0.3, 3), "do": "look_at", "target": "camera", "dur": 0.5}]
+        ov = (tl.get("opening") or {}).get("voice")
+        if ov:
+            beats.append({"at": ov["at"], "do": "talk", "until": round(ov["at"] + ov["dur"] + 0.2, 4)})
+    elif opening:  # the latch behind the door, the door, the walk to the mark (the room shot lands as it ends)
         o = opening
         door = {"at": o["door"], "do": "open_door", "dur": 0.8, "by": "presenter", "hand": hand}
         if o.get("latch") is not None:
@@ -573,15 +626,21 @@ def spec_for(project: Path, lec: dict, tl: dict, words: Words, spans, i: int, no
         "title": f"{sid} ({seg['id']})", "fps": fps, "resolution": f"{w}x{h}", "engine": "eevee", "transparent": True,
         "clock": round((f0 - pre_f) / fps, 4), "master_start_frame": f0 - pre_f,
         "look": {"view": "Standard", "exposure": -0.9},
-        "set": {"kind": lec["set"]["kind"], "walls": False, "table": table, **({"door": {}} if opening else {}),
-                # (a chair behind their mark, for a sit_down beat: in every clip, so it is there at every join)
-                **({"chair": {"at": {"board": list(st["stand"])}, "facing": st["facing"]}} if st.get("chair") else {}),
-                **({"lights": "off"} if opening and opening.get("lights") == "switch" else {}),
+        "set": {"kind": lec["set"]["kind"], "walls": False, "table": table,
+                **({"door": {}} if opening and opening.get("entry", "door") == "door" else {}),
+                # (a chair behind their mark, for a sit_down beat or someone seated: in every clip, so it is there at
+                # every join)
+                **({"chair": {"at": {"board": list(st["stand"])}, "facing": st["facing"]}}
+                   if st.get("chair") or seated else {}),
+                **({"lights": "off"} if opening and (opening.get("lights") == "switch"
+                                                     or opening.get("entry") == "seated") else {}),
+                **({"kindle": opening["kindle"]} if opening and opening.get("entry") == "seated" else {}),
                 # (and what lecture.json's "set" says of the room itself: a palette, a dressing)
                 **{k: v for k, v in lec["set"].items() if k != "kind"}},
-        "cast": [{"id": "presenter", "from": str(rel), "posture": "stand",
-                  "at": {"door": opening["behind"]} if opening else {"board": list(st["stand"])},
-                  "facing": 0 if opening else st["facing"]}],
+        "cast": [{"id": "presenter", "from": str(rel), "posture": "sit" if seated else "stand",
+                  "at": ({"door": opening["behind"]} if opening and opening.get("entry", "door") == "door"
+                         else {"board": list(st["stand"])}),
+                  "facing": 0 if opening and opening.get("entry", "door") == "door" else st["facing"]}],
         "voice": ([{"captions": str(cap.with_name(f"{tl['opening']['voice']['id']}.captions.json")),
                     "at": tl["opening"]["voice"]["at"]}] if opening and (tl.get("opening") or {}).get("voice") else [])
         + [{"captions": str(cap), "at": round(at, 4)}],
@@ -608,8 +667,10 @@ def room_spec(lec: dict, first: dict) -> dict:
     room["shots"] = [{"id": "E1", "dur": pre["dur"], "type": "move",
                       "from": {"cam": {"hall": c["cam"]}, "aim": {"hall": c["aim"]}, "lens": c["lens"]},
                       "to": {"cam": "board", "lens": st["lens"]},
-                      # (after a stop at the switch, the camera holds the hall as its lights come on)
-                      "start": "last_walk" if o.get("lights") == "switch" else "walk", "arrive": "walk"},
+                      # (after a stop at the switch, the camera holds the hall as its lights come on; seated, it
+                      # holds the room until the look to the lens and comes in over "move")
+                      **({"start": o["move"][0], "arrive": o["move"][1]} if o.get("entry") == "seated" else
+                         {"start": "last_walk" if o.get("lights") == "switch" else "walk", "arrive": "walk"})},
                      {"id": "tail", "dur": clip["dur"], "type": "fixed", "cam": "board", "lens": st["lens"], "built_only": True}]
     return room
 

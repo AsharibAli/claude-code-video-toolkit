@@ -1743,6 +1743,14 @@ class ClayPerson:
                 hand, pole = self._down(s)
                 self._arm_key(s, f, hand, self._mirror(pole, s))
 
+    def rest_on_lap(self, f: int = 1):
+        """Seated from the start in a chair with no desk (a lecture's armchair): the hands rest on the thighs, as
+        `sit_down` leaves them, not held out over keys that are not there."""
+        lap = self._lap()
+        on = {s: self._on_thigh(s, lap + (0 if s == 1 else 0.05), 20) for s in (1, -1)}
+        self._hands_path({s: [(f, on[s], self.LAP, 0), (f + 1, on[s], self.LAP, 0)] for s in (1, -1)})
+        self.arm_pose = "lap"
+
     # ------------------------------------------------------------ how a body moves
     # A move looks like a machine's when every part starts and stops on one frame, the left side does what the
     # right does, nothing leads and nothing follows, and it arrives without landing. The posture verbs (sit_down,

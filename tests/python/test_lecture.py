@@ -218,7 +218,43 @@ class LectureTests(unittest.TestCase):
         self.write()
         with self.assertRaises(lecture.LectureError) as ctx:
             lecture.load(self.tmp)
-        self.assertIn('a kitchen has none (a board is in lecture_hall)', str(ctx.exception))
+        self.assertIn('a kitchen has none (a board is in lecture_hall or fireside)', str(ctx.exception))
+
+    def test_a_fireside_lecture_can_open_seated_with_its_own_board_and_sounds(self):
+        """"entry": "seated" in a dark fireside: no door, the presenter in the armchair at the board's mark from the
+        first frame, the lights pressed from the chair with the right hand after the fire has kindled the room. The
+        drawn board takes the room's board and trim colours, and the room's own sounds and fire bed come from
+        public/audio/sfx/fireside/sounds.json; the hall keeps neither."""
+        self.lec.update(set={'kind': 'fireside', 'dress': 'christmas'}, opening={'entry': 'seated'})
+        self.write()
+        sfx = self.tmp / 'public' / 'audio' / 'sfx' / 'fireside'
+        sfx.mkdir(parents=True)
+        (sfx / 'sounds.json').write_text(json.dumps({'sounds': {'star_on': {'file': 'bell.mp3'}},
+                                                     'room_tone': {'file': 'fire.mp3', 'volume': 0.14, 'frames': 90}}))
+        tl = lecture.cmd_timeline(self.tmp, None)
+        lecture.cmd_specs(self.tmp, None)
+        d = self.tmp / 'blender' / 'presenter'
+        e1, p01 = json.loads((d / 'E1.json').read_text()), json.loads((d / 'P01.json').read_text())
+        o = lecture.DEFAULTS['opening']['seated']
+        self.assertNotIn('door', p01['set'])
+        self.assertEqual((p01['set']['lights'], p01['set']['kindle']), ('off', o['kindle']))
+        self.assertIn('chair', p01['set'])
+        self.assertEqual(p01['cast'][0]['posture'], 'sit')
+        press = next(b for b in p01['beats'] if b['do'] == 'lights')
+        self.assertEqual((press['at'], press['hand']), (o['switch'], 'right'))
+        self.assertEqual(tl['roomFrames'], round(o['seconds'] * tl['fps']))
+        self.assertEqual(tl['roomSounds'], {'star_on': {'file': 'bell.mp3'}})
+        self.assertEqual(tl['roomTone']['file'], 'fire.mp3')
+        self.assertEqual(set(tl['boardLook']) - {'pane_text', 'pane_source', 'card_text'},
+                         set(lecture.DEFAULTS['board']['look']) - {'pane_text', 'pane_source', 'card_text'})
+        self.lec.update(set={'kind': 'lecture_hall'}, opening={})
+        self.write()
+        tl = lecture.cmd_timeline(self.tmp, None)
+        self.assertFalse({'boardLook', 'roomSounds', 'roomTone'} & set(tl))
+        self.lec.update(set={'kind': 'lecture_hall'}, opening={'entry': 'seated'})
+        self.write()
+        with self.assertRaises(SystemExit):
+            lecture.cmd_timeline(self.tmp, None)
 
     def test_a_beat_that_would_collide_is_dropped_and_said(self):
         """A gesture on the first words, while the arm shows the heading, is left out, and the run says so; a turn

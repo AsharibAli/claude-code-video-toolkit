@@ -36,7 +36,8 @@ HAND = 0.05        # a point or a look at the board lands this far off that plan
 # (x, y on the floor plan, z up), "size" its width and height, "camera" how far out the board camera stands (the
 # lens follows: it frames the board edge to edge). "door" and "switch" are places along the same plane here, in
 # the declaration's own words below; a set whose door is in another wall gives that wall. "props" is what there
-# is to carry and put down, "dark" whether the set can start with its lights off, "sized" whether a fitted
+# is to carry and put down, "dark" whether the set can start with its lights off, "seated" whether its lights
+# can be pressed from the chair (a switch on a table beside it, with no door), "sized" whether a fitted
 # presenter's height scales it. "look" is the board's own colours when no picture is on it: a set's palette
 # ("board", "trim") overrides them, so a brand's colours reach the board the same way in any room.
 DECLARED = {
@@ -76,6 +77,7 @@ DECLARED = {
         "switch": {"jamb": 0.07, "half": 0.09, "over_handle": 0.2, "along": 0.25},
         "props": ("cup", "chalk"),
         "dark": True,
+        "seated": True,  # (a switch by the chair: lights pressed by someone seated from the start, no door)
         "sized": "all",
         "look": {"board": "#2F4A3C", "trim": "#5B3F2A"},
     },

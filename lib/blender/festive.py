@@ -34,7 +34,7 @@ try:
     import bpy
     from mathutils import Matrix
 
-    from kit import R, box, color, cyl, empty, fcurves, glow, mat, mesh_obj, n, sphere
+    from kit import R, box, color, cyl, empty, fcurves, glow, mat, media, mesh_obj, n, sphere
 except ImportError:  # read without Blender: the palette, the shapes' sums and the key times still work
     bpy = None
 
@@ -546,14 +546,38 @@ def _flame_bm(seg=12, rows=9):
     return bm
 
 
-def fire(parent, loc, width=0.6, palette=None, seed=5, frames=None, energy=90.0) -> Prop:
+def fire(parent, loc, width=0.6, palette=None, seed=5, frames=None, energy=90.0, video=None,
+         video_size=None, brightness=1.0) -> Prop:
     """A log fire `width` across on the hearth floor at loc, seen from -Y: logs, embers, flames that lick, and
-    one warm light in front of them whose `energy` wanders. It burns for the whole of `frames`."""
+    one warm light in front of them whose `energy` wanders. It burns for the whole of `frames`.
+
+    With `video` (a looping clip of a real fire on black, at the film's fps) the logs and flames are that clip on
+    a card standing in the firebox, `video_size` (width, height, m) with its bottom on the hearth, playing round
+    and round; the light that wanders is the same. A modelled flame reads as a cartoon beside a fitted face."""
     P, rng = merged(palette), random.Random(seed)
     f0, f1 = _frames(frames)
     s = width / 0.6
     prop = Prop(empty("festive_fire", parent, loc))
     root = prop.root
+    if video:
+        w, h = video_size or (width * 1.3, width * 1.3)
+        m = media("festive_fire_video", video, 2.2 * brightness)
+        for node in m.node_tree.nodes:
+            if node.type == "TEX_IMAGE" and node.image.source == "MOVIE":
+                node.image_user.use_cyclic = True
+        bm = bmesh.new()  # (facing -Y, the picture the right way round for someone in front of the hearth)
+        face = bm.faces.new([bm.verts.new(p) for p in ((-w / 2, 0, 0), (-w / 2, 0, h), (w / 2, 0, h), (w / 2, 0, 0))])
+        uv = bm.loops.layers.uv.new("UVMap")
+        for loop in face.loops:
+            loop[uv].uv = (loop.vert.co.x / w + 0.5, loop.vert.co.z / h)
+        card = _add(prop, mesh_obj("festive_fire_card", bm, m, root, (0, 0.12 * s, 0), smooth=False))
+        card.visible_shadow = False
+        light = _point_light(prop, "festive_fire_light", root, (0, -0.3 * s, 0.3 * s), energy, mix(P["fire"], "#FFFFFF", 0.3), 0.25)
+        _curve(light.data, light.data, "energy", [(f, energy * v) for f, v in wander(seed, f0, f1)], cyclic=True)
+        prop.emitters["fire"] = [m, light]
+        prop.region = ((-0.5 * w, -0.2 * s, 0.0), (0.5 * w, 0.2 * s, h))
+        prop.notes += ["the fire is a clip on a card: its light wanders as the modelled fire's does"]
+        return prop
     log = mat("festive_log", P["log"], 0.9)
     for x, y, z, length, yaw, r in ((0.0, 0.05, 0.055, 0.5, 10, 0.055), (0.02, -0.07, 0.05, 0.46, -14, 0.05),
                                     (-0.01, -0.01, 0.14, 0.36, 4, 0.045)):

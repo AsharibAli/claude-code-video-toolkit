@@ -1,5 +1,6 @@
 """Shot specs for tools/blender_render.py: the parts that run without Blender, and one check that needs it."""
 import json
+import subprocess
 import os
 import shutil
 import sys
@@ -1017,6 +1018,29 @@ class BlenderCheckTests(unittest.TestCase):
             with self.assertRaises(RuntimeError) as ctx:
                 self.compile({**spec, **bad})
             self.assertIn(said, str(ctx.exception))
+
+    def test_a_fireside_can_be_sat_in_from_the_start(self):
+        """Seated by the fire, no door: the lecture's chair is an armchair, the presenter in it from the first frame
+        with their hands on their lap, and a dark room's switch on a table at their right hand, pressed from the chair.
+        A fire clip plays on a card in the hearth in place of the modelled flames."""
+        with tempfile.TemporaryDirectory() as tmp:
+            clip = Path(tmp) / 'fire.mp4'
+            subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=64x64:rate=30:duration=1',
+                            '-pix_fmt', 'yuv420p', str(clip)], check=True)
+            spec = {'fps': 30, 'set': {'kind': 'fireside', 'table': False, 'lights': 'off', 'dress': 'christmas',
+                                       'kindle': 1.0, 'chair': {'at': {'board': [1500, 0.9]}, 'facing': -8},
+                                       'fire': {'video': str(clip)}},
+                    'cast': [{'id': 'dev', 'posture': 'sit', 'at': {'board': [1500, 0.9]}, 'facing': -8}],
+                    'shots': [{'id': 'E1', 'dur': 4.0, 'type': 'fixed', 'cam': 'board'}],
+                    'beats': [{'at': 2.0, 'do': 'lights', 'by': 'dev', 'hand': 'right', 'gap': 0.3}]}
+            checks, events = self.compile(spec)
+            self.assertTrue(checks['passed'], (checks.get('body_problems'), checks['shots'][0]['issues']))
+            self.assertLess(checks['touch_miss_m'], 0.02)                      # the fingertip on the switch
+            self.assertIn('switch', [e['kind'] for e in events['events']])
+            gone = {**spec, 'set': {**spec['set'], 'fire': {'video': str(Path(tmp) / 'none.mp4')}}}
+            with self.assertRaises(RuntimeError) as ctx:
+                self.compile(gone)
+            self.assertIn('"fire": "video" not found', str(ctx.exception))
 
     def test_the_kitchen_example_passes_on_its_second_character(self):
         """examples/blender-kitchen has a film for each fitted character in the repo; this is the author's."""

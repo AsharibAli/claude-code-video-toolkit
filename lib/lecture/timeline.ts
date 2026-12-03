@@ -93,6 +93,11 @@ export type Timeline = {
   opening?: { fadeFrom: number; fadeFrames: number; voice?: { id: string; at: number; startFrame: number; dur: number; frames: number } };
   /** Closer shots, in master frames (tools/lecture.py timeline, from each segment's "closes"). */
   closes?: { id: string; segment: string; from: number; to: number; type: string }[];
+  /** The room's own opening sounds and bed (public/audio/sfx/<kind>/sounds.json, by tools/lecture.py timeline). */
+  roomSounds?: Record<string, unknown>;
+  roomTone?: { file: string; volume: number; frames: number };
+  /** The drawn board's colours from the room's palette (tools/lecture.py timeline; a fireside's). */
+  boardLook?: Partial<typeof defaults.board.look>;
   /** Each pane video's length in frames (tools/lecture.py timeline reads it from the file). */
   videos?: Record<string, number>;
 };
@@ -104,7 +109,8 @@ export const makeTimeline = (lecture: Lecture, tl: Timeline) => {
   }
   const rules = { ...defaults.rules, ...(lecture.rules ?? {}) };
   const staging = { ...defaults.staging, ...(lecture.staging ?? {}) };
-  const look = { ...defaults.board.look, ...(lecture.board?.look ?? {}) };
+  // (the room's own board colours, as tools/lecture.py works them out for a set with a palette, then lecture.json's)
+  const look = { ...defaults.board.look, ...(tl.boardLook ?? {}), ...(lecture.board?.look ?? {}) };
   const seg = (n: number) => tl.segments[n];
   /** Frame a phrase is said in segment n (0-based), as tools/lecture.py finds it. */
   const cue = (n: number, phrase: string, nth = 1, edge: 'start' | 'end' = 'start') => {

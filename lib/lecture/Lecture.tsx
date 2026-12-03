@@ -180,7 +180,7 @@ export const Title: React.FC<{ lecture: Lecture }> = ({ lecture }) => (
 /** The compositions of a lecture: the video, the bare board (a still the video uses) and the titled board. */
 export const makeLecture = (lecture: Lecture, timeline: Timeline, custom: Custom = {}) => {
   const L = makeTimeline(lecture, timeline);
-  const tone = defaults.room_tone;
+  const tone = timeline.roomTone ?? defaults.room_tone;  // (a fireside's is its fire)
   // (every composition draws with the lecture's look: the board's colours, a chalkboard's unless lecture.json says)
   const withLook = (C: React.FC): React.FC => () => <LookContext.Provider value={L.look}><C /></LookContext.Provider>;
   const Video: React.FC = () => (

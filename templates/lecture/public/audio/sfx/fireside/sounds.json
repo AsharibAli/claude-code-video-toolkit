@@ -1,5 +1,5 @@
 {
- "note": "A proposal for the fireside room's opening, in the shape of opening.sounds and room_tone in lib/lecture/defaults.json: nothing reads this file yet. Paths are relative to public/. Levels are worked out from the hall's (file peak times volume) and from measures only: nobody has listened. The latch, door, wood step and switch are the hall's own files, which are dry (each is 40 dB down within 0.34 s) and suit a small room. Every file here has its source and licence beside it in <name>.attribution.txt, all CC0 1.0.",
+ "note": "A proposal for the fireside room's opening, in the shape of opening.sounds and room_tone in lib/lecture/defaults.json: tools/lecture.py timeline reads it for a fireside lecture (roomSounds, roomTone). Paths are relative to public/. Levels are worked out from the hall's (file peak times volume) and from measures only: nobody has listened. The latch, door, wood step and switch are the hall's own files, which are dry (each is 40 dB down within 0.34 s) and suit a small room. Every file here has its source and licence beside it in <name>.attribution.txt, all CC0 1.0.",
  "sounds": {
   "latch": {
    "file": "audio/sfx/door-latch.mp3",
