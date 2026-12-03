@@ -57,6 +57,20 @@ stop -y <id>`, or the old code answers until they go idle). A prompt alone does 
 the lyrics to a melody of its own. To keep a tune (a public domain carol), render its melody as a guide track and
 cover that with `--lyrics`, `--bpm`, `--key` and `--time-sig`.
 
+**A song in a cloned voice** (tested December 2026, not a toolkit tool yet). Singing voice conversion (Seed-VC,
+GPL-3.0, run in its own Modal container) re-voices a sung vocal with the timbre of a speaking clip. What worked:
+
+1. Generate the vocal **a cappella** (prompt: one solo voice, unaccompanied, dry, slow and clear diction), several
+   variations, and keep the take Whisper understands best. Text mode gave far clearer words than a guide-track cover
+   (35 to 40 of 46 words against 13 to 23), at the cost of a looser hold on the tune.
+2. Convert that take with `--f0-condition`. The output came out about an octave above the source from a male speaking
+   reference, so convert with `--semi-tone-shift -12` and check the pitch against the source.
+3. Generate the backing as an instrumental cover of the chosen vocal, so they share its phrasing, and check the key
+   with chroma before mixing.
+
+What didn't: a vocal separated from a full mix (ACE-Step's `--extract vocals`) lost its consonants in conversion,
+at either octave ("We went to a merry little village"). Transcribe every converted take before anyone listens.
+
 **Choosing between takes:** `pick_music.py` measures, it can't listen. It rules out a take shorter than the video,
 clipping, or with a gap mid-track, then prefers a calm bed under narration or text, some movement, a clean ending
 (or one the video's own `--fade-out` covers) and a note or level change on the act cuts, and says why against the
