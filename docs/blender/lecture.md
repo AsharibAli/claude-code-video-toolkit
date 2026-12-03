@@ -172,6 +172,28 @@ A greeting is told from an armchair, not from the board's side: lecture.json `"o
 - **The chair a presenter sits in is theirs.** The landing check counts anything between the camera and the
   board; the armchair's back over the sitter's shoulders read as "4% of the board is behind chair_back". In a
   room with a board, a seated presenter's chair counts with them.
+- **Seated, nobody turns to the board.** A standing presenter turns the whole body to a heading or a `show`.
+  Seated, only the neck can: the head went to full profile, and on a fitted body the neck's skin tore at the
+  collar (4.37 on the skin check on every clip with a turn, 3.68 at rest and under 4.0 through every gesture).
+  So with `staging.seated` the tool writes no `present`: a heading chalks itself, a `show` becomes a gesture to
+  the room (`specs` says which), and no join is crossed by a turn. The fail in the session before this, read as
+  "the seated pose itself", was the turn.
+- **A seated presenter needs a wider window.** Their gestures reach further left of the body than a standing
+  one's. `staging.window` of `[0.54, 0, 1, 0.7]` holds Conal with a Santa hat on; the default cut a hand off on
+  11 frames of one clip, and `check` said so.
+- **The room shots of another room carry no `"hall"`.** The key dresses a lecture hall and the compiler refuses
+  it anywhere else. `tools/lecture.py` wrote it into every room shot and closer shot, so the first fireside
+  lecture made through the tool failed on its opening. A test now builds a fireside lecture's specs.
+- **An ending is two closes that meet in a cut.** A closeup for the goodbye with `"out": "clip"` and a close of
+  `"type": "move"` with `"in": "clip"` on the next segment share a frame, so the board camera never shows
+  between them. The move takes `"camera": {"from", "to", "start", "arrive"}`, each end `{"cam", "aim", "lens"}`
+  in the room's measure. A move is checked for the whole board on every frame, so its closest framing still
+  has to hold the board: from 2.5 m out at 20 mm to the opening's 3.5 m at 18 mm worked. Both edges are refused
+  where a heading goes up, since a standing presenter is mid-turn there.
+- **A song is a segment.** Its audio file is the song, its `.txt` the lyrics, and `captions.py` aligns them, so
+  the mouth follows the singing as it follows speech. Give the lecture `"fade_out"` (seconds) and a short
+  `rules.tail`, and the picture and the fire's bed go to black under the last line. Dropping the song is
+  dropping the segment.
 - **A shot's id must not be an object's name.** A shot called `hearth` gave its camera the name `hearth.001`
   (the room has a `hearth`), and its still was never written, with no error. Name shots `E1`, `F2` or the like.
 

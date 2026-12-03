@@ -238,6 +238,9 @@ def cmd_timeline(project: Path, args) -> dict:
     tl = {"note": "written by tools/lecture.py timeline from the audio, the captions and lecture.json",
           "fps": fps, "segments": segs, "end": round(end, 3), "totalFrames": round(end * fps),
           "roomFrames": round(room_seconds(lec) * fps)}
+    if lec.get("fade_out"):  # (the picture and the room's bed go to black over the last seconds)
+        n = round(float(lec["fade_out"]) * fps)
+        tl["fadeOut"] = {"from": tl["totalFrames"] - n, "frames": n}
     look = board_look(lec["set"])
     if look:
         tl["boardLook"] = look
@@ -307,8 +310,8 @@ def cmd_timeline(project: Path, args) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------ closer shots
-CLOSE_TYPES = ("closeup", "medium")
-CLOSE_KEYS = ("az", "dist", "h", "lens", "push", "dof", "side")
+CLOSE_TYPES = ("closeup", "medium", "move")
+CLOSE_KEYS = ("az", "dist", "h", "lens", "push", "dof", "side", "camera")
 
 
 def closes_of(lec: dict, tl: dict, words: Words) -> list[dict]:
@@ -318,30 +321,51 @@ def closes_of(lec: dict, tl: dict, words: Words) -> list[dict]:
     for the heading, or the clip's join is near."""
     fps, r = tl["fps"], lec["rules"]
     out = []
+    spans = clip_spans(lec, tl)
     for n, (seg, s) in enumerate(zip(tl["segments"], lec["segments"])):
+        # ("clip": the edge of the segment's own clip, so two closes meet in a cut with no board between them. A
+        # clip's edges are inside a turn to the board wherever a heading goes up, so only where none does.)
+        nxt = lec["segments"][n + 1] if n + 1 < len(lec["segments"]) else {}
         for k, c in enumerate(s.get("closes", [])):
             kind = c.get("type", "closeup")
             if kind not in CLOSE_TYPES:
                 raise LectureError(f'{seg["id"]}: a close\'s "type" is one of {", ".join(CLOSE_TYPES)}, not "{kind}"')
+            if kind == "move":  # (a camera that travels: the pull back to the whole room a film ends on)
+                cam = c.get("camera") or {}
+                if not all(isinstance(cam.get(e), dict) and {"cam", "aim", "lens"} <= set(cam[e]) for e in ("from", "to")):
+                    raise LectureError(f'{seg["id"]}: a "move" close needs "camera": {{"from": {{"cam": [x, out, z], "aim": '
+                                       f'[x, out, z], "lens": mm}}, "to": {{...}}}}, points in the room\'s measure (x from '
+                                       f'the board\'s middle, out from it, z up), and may have "start" and "arrive" (seconds)')
             if "in" not in c:
                 raise LectureError(f'{seg["id"]}: a close needs "in" (the words it cuts in on) and may have "out" (default "end")')
             last = seg["startFrame"] + seg["frames"]
-            a = at_of(words, seg, c["in"]) + (int(r["close_lead"]) if isinstance(c["in"], str) and c["in"] not in ("start", "end") else 0)
-            b = last if c.get("out", "end") == "end" else at_of(words, seg, c["out"]) + (
+            if c["in"] == "clip" and (s.get("heading") or n == 0):
+                raise LectureError(f'{seg["id"]}: a close can start with its clip ("in": "clip") only in a segment with '
+                                   f'no heading, after the first')
+            if c.get("out") == "clip" and nxt.get("heading"):
+                raise LectureError(f'{seg["id"]}: a close can run to the end of its clip ("out": "clip") only when the '
+                                   f'next segment has no heading: they are turning to the board for it by then')
+            a = spans[n][0] if c["in"] == "clip" else at_of(words, seg, c["in"]) + (
+                int(r["close_lead"]) if isinstance(c["in"], str) and c["in"] not in ("start", "end") else 0)
+            b = last if c.get("out", "end") == "end" else spans[n][1] if c["out"] == "clip" else at_of(words, seg, c["out"]) + (
                 int(r["close_lead"]) if isinstance(c["out"], str) else 0)
+            last = max(last, b) if c.get("out") == "clip" else last
+            if not s.get("heading") and c["in"] != "clip":  # (on a segment's first words: the lead stays in it)
+                a = max(a, seg["startFrame"])
             cid = "C" + clip_id(seg["id"])[1:] + "abcdefgh"[k]
             why = None
             heading_until = seg["startFrame"] + round(1.6 * fps) if s.get("heading") else seg["startFrame"]
             if b - a < round(r["close_min"] * fps):
                 why = f'it is {(b - a) / fps:.1f} s long, under {r["close_min"]} s'
-            elif a < max(heading_until, tl.get("roomFrames", 0)):
+            elif a < max(heading_until if c["in"] != "clip" else 0, tl.get("roomFrames", 0)):
                 why = "it starts while the heading goes up (the presenter is turned to the board)" if s.get("heading") \
                     else "it starts in the room shot"
             elif b > last:
                 why = "it runs past the segment's last word, into the turn to the next heading"
             elif any(a < w["to"] + 40 and b > w["from"] - 50 for w in tl.get("windows", [])):
                 why = "the camera is in a window then (or on its way in or out)"
-            elif any(a < o["to"] + round(r["close_gap"] * fps) and b > o["from"] - round(r["close_gap"] * fps) for o in out):
+            elif any(a < o["to"] + round(r["close_gap"] * fps) and b > o["from"] - round(r["close_gap"] * fps)
+                     and a != o["to"] for o in out):  # (one that starts on the frame the last ends is a cut between them)
                 why = f'it is within {r["close_gap"]} s of the close before it'
             if why:
                 raise LectureError(f'{seg["id"]}: the close from "{c["in"]}" to "{c.get("out", "end")}" (frames {a} to {b}) '
@@ -364,11 +388,21 @@ def close_spec(lec: dict, tl: dict, spec: dict, span: tuple[int, int], close: di
     hall = (lec.get("opening") or {}).get("hall", {})
     board = f"../../public/board/{close['id']}.png"
     c.update({"title": f"{close['id']} (a {close['type']} in {close['segment']})", "resolution": "1920x1080", "transparent": False})
-    c["set"] = {**c["set"], "walls": True, "hall": hall, "board": {"image": board}}
+    # ("hall" dresses a lecture_hall alone: another room is dressed by its own keys in lecture.json "set")
+    c["set"] = {**c["set"], "walls": True, **({"hall": hall} if lec["set"]["kind"] == "lecture_hall" else {}),
+                "board": {"image": board}}
     still = {"type": "fixed", "cam": "board", "lens": st["lens"], "built_only": True}
-    shot = {"id": close["id"], "dur": dur, "type": close["type"], "subject": "presenter",
-            **{k: close[k] for k in CLOSE_KEYS if k in close}}
-    c["shots"] = [{"id": "pre", "dur": t0, **still}, shot]
+    if close["type"] == "move":  # (the whole board has to stay in frame: a move is checked for it on every frame)
+        cam = close["camera"]
+        ends = {e: {"cam": {"hall": list(cam[e]["cam"])}, "aim": {"hall": list(cam[e]["aim"])}, "lens": cam[e]["lens"]}
+                for e in ("from", "to")}
+        shot = {"id": close["id"], "dur": dur, "type": "move", "subject": "presenter", **ends,
+                **{k: cam[k] for k in ("start", "arrive") if k in cam}}
+    else:
+        shot = {"id": close["id"], "dur": dur, "type": close["type"], "subject": "presenter",
+                **{k: close[k] for k in CLOSE_KEYS if k in close}}
+    # (a close that starts with its clip has nothing before it to build)
+    c["shots"] = ([{"id": "pre", "dur": t0, **still}] if t0 >= 1 / fps else []) + [shot]
     if total - t0 - dur > 1 / fps:
         c["shots"].append({"id": "tail", "dur": round(total - t0 - dur, 4), **still})
     # (a look that started before the cut is aimed at the board camera. They are on this lens as it cuts in, unless
@@ -429,7 +463,9 @@ def carried(lec: dict, tl: dict, spans, i: int) -> list[dict] | None:
     default they are already turning to the board where the new heading goes as the old one is wiped, and the new
     clip starts inside that turn. In a window the turn would show the inset their profile, so it is a front gesture."""
     r, fps = lec["rules"], tl["fps"]
-    if i == 0 or r["carry"] == "still":
+    if i == 0 or r["carry"] == "still" or lec["staging"].get("seated"):
+        # (seated, nobody turns to the board: only the neck can, the head goes to full profile and a fitted body's
+        # neck skin tears at the collar, 4.4 times on the skin check against 3.7 at rest. The heading chalks itself.)
         return None
     seg_def = lec["segments"][i]
     if seg_def.get("carry", True) is False or not seg_def.get("heading"):
@@ -500,6 +536,14 @@ def spec_for(project: Path, lec: dict, tl: dict, words: Words, spans, i: int, no
         beats += [{"at": o["switch"], "do": "lights", "by": "presenter", "hand": "right", "gap": o["gap"]},
                   {"at": o["look"], "do": "expression", "face": "happy", "dur": 0.4},
                   {"at": round(o["look"] + 0.3, 3), "do": "look_at", "target": "camera", "dur": 0.5}]
+        # (that look is at the room shot's lens where it was then, and at the board camera in this clip: 35 mm apart
+        # at the cut. Once the camera has landed the lens is the same one in both, so they find it again, twice, the
+        # second landing on the cut's frame: a look aims from where the head is)
+        land, cut = float(o["move"][1]), float(o["seconds"])
+        half = round((cut - land) / 2, 3)
+        if half >= 0.1:
+            beats += [{"at": round(land, 3), "do": "look_at", "target": "camera", "dur": half},
+                      {"at": round(land + half, 3), "do": "look_at", "target": "camera", "dur": round(cut - land - half, 3)}]
         ov = (tl.get("opening") or {}).get("voice")
         if ov:
             beats.append({"at": ov["at"], "do": "talk", "until": round(ov["at"] + ov["dur"] + 0.2, 4)})
@@ -534,7 +578,7 @@ def spec_for(project: Path, lec: dict, tl: dict, words: Words, spans, i: int, no
             beats.append({**{k: v for k, v in b.items() if k != "f"}, "at": loc(b["f"])})
         end_into = loc(into[0]["f"]) + into[0]["dur"]
         arm_free, look_free = end_into + 0.8, end_into + 0.6
-    elif sdef.get("heading"):  # the first clip: the turn to the heading inside the clip
+    elif sdef.get("heading") and not seated:  # the first clip: the turn to the heading inside the clip
         a0 = at - 0.35
         if in_window(tl, f0 + round((a0 - pre + r["turn"]) * fps), f0 + round((at - pre + 1.35) * fps)):
             raise LectureError(f"{sid}: the heading is chalked while the inset is on screen; they would turn away in it")
@@ -543,7 +587,9 @@ def spec_for(project: Path, lec: dict, tl: dict, words: Words, spans, i: int, no
                   {"at": round(at + 1.35, 3), "do": "look_at", "target": "camera", "dur": 0.4}]
         arm_free, look_free = at + 2.4, at + 2.0
     # the end of the clip is kept for the move that crosses into the next one
-    tail = loc(out[0]["f"]) - 0.1 if out else clip_end + 99
+    # (a join no move crosses is made at rest: the last gesture and the last look out are over well before it, or the
+    # next clip, which starts from the stance, is 13 mm from this one's last frame)
+    tail = loc(out[0]["f"]) - 0.1 if out else clip_end + 99 if last else clip_end - 0.6
     for b in out or []:
         if loc(b["f"]) < clip_end:
             beats.append({**{k: v for k, v in b.items() if k != "f"}, "at": loc(b["f"])})
@@ -566,14 +612,15 @@ def spec_for(project: Path, lec: dict, tl: dict, words: Words, spans, i: int, no
             arm_free = t - 0.15 + holds[arg] + r["rest"]
         elif what == "show":
             turned = (f0 + round((t - pre - 0.2 + r["turn"]) * fps), f0 + round((t - pre + 1.5) * fps))
-            if in_window(tl, *turned):
+            if seated or in_window(tl, *turned):  # (seated, a gesture to the room too: no turn to the board)
                 kind = act[3] if len(act) > 3 else r["in_window"]
                 if not free(t - 0.15, arm_free, holds[kind] + r["rest"]):
                     notes.append(f"{sid}: dropped the gesture for the board look on '{cue}' (the arm is busy)")
                     continue
                 beats.append({"at": round(t - 0.15, 3), "do": "gesture", "kind": kind, "hand": hand, "dur": holds[kind]})
                 arm_free = t - 0.15 + holds[kind] + r["rest"]
-                notes.append(f"{sid} frame {f0 + round((t - pre) * fps)}: '{cue}' faces the hall ({kind}): the camera is in a window")
+                notes.append(f"{sid} frame {f0 + round((t - pre) * fps)}: '{cue}' faces the hall ({kind}): "
+                             + ("they are seated" if seated else "the camera is in a window"))
                 continue
             if not free(t - 0.2, arm_free, 2.3):
                 notes.append(f"{sid}: dropped the board look on '{cue}' (the arm is busy, or the join is near)")
@@ -661,7 +708,7 @@ def room_spec(lec: dict, first: dict) -> dict:
     room = json.loads(json.dumps(first))
     pre, clip = room["shots"][0], room["shots"][-1]
     room.update({"title": "E1 (the opening)", "resolution": "1920x1080", "transparent": False})
-    room["set"] = {**room["set"], "walls": True, "hall": o["hall"],
+    room["set"] = {**room["set"], "walls": True, **({"hall": o["hall"]} if lec["set"]["kind"] == "lecture_hall" else {}),
                    "board": {"image": "../../public/board/title.png"}}
     c = o["camera"]
     room["shots"] = [{"id": "E1", "dur": pre["dur"], "type": "move",
@@ -698,7 +745,8 @@ def cmd_specs(project: Path, args) -> list[dict]:
                 cs = close_spec(lec, tl, spec, spans[i], c)
                 (d / f"{c['id']}.json").write_text(json.dumps(cs, indent=1) + "\n")
                 index.append({"id": c["id"], "close": True, "segment": c["segment"], "from": c["from"],
-                              "frames": c["to"] - c["from"], "pre": round(cs["shots"][0]["dur"] * tl["fps"])})
+                              "frames": c["to"] - c["from"],
+                              "pre": round(cs["shots"][0]["dur"] * tl["fps"]) if cs["shots"][0]["id"] == "pre" else 0})
                 closes.append(c)
         print(f"{sid}: master frames {spans[i][0]} to {spans[i][1]} ({spans[i][1] - spans[i][0]} frames)"
               + (", starts inside the carried turn" if carried(lec, tl, spans, i) else ""))

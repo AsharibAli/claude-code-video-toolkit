@@ -183,7 +183,12 @@ export const makeLecture = (lecture: Lecture, timeline: Timeline, custom: Custom
   const tone = timeline.roomTone ?? defaults.room_tone;  // (a fireside's is its fire)
   // (every composition draws with the lecture's look: the board's colours, a chalkboard's unless lecture.json says)
   const withLook = (C: React.FC): React.FC => () => <LookContext.Provider value={L.look}><C /></LookContext.Provider>;
-  const Video: React.FC = () => (
+  const Video: React.FC = () => {
+    // (the fade the video ends on: the picture and the room's bed go together; a segment's own audio is left alone)
+    const frame = useCurrentFrame();
+    const fo = L.tl.fadeOut;
+    const lit = fo ? interpolate(frame, [fo.from, fo.from + fo.frames - 3], [1, 0], clamp) : 1;
+    return (
     <AbsoluteFill style={{ background: '#000' }}>
       <ChalkDefs />
       {L.first > 0 ? <Sequence durationInFrames={L.first}><Room L={L} /></Sequence> : null}
@@ -215,11 +220,13 @@ export const makeLecture = (lecture: Lecture, timeline: Timeline, custom: Custom
         </Sequence>
       ))}
       <Loop durationInFrames={tone.frames} layout="none">
-        <Audio src={staticFile(tone.file)} volume={(f) => tone.volume * Math.min(1, f / 20, (tone.frames - f) / 20)} />
+        <Audio src={staticFile(tone.file)} volume={(f) => tone.volume * lit * Math.min(1, f / 20, (tone.frames - f) / 20)} />
       </Loop>
       <PropSounds L={L} lecture={lecture} />
+      {lit < 1 ? <AbsoluteFill style={{ background: '#000', opacity: 1 - lit }} /> : null}
     </AbsoluteFill>
-  );
+    );
+  };
   const BoardTitle: React.FC = () => (
     <AbsoluteFill>
       <ChalkDefs />

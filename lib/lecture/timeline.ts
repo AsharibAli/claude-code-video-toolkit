@@ -49,7 +49,8 @@ export type Segment = {
   board?: BoardItem[];
   acting?: Acting[];
   windows?: unknown[];
-  /** Cuts to a second camera on the presenter: {in, out, type: 'closeup' | 'medium', az, dist, h, lens, push, dof}. */
+  /** Cuts to a second camera on the presenter: {in, out, type: 'closeup' | 'medium', az, dist, h, lens, push, dof},
+   * or {in, out, type: 'move', camera: {from, to, start, arrive}} for one that travels (a pull back to the room). */
   closes?: unknown[];
   gap_after?: number;
   carry?: boolean;
@@ -74,6 +75,8 @@ export type Lecture = {
   segments: Segment[];
   /** Vertical shorts made from some consecutive segments (lib/lecture/defaults.json "short" has the layout). */
   shorts?: Short[];
+  /** Seconds of fade to black at the end (the room's bed fades with it). */
+  fade_out?: number;
 };
 
 export type Short = { id: string; segments: string[]; cover?: [string, number]; board?: Record<string, BoardItem[]>; captions?: Partial<typeof defaults.short.captions> } & Partial<Omit<typeof defaults.short, 'captions' | 'note'>>;
@@ -91,6 +94,8 @@ export type Timeline = {
   presenter?: { head_px: number[]; box_px: number[]; share: number; scale?: number | null };
   roomFrames?: number;
   opening?: { fadeFrom: number; fadeFrames: number; voice?: { id: string; at: number; startFrame: number; dur: number; frames: number } };
+  /** The fade to black the video ends on (lecture.json "fade_out", seconds), in master frames. */
+  fadeOut?: { from: number; frames: number };
   /** Closer shots, in master frames (tools/lecture.py timeline, from each segment's "closes"). */
   closes?: { id: string; segment: string; from: number; to: number; type: string }[];
   /** The room's own opening sounds and bed (public/audio/sfx/<kind>/sounds.json, by tools/lecture.py timeline). */

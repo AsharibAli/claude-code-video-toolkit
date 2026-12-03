@@ -88,6 +88,13 @@ frame (the chalk, the windows, the acting) is looked up from the captions, so no
   heading goes up, or within two seconds of another, and says which. Lettering chalked during a close is on the
   board when the cut comes back. After `specs`, run `uv run tools/lecture.py boards projects/my-talk` for the
   board stills behind them. Each renders at 1920x1080 at the room shot's speed (about 4 s a frame on an Apple M4).
+- **A close that moves, and an ending**: `{"in": "clip", "out": "clip", "type": "move", "camera": {"from": {"cam":
+  [x, out, z], "aim": [x, out, z], "lens": 20}, "to": {...}, "start": 3, "arrive": 17}}` travels from one framing to
+  another (points in the room's measure; the whole board has to stay in frame). `"in": "clip"` and `"out": "clip"`
+  are the edges of the segment's own clip, so two closes on neighbouring segments meet in a cut with no board
+  between them; they are allowed only where no heading goes up. With `"fade_out": 3.5` on the lecture (and a short
+  `rules.tail`) the video ends on that shot going to black. A song is a segment like any other: its audio file,
+  its lyrics as the `.txt`, captions aligned to them.
 - **Acting**, on the narration's words: `gesture` (`open`, `both`, `count`, `shrug`), `show` (they turn and point
   at a board pixel; in a window it becomes a gesture to the hall, so the inset keeps their face), `look` (at the
   lens, with a face: `happy`, `content`, `worried`, `neutral`), or `beat` with any verb from the blender skill.
@@ -118,6 +125,10 @@ pane's title and source line that is the five sizes a video should hold (the `vi
 
 The hall is sized by the presenter: a fitted character of 2.25 m and one of 1.65 m stand at the same size beside
 the board, and `check` fails a clip if the presenter hides more than 10% of the board.
+
+A presenter who is seated for the whole lecture (`"opening": {"entry": "seated"}` in a fireside, or
+`staging.seated`) never turns to the board: headings chalk themselves and a `show` becomes a gesture to the room.
+Give them a wider `staging.window` (`[0.54, 0, 1, 0.7]`), since a seated gesture reaches further across.
 
 `"staging": {"chair": true}` puts a wooden chair behind the presenter's mark in every clip, so a segment's acting
 can sit them down and stand them up on its words: `["and it runs", "beat", {"do": "sit_down", "dur": 1.8}]`, later
