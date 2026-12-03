@@ -165,10 +165,13 @@ def _iris_circle(P, L, S, skin, dark, white, cz0, cx0, r_in):
     return float(m[0] + uc), float(m[1] + vc), float(r)
 
 
-def measure_eye(P, step=STEP):
+def measure_eye(P, step=STEP, iris=None):
     """A painted eye, from a patch of the face round it (rows go up, columns to the character's left).
     Returns None when there is no white beside something dark (no painted eye to keep), else a dict:
-    numbers in metres from the patch's corner, and the arrays the plates are made from."""
+    numbers in metres from the patch's corner, and the arrays the plates are made from.
+    `iris` is (x, z, radius) in metres from the patch's corner, for an iris that cannot be found: a pale grey
+    or green one is as light and as grey as the white, so the pupil is read as the iris, or a heavy lash line
+    is (it is then the thickest dark shape beside white), and the lid's edge is cut round the wrong thing."""
     h, w = P.shape[:2]
     L, S = _luma(P), _sat(P)
     skin = _skin(P)
@@ -185,7 +188,15 @@ def measure_eye(P, step=STEP):
     inner[int(0.2 * h):int(0.8 * h), int(0.2 * w):int(0.8 * w)] = True
     near_white = _dilate(white, 3)
     best = None
-    for part in _parts(dark, least=30)[:8]:  # the iris: the thickest dark shape with white beside it
+    given = None
+    if iris:
+        given = (iris[0] / step, iris[1] / step, iris[2] / step)
+        gz, gx = np.mgrid[0:h, 0:w]
+        pupil_ = dark & (np.hypot(gx - given[0], gz - given[1]) < 0.6 * given[2])
+        if pupil_.sum() < 10:
+            return None
+        best = (max(int(_depth(pupil_).max()), int(0.0012 / step) + 1), int(round(given[1])), int(round(given[0])), pupil_)
+    for part in ([] if given else _parts(dark, least=30)[:8]):  # the iris: the thickest dark shape with white beside it
         if not (part & near_white).any():
             continue
         d = _depth(part) * inner
@@ -228,9 +239,11 @@ def measure_eye(P, step=STEP):
     # a coloured iris has rings of its own (a dark rim, a paler band, a dark ring round the pupil), and the steps
     # between them are as sharp as its rim: where its sides can be seen against the white, the circle through
     # those points is the iris
-    round_ = _iris_circle(P, L, S, skin, dark, white, cz0, cx0, r_in)
+    round_ = None if given else _iris_circle(P, L, S, skin, dark, white, cz0, cx0, r_in)
     if round_:
         cx, cz, r = round_
+    if given:
+        cx, cz, r = given
     zz, xx = np.mgrid[0:h, 0:w]
     rad = np.hypot(xx - cx, zz - cz)
     disc = rad <= r
@@ -313,7 +326,7 @@ def measure_eye(P, step=STEP):
     lid_colour = _skin(P, above) if above.sum() > 20 else skin
     # the iris: its colour (between the pupil and its rim), the pupil, how much of it shows
     shown = disc & opening
-    ring = shown & (rad > 0.5 * r) & (rad < 0.9 * r) & ~white
+    ring = shown & (rad > 0.5 * r) & (rad < 0.9 * r) & (~white if not given else True)
     iris_colour = np.median(P[ring][:, :3], axis=0) if ring.sum() > 10 else np.median(P[shown][:, :3], axis=0)
     core = shown & (L < 0.5 * max(float(iris_colour.mean()), 0.1))
     pupil = math.sqrt(core.sum() / math.pi) if float(iris_colour.mean()) > 0.12 else r
@@ -505,10 +518,12 @@ def measure(ob, face: dict, centre_x: float = 0.0, step=STEP):
     its `box` (x0, x1, z0, z1 on the model) and its arrays under `plates`, and the lips."""
     ew, eh = face["eye_size"]
     seen = {"eyes": [], "lips": None}
-    for x, z in face["eyes"]:
+    for i, (x, z) in enumerate(face["eyes"]):
         box = (x - centre_x - 0.8 * ew, x - centre_x + 0.8 * ew, z - 0.75 * eh, z + 0.75 * eh)
         P, _ = sample_front(ob, *box, step)
-        e = measure_eye(P, step)
+        # ("iris": [[x, z, radius], [x, z, radius]] in the fit's face, on the model as `eyes` are: a pale iris)
+        told = face["iris"][i] if face.get("iris") else None
+        e = measure_eye(P, step, (told[0] - centre_x - box[0], told[1] - box[2], told[2]) if told else None)
         if e:
             e["box"] = list(box)
         seen["eyes"].append(e)
@@ -707,7 +722,8 @@ def _drive(tree, node, ob, kind):
     t.id, t.transform_type, t.transform_space = ob, kind, "LOCAL_SPACE"
 
 
-def eyes(cid, body, paint: dict, path, head, to_parent, controls: dict, lid_open: float, lid_shut: float):
+def eyes(cid, body, paint: dict, path, head, to_parent, controls: dict, lid_open: float, lid_shut: float,
+         iris_in: float = 0.85):
     """The kept eyes: one patch over each painted eye, drawing the white, the painted iris where the pupil
     control puts it and the lid as far down as the lid control is turned. `controls` is {side: (eye, pupil,
     lid)}, the same things the rig's own eyes are moved by, so every verb works as it did."""
@@ -744,6 +760,16 @@ def eyes(cid, body, paint: dict, path, head, to_parent, controls: dict, lid_open
         # the iris: a glance of 25 degrees slides it most of its own radius, as an eye that size would turn
         reach = 0.85 * r / 0.0211
         gx = N.math("MULTIPLY", N.value("pupil_x"), reach)
+        if abs(iris_in - 0.85) > 1e-3:
+            # Toward the nose the slide is shorter (`iris_in` of the radius, the fit's "iris_in"): on an almond
+            # eye the iris sits near the inner corner, and slid its 0.85 that way under half of it was left in
+            # the opening (0.48 on one face; 0.59 at 0.55). The eye on the character's right is s = -1 and its
+            # nose is toward +x.
+            k = iris_in / 0.85
+            if s < 0:
+                gx = N.math("ADD", N.math("MINIMUM", gx, 0.0), N.math("MULTIPLY", N.math("MAXIMUM", gx, 0.0), k))
+            else:
+                gx = N.math("ADD", N.math("MAXIMUM", gx, 0.0), N.math("MULTIPLY", N.math("MINIMUM", gx, 0.0), k))
         gz = N.math("MULTIPLY", N.math("ADD", N.value("pupil_z"), 0.012), 0.6 * reach)
         grown = N.math("MULTIPLY", N.math("ADD", N.math("MULTIPLY", N.value("pupil_size", 1.0), 0.35), 0.65), size)
         ru = N.math("DIVIDE", N.math("SUBTRACT", N.math("MULTIPLY", N.math("SUBTRACT", u, (e["iris"][0] - x0) / W), W), gx), grown)
@@ -786,12 +812,15 @@ def eyes(cid, body, paint: dict, path, head, to_parent, controls: dict, lid_open
     return out
 
 
-def brow_keys(body, marks: dict, seen: dict, brow_length: float, controls: dict, rest_z: float, unit: float):
+def brow_keys(body, marks: dict, seen: dict, brow_length: float, controls: dict, rest_z: float, unit: float,
+              tilt: float = 0.6):
     """Painted brows move with the skin they are painted on: two shape keys in the head for each, `brow_up`
     (the forehead over the eye lifts) and `brow_tilt` (it turns about the brow's middle), driven by the brow
     control's own height and turn. The skin moves most at the brow, not at all at the eye's lid line, and
     fades out up the forehead and to either side. The tilt is 0.6 of the control's turn: skin that turns as far as
-    a separate brow would folds into a crease between the brows. `unit` is the length of one of the control's units (m)."""
+    a separate brow would folds into a crease between the brows. `tilt` (the fit's "brow_tilt") sets it for a
+    face whose brows are heavy level slabs that only lift at 0.6: 0.9 slopes them in worry, and took one
+    face's `brow_squeeze` from 0.72 to 0.59 (under 0.5 fails). `unit` is the length of one of the control's units (m)."""
     me = body.data
     co = np.empty(len(me.vertices) * 3, dtype=np.float32)
     me.vertices.foreach_get("co", co)
@@ -825,8 +854,8 @@ def brow_keys(body, marks: dict, seen: dict, brow_length: float, controls: dict,
         f = f * ease((s * (co[:, 0] - middle) - 0.003) / 0.012)
         side = "L" if s > 0 else "R"
         for way in (1, -1):
-            tilted[way] += way * R_BROW * -0.6 * x * f
-        for name, dz in ((f"brow_up.{side}", unit * f), (f"brow_tilt.{side}", -0.6 * x * f)):
+            tilted[way] += way * R_BROW * -tilt * x * f
+        for name, dz in ((f"brow_up.{side}", unit * f), (f"brow_tilt.{side}", -tilt * x * f)):
             kb = body.shape_key_add(name=name)
             moved = co.copy()
             moved[:, 2] += dz

@@ -140,4 +140,9 @@ def resolve(entry: dict, base: Path | None = None) -> dict:
         if not model.exists():
             raise SpecError(f"{where}: model file not found: {model}")
         out["model"] = str(model)
+    if "look_chest" in entry:  # the chest's share of a look aside (character.look_at): a trait of this character
+        share = entry["look_chest"]
+        if not isinstance(share, (int, float)) or not 0 <= share <= 0.45:
+            raise SpecError(f'{where}: "look_chest" is a number from 0 to 0.45, not {share!r}')
+        out["look_chest"] = float(share)
     return out

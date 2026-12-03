@@ -62,7 +62,14 @@ FACES = {
 }
 GLASSES_EYE = (0.35, 0.65)  # how far up its lens opening an eye may sit (0.5 is the middle)
 GLASSES_ROOM = 1.15         # and how much taller than the eye the opening has to be
-BROWS = {"neutral": (0, 0.16), "worry": (24, 0.175), "angry": (-18, 0.145), "happy": (-8, 0.175)}
+BROWS = {"neutral": (0, 0.16), "worry": (24, 0.175), "angry": (-18, 0.145), "happy": (-8, 0.175),
+         "hope": (8, 0.19)}  # (the whole brow lifted high, its inner end a little up)
+# A face whose paint is kept (facepaint.py) cannot widen its eyes, so two faces that differ on the clay cast by
+# how wide the eyes are come out the same above the mouth: hopeful and worried both had the worried brow, and
+# the skin over the eyes moved 0.0 mm between them. On such a face hope lifts the whole brow and worry lets the
+# lid down a little.
+FACES_PAINT = {**FACES, "hopeful": ((1.0, 1.0, 1.0), 1.0, "hope", "smile", 0.6),
+               "worried": ((1.0, 1.0, 0.8), 0.8, "worry", "frown", 1.0)}
 LOOKS = {"screen": 7, "down": 12, "ahead": -2, "camera": 0, "up": -12}  # neck pitch, degrees
 LEANS = {"forward": 10, "none": 0, "back": -6, "far_back": -12, "recoil": -4}
 TYPING = {"calm": (4, 0.03), "frantic": (2, 0.035)}  # frames per key at 24 fps, lift (m)
@@ -125,6 +132,10 @@ class ClayPerson:
     def __init__(self, cid: str, look: dict):
         """`look` is a description from cast.resolve(): body, face, hair, clothes, accessories, seed."""
         self.id, self.desc = cid, look
+        # the chest's share of a look to one side (look_at): 0 unless the description gives "look_chest". It is
+        # used only while the figure stands with its arms down (a chest that turns under a hand held on a table,
+        # a glass or a board drags the hand off it); `chest=` on a look_at call is used whatever the pose
+        self.look_chest = float(look.get("look_chest", 0.0))
         self.rng = random.Random(look["seed"])
         self.shape_rng = random.Random(look["seed"] * 7919 + 1)  # geometry draws: never disturbs the acting's
         self.move_rng = random.Random(look["seed"] * 104729 + 7)  # how a posture verb varies: its own draws too
@@ -990,9 +1001,11 @@ class ClayPerson:
                 lo, hi = R(fitted_face.LID_OPEN), R(fitted_face.LID_SHUT)
                 self.lids = {s: empty(f"{cid}_eye{s}_lid", self.eyes[s], rot=(lo, 0, 0)) for s in (1, -1)}
                 facepaint.eyes(cid, self.body, paint, self.desc["model"], head, to_head,
-                               {s: (self.eyes[s], self.pupils[s], self.lids[s]) for s in (1, -1)}, lo, hi)
+                               {s: (self.eyes[s], self.pupils[s], self.lids[s]) for s in (1, -1)}, lo, hi,
+                               iris_in=float(marks.get("iris_in", 0.85)))
                 self.brow_squeeze = facepaint.brow_keys(self.body, marks, marks["seen"], marks["brow_size"][0],
-                                                        self.brows, 0.16 + self.brow_at[2], head.scale[0])
+                                                        self.brows, 0.16 + self.brow_at[2], head.scale[0],
+                                                        tilt=float(marks.get("brow_tilt", 0.6)))
             else:
                 self.lids = {s: fitted_face.eyelid(f"{cid}_eye{s}", self.eyes[s], FM["lid"], FM["lash"]) for s in (1, -1)}
                 cover = min(0.6, max(0.0, float(marks.get("lid", 0))))
@@ -1610,6 +1623,37 @@ class ClayPerson:
         return self.side_clear
 
     @staticmethod
+    def _on_faces(co, tris, step=0.008):
+        """Points on the triangles that are wider than twice `step`, about `step` apart (m), to go with the
+        vertices. A fitted body's hung skirt or a long tunic is a few long faces, with its vertices 3 to 6 cm
+        apart: measured against the vertices alone, a fingertip can be through the cloth between them and
+        read as clear, or lie 2 mm under it and read as 3 cm deep."""
+        if not len(tris):
+            return np.zeros((0, 3), dtype=np.float32)
+        A, B, C = co[tris[:, 0]], co[tris[:, 1]], co[tris[:, 2]]
+        longest = np.sqrt(np.maximum(np.maximum(((A - B) ** 2).sum(1), ((B - C) ** 2).sum(1)), ((C - A) ** 2).sum(1)))
+        n = np.minimum(np.ceil(longest / step).astype(int), 24)
+        out = []
+        for k in np.unique(n[n > 2]):
+            m = n == k
+            i, j = np.meshgrid(np.arange(k + 1), np.arange(k + 1), indexing="ij")
+            ok = (i + j <= k) & ~((i == 0) & (j == 0)) & ~((i == k) & (j == 0)) & ~((i == 0) & (j == k))
+            u, v = (i[ok] / k)[None, :, None], (j[ok] / k)[None, :, None]
+            out.append((A[m][:, None, :] * (1 - u - v) + B[m][:, None, :] * u + C[m][:, None, :] * v).reshape(-1, 3))
+        return np.concatenate(out).astype(np.float32) if out else np.zeros((0, 3), dtype=np.float32)
+
+    def _rest_tris(self):
+        """The body's triangles as it was made (vertex indices) that have no arm vertex in them."""
+        if getattr(self, "rest_tris", None) is None:
+            me = self.body.data
+            me.calc_loop_triangles()
+            tri = np.empty(len(me.loop_triangles) * 3, dtype=np.int32)
+            me.loop_triangles.foreach_get("vertices", tri)
+            tri = tri.reshape(-1, 3)
+            self.rest_tris = tri[~self._arm_mask()[tri].any(axis=1)]
+        return self.rest_tris
+
+    @staticmethod
     def _beside(body, hand, s) -> float:
         """How far a hand's points stand out from the body's side beside them (m; under 0 is inside it; 1.0 with
         no body at their height): each point against the body at its own height, and where the hand has swung
@@ -1627,6 +1671,7 @@ class ClayPerson:
 
     ARM_HANG = 12.0   # degrees a relaxed arm is bent at the elbow, hanging at the side
     HAND_GAP = 0.012  # how far a hanging hand stays off the hip and thigh (m)
+    HANG_SHAPES = ("relaxed", "hold", "grip", "fist")  # the shapes the hang's clearance is measured with
 
     def _hang(self, s, swing=0.0, elbow=None):
         """Where wrist `s` goes (in the chest's space) for an arm that hangs from its shoulder, and the way its
@@ -1652,14 +1697,35 @@ class ClayPerson:
             return sh + el, sh + el + out(Vector((0, -fore * math.sin(a2), -fore * math.cos(a2))))
 
         if self.fingers.get(s):
-            pts = self._hand_points(s, "relaxed")[0][::4]
+            # (every shape a hand takes while it hangs: a grip and a fist curl the fingers toward the leg, a
+            # centimetre or two further than the relaxed hand, and into a skirt that hangs wide of the hip)
+            pts = np.concatenate([self._hand_points(s, shape)[0][::4] for shape in self.HANG_SHAPES])
             body = self._standing_mesh() - np.array((0, 0, self.seat_h), dtype=np.float32)
-            body = body[~self._arm_mask()]
+            # (and the faces between the vertices: a hung skirt's are long, and a grip went through one)
+            body = np.concatenate([body[~self._arm_mask()], self._on_faces(body, self._rest_tris())])
             body = body[body[:, 0] * s > 0]
+
+            # (the hand keeps the angle it was made at on its forearm (_wrist_key turns it only about its own
+            # length): a generated hand leaves the arm bent in toward the leg by 10 degrees and more, and with
+            # the arm tipped 12 degrees out, as a broad body's is, the fingertips are 2 cm nearer the leg than
+            # a hand in line with the forearm. So the hand is put the way it will hang.)
+            fb, ub = bones["fore." + sd], bones["upper." + sd]
+            fore_rest = (fb.tail_local - fb.head_local).normalized()
+            bend_rest = (ub.tail_local - ub.head_local).normalized().cross(fore_rest)
+            rest_frame = None
+            if bend_rest.length > 0.02:  # (an arm made dead straight has no plane to carry the hand's angle in)
+                bend_rest.normalize()
+                rest_frame = Matrix((fore_rest, bend_rest, fore_rest.cross(bend_rest))).transposed()
 
             def gap(tip):  # how far the hand is out from the body's side beside it (m; under 0 is inside it)
                 el, wr = arm(tip)
                 way = (wr - el).normalized()
+                bend = (el - sh).normalized().cross(way)
+                if rest_frame is not None and bend.length > 0.02:
+                    # (the forearm as the arm's two bones carry it: along itself, and about itself by the
+                    # plane the elbow bends in)
+                    bend.normalize()
+                    way = ((Matrix((way, bend, way.cross(bend))).transposed() @ rest_frame.inverted()) @ self.hand_way[s]).normalized()
                 palm = Vector((-s, 0, 0))
                 palm = (palm - way * palm.dot(way)).normalized()
                 frame = np.array([way, palm, way.cross(palm)])
@@ -3047,7 +3113,7 @@ class ClayPerson:
         self.events.append({"frame": f, "kind": "gulp"})
 
     def expression(self, f: int, face: str, dur: int = 6):
-        eyes, pupil, brows, mouth, size = FACES[face]
+        eyes, pupil, brows, mouth, size = (FACES_PAINT if getattr(self, "paint", None) else FACES)[face]
         if self.lids and self.lid_open != fitted_face.LID_OPEN and not self.paint:
             # lids that rest part of the way down go right up when the eyes widen, and come back after
             wide = fitted_face.LID_OPEN if eyes[2] > 1.05 else self.lid_open
@@ -3189,6 +3255,19 @@ class ClayPerson:
             up = i % 2
             key(self.breath, "rotation_euler", f, (R(pitch if up else -pitch * 0.4), 0, 0))
 
+    def sway_hair(self, f0: int, f1: int, **how) -> dict | None:
+        """A fitted model's ponytail trails the head from f0 to f1 (hair.py: a bone found for the tail the first
+        time, then keyed as a damped spring; `how` is sway()'s period, damping, most and gain). Call it last: it
+        reads the finished move. Nothing happens, and None comes back, on a body with no tail (the clay cast,
+        hair worn up or short)."""
+        import hair
+        if not getattr(self, "paint", None) and "rest" not in self.body:
+            return None
+        found = hair.tail(self.body, self.rig)
+        if not found:
+            return None
+        return {**found, **hair.sway(self.rig, f0, f1, hide=[self.body], **how)}
+
     def blink(self, f: int, dur: int = 3):
         if self.lids:  # a fitted face shuts its lids; the clay cast squashes its eyes
             for s in (1, -1):
@@ -3232,17 +3311,31 @@ class ClayPerson:
         for s in (1, -1):
             tween(self.pupils[s], "location", f0, f1, (x, -0.052, -0.012 + z))
 
-    def look_at(self, f0: int, f1: int, point):
-        """Head and eyes to a point in the room: the neck turns most of the way, the eyes do the rest."""
+    def look_at(self, f0: int, f1: int, point, chest: float | None = None):
+        """Head and eyes to a point in the room: the neck turns most of the way, the eyes do the rest. With
+        `chest` (or the character's `look_chest`; 0 for both unless set), that share of the turn is the chest's:
+        the shoulders come round a little after the head starts, as a body's do when it looks well to one side,
+        and the neck and eyes share what is left. A look back to the front takes the chest back with it."""
         sc = bpy.context.scene
         sc.frame_set(f1)
         bpy.context.view_layer.update()
         head = self.head.matrix_world.translation
         d = Vector(point) - head
-        yaw_now = self.spine.matrix_world.to_euler().z  # the way the chest faces
+        share = self.look_chest if chest is None else chest
+        if chest is None and (self.posture != "stand" or self.arm_pose != "down"):
+            share = 0.0
+        turned = getattr(self, "_look_chest_yaw", 0.0)  # what an earlier look left the chest turned by (degrees)
+        yaw_now = self.spine.matrix_world.to_euler().z - R(turned)  # the way the chest faces, less that
         c, sn = math.cos(-yaw_now), math.sin(-yaw_now)
         lx, ly = c * d.x - sn * d.y, sn * d.x + c * d.y
         yaw = math.degrees(math.atan2(lx, -ly))
+        if share or turned:
+            to = max(-25.0, min(25.0, share * yaw))
+            e = self.spine.rotation_euler.copy()
+            lag = n(self.LAG["chest"]) if f1 - f0 > 2 * n(self.LAG["chest"]) else 0
+            tween(self.spine, "rotation_euler", f0 + lag, f1 + lag, (e.x, e.y, e.z + R(to - turned)))
+            self._look_chest_yaw = to
+            yaw -= to
         pitch = -math.degrees(math.atan2(d.z, math.hypot(lx, ly)))
         # the head turns most of the way to what it looks at and bows to look down, but it barely tips back to
         # look up: the eyes do that (a chin lifted at the lens reads as looking down the nose)
@@ -3342,6 +3435,7 @@ class ClayPerson:
             return palm.normalized() if palm.length > 1e-3 else Vector((0, 0, -1)), line
 
         self.hand_shape(f0, up, "point", hand)
+        was_pose = self.arm_pose
         self.arm_pose = "point"
         for f in (up, f1):
             self._arm_key(s, f, wrist, self._mirror((1, 0.4, -1), s), aim if self.fingers.get(s) else None, free=True)
@@ -3382,6 +3476,9 @@ class ClayPerson:
             if self.fingers.get(s):
                 self._fingers_key(s, f1, "point")
                 self._fingers_key(s, home, was_shape)
+            # (the arm is back where it was, so it is that pose again: left as "point", a walk after a point
+            # carried both arms stiff at the sides, since arms swing only when they are down)
+            self.arm_pose = was_pose
 
     def hand_follows(self, f0: int, f1: int, ob, hand: str = "right"):
         """Keep a hand on something that moves (a door handle as the door swings), from f0 to f1."""
@@ -3549,6 +3646,14 @@ class ClayPerson:
                             # side crosses it an odd number of times only from inside (the nearest vertex's
                             # facing is fooled by a fold of cloth or the edge of a raised knee)
                             inside = self._crossings(np.array(probe), 1.0 if sd == "L" else -1.0, W, tris) % 2 == 1
+                            if inside:
+                                # (how deep is measured to the surface, not to its nearest vertex: under a
+                                # long face of cloth the nearest vertex is centimetres off)
+                                t = tris[(np.abs(W[tris] - np.array(probe)).max(axis=2).min(axis=1) < 0.2)]
+                                F_ = self._on_faces(W, t)
+                                if len(F_):
+                                    d = np.array(probe) - F_
+                                    near = min(near, float(np.sqrt(np.einsum("ij,ij->i", d, d).min())))
                             worst("hand_in_body", thick + near if inside else thick - near, f,
                                   hand="left" if sd == "L" else "right", probe=at)
             if fingered and len(W) == len(arm):
