@@ -1640,6 +1640,22 @@ class BlenderCheckTests(unittest.TestCase):
             self.assertTrue(checks['passed'], (person, checks['shots']))
             self.assertLess(checks['ik_max_error_m'], 0.01)
 
+    def test_a_santa_hat_fits_every_hair_style(self):
+        # sized from the head it sits on: the brim over the brows, nothing poking through, the top falling clear;
+        # big hair (curly, a bun) is pressed under it, as a hat does, instead of the hat growing round it
+        for hair in ('tufts', 'curly', 'bun', 'long', 'bald'):
+            checks, _ = self.compile({'cast': [{'id': 'a', 'hair': {'style': hair}, 'accessories': ['santa_hat']}],
+                                      'shots': [{'id': 'A', 'dur': 0.5, 'type': 'closeup'}]})
+            self.assertTrue(checks['passed'], (hair, checks.get('body_problems'), checks['shots']))
+            hat = checks['face']['hat']
+            self.assertEqual(hat['hair_through'], 0, hair)
+            self.assertGreaterEqual(hat['brim_over_eyes'], 0.14, hair)
+            self.assertGreater(hat['tip_clear'], 0.02, hair)
+
+    def test_no_hat_no_hat_numbers(self):
+        checks, _ = self.compile({'cast': [{'id': 'a'}], 'shots': [{'id': 'A', 'dur': 0.5, 'type': 'closeup'}]})
+        self.assertNotIn('face', checks)                                     # the clay cast's face is drawn to size
+
     # ---- the studio set: props, no cast
     CUBE = 'v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nv -1 -1 3\nv 1 -1 3\nv 1 1 3\nv -1 1 3\n' \
            'f 1 2 3 4\nf 5 8 7 6\nf 1 5 6 2\nf 2 6 7 3\nf 3 7 8 4\nf 5 1 4 8\n'

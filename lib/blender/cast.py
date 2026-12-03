@@ -42,7 +42,7 @@ CHOICES = {
     ("hair", "style"): ["tufts", "short", "bob", "long", "bun", "curly", "bald"],
     ("clothes", "top"): ["hoodie", "tee", "shirt"],
 }
-ACCESSORIES = ["glasses", "headphones", "earrings"]
+ACCESSORIES = ["glasses", "headphones", "earrings", "santa_hat"]
 DEFAULTS = {
     "body": {"build": "average", "skin": "#E2A98A"},
     "face": {"shape": "round", "eyes": "#17110D", "brows": "medium", "nose": "round", "beard": "none"},

@@ -157,7 +157,7 @@ from a sentence ("a woman in her forties with a grey bob, glasses and a green sh
 | `hair.style` | `tufts`, `short`, `bob`, `long`, `bun`, `curly`, `bald` |
 | `hair.color` | `black`, `dark`, `brown`, `chestnut`, `red`, `blonde`, `grey`, `white`, or a hex colour |
 | `clothes.top` | `hoodie`, `tee`, `shirt`; `top_color`, `pants`, `shoes` are hex colours |
-| `accessories` | any of `glasses`, `headphones`, `earrings` |
+| `accessories` | any of `glasses`, `headphones`, `earrings`, `santa_hat` (sized from the head it sits on, on the clay cast and a fitted model; `check` reports `face.hat`) |
 
 - **Left out with no `seed`:** the defaults, which is the character the examples use.
 - **Left out with a `seed`:** drawn from the seed. `{"id": "extra", "seed": 41}` is a whole person, the same one on

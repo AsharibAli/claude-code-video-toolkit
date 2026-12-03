@@ -947,6 +947,8 @@ class ClayPerson:
             self.sweat_x = self.head_r / k + 0.02
             if "glasses" in self.desc["accessories"]:
                 self._build_frames(head, (local(eyes[0]).y + local(eyes[1]).y) / 2, fit["eye_size"][1] / k)
+            if "santa_hat" in self.desc["accessories"]:
+                self._build_hat(head)
         else:
             self.head = head = sphere(f"{cid}_head", 0.3, M["skin"], self.neck, (0, 0, 0.3), seg=48)
             head.scale = HEAD[face["shape"]]  # everything on the head is its child, so the face follows the shape
@@ -1138,6 +1140,226 @@ class ClayPerson:
             cyl(f"{cid}_rivet", 0.011, 0.008, self.m["rivet"], head, (0.22 * s, y - deep / 2, z + tall / 2 - 0.028), (R(90), 0, 0))
             box(f"{cid}_temple", (0.024, 0.36, 0.04), m, head, (0.239 * s, y + 0.18, z + tall / 2 - 0.03), bevel=0.006)
 
+    HAT_TILT = 12      # degrees the brim leans back: lower at the back of the head than over the brow
+    HAT_FRONT = 0.17   # the brim's front over the eyes, in head units (the eyes are 0.2 apart): over the brows
+    HAT_ROOM = 1.05    # how much wider than the head or hair under it the hat is, at every height
+    HAT_FULL = 0.85    # how full the cone's sides are (1 straight, under 1 bulging out a little)
+    HAT_RISE = 0.42    # how far the cone rises over the brim before its top flops, in head units (0.6 is a head)
+    HAT_BEND = 0.5     # where the top starts to flop: when the cone is this share of the brim's width
+    HAT_BRIM_EYES = 0.14  # the brim's lowest point over the brow stays this far above the eyes (head units)
+
+    def _head_objects(self, head):
+        """What is on the head and can be under a hat: a fitted body (its hair is part of it), or the clay cast's
+        head and every mesh on it but the eyes. Each with its matrix from its own space to the head's."""
+        bpy.context.view_layer.update()
+        inv = head.matrix_world.inverted()
+        if self.desc.get("model"):
+            objs = [self.body]
+        else:
+            objs, stack = [], [head]
+            while stack:
+                o = stack.pop()
+                if o.type == "MESH" and not o.name.split(".")[0].endswith(("_eyewhite", "_pupil", "_iris", "_glint")):
+                    objs.append(o)
+                stack.extend(o.children)
+        return [(o, inv @ o.matrix_world) for o in objs]
+
+    @staticmethod
+    def _local_co(o, m):
+        co = np.empty(len(o.data.vertices) * 3, dtype=np.float64)
+        o.data.vertices.foreach_get("co", co)
+        co = np.c_[co.reshape(-1, 3), np.ones(len(co) // 3)]
+        return (co @ np.array(m).T)[:, :3]
+
+    def _head_points(self, head):
+        """Every point of the head and what is on it, in the head's own units, near the head."""
+        out = []
+        for o, m in self._head_objects(head):
+            loc = self._local_co(o, m)
+            out.append(loc[(loc[:, 2] > -0.05) & (loc[:, 0] ** 2 + loc[:, 1] ** 2 < 0.36)])
+        return np.concatenate(out) if out else np.zeros((0, 3))
+
+    def _press_under_hat(self, head, rot, cx, cy, rx, ry, zb, rise, h, full):
+        """Push what is under the hat inside it, as a hat flattens hair: every point over the brim that is outside
+        the cone (or above where it bends) is moved in towards the hat's axis, and down, until it is inside with a
+        little room. Shape keys move with the mesh, so a fitted face keeps its expressions."""
+        r3 = np.array(rot)
+        for o, m in self._head_objects(head):
+            loc = self._local_co(o, m)
+            q = loc @ r3
+            dz = q[:, 2] - zb
+            up = dz > 0.0
+            if not up.any():
+                continue
+            new = q.copy()
+            top = rise * 0.9
+            new[:, 2] = np.where(up, np.minimum(q[:, 2], zb + top), q[:, 2])
+            u = np.clip(new[:, 2] - zb, 0.0, None)
+            allowed = np.maximum(0.0, 1 - u / h) ** full / self.HAT_ROOM
+            nx, ny = (q[:, 0] - cx) / rx, (q[:, 1] - cy) / ry
+            norm = np.sqrt(nx ** 2 + ny ** 2)
+            press = up & ((norm > allowed) | (q[:, 2] > zb + top))
+            k = np.where(press & (norm > allowed), allowed / np.maximum(norm, 1e-9), 1.0)
+            new[:, 0] = cx + (q[:, 0] - cx) * k
+            new[:, 1] = cy + (q[:, 1] - cy) * k
+            if not press.any():
+                continue
+            moved = new @ r3.T                                   # back to the head frame
+            minv = np.array(m.inverted())
+            delta = (np.c_[moved, np.ones(len(moved))] @ minv.T)[:, :3] - (np.c_[loc, np.ones(len(loc))] @ minv.T)[:, :3]
+            delta[~press] = 0.0
+            co = np.empty(len(o.data.vertices) * 3, dtype=np.float64)
+            o.data.vertices.foreach_get("co", co)
+            o.data.vertices.foreach_set("co", (co.reshape(-1, 3) + delta).ravel())
+            if o.data.shape_keys:
+                for kb in o.data.shape_keys.key_blocks:
+                    kco = np.empty(len(kb.data) * 3, dtype=np.float64)
+                    kb.data.foreach_get("co", kco)
+                    kb.data.foreach_set("co", (kco.reshape(-1, 3) + delta).ravel())
+            o.data.update()
+            self.hat_pressed = getattr(self, "hat_pressed", 0) + int(press.sum())
+
+    def _build_hat(self, head):
+        """A Santa hat, a separate item on the head sized from it. The brim is an ellipse round the head just over
+        the brows (HAT_FRONT over the eyes at the front), leaning back by HAT_TILT; the red body tapers evenly from
+        the brim to a white bobble, rises a little over the top of the head or hair and flops over towards the back
+        on whichever side has room. At every height it is at least HAT_ROOM times as wide as what is under it, so
+        nothing pokes through. The same on the clay cast and on a fitted model (whose hair is part of the body)."""
+        cid = self.id
+        pts = self._head_points(head)
+        t_ = R(self.HAT_TILT)
+        rot = np.array(Matrix.Rotation(-t_, 3, "X"))             # hat frame -> head frame
+        to_head = Matrix(rot.tolist())
+        q = pts @ rot                                            # head frame -> hat frame (rows)
+        top = float(q[:, 2].max())
+
+        def ellipse(zb):
+            band = q[np.abs(q[:, 2] - zb) < 0.025]
+            x0, x1, y0, y1 = band[:, 0].min(), band[:, 0].max(), band[:, 1].min(), band[:, 1].max()
+            return (float(x0 + x1) / 2, float(y0 + y1) / 2,
+                    float(x1 - x0) / 2 * self.HAT_ROOM + 0.008, float(y1 - y0) / 2 * self.HAT_ROOM + 0.008)
+
+        zb = 0.05 + self.HAT_FRONT
+        for _ in range(3):  # (the brim's front, where it crosses the brow, is HAT_FRONT over the eyes)
+            cx, cy, rx, ry = ellipse(zb)
+            zb = (0.05 + self.HAT_FRONT - math.sin(t_) * (ry - cy)) / math.cos(t_)
+        cx, cy, rx, ry = ellipse(zb)
+        above = q[q[:, 2] > zb - 0.01]
+        norm = np.sqrt(((above[:, 0] - cx) / rx) ** 2 + ((above[:, 1] - cy) / ry) ** 2)
+        # the cone: sides a little full (HAT_FULL), rising HAT_RISE before its top flops over (or further, to clear
+        # the top of the head). Like a real hat it presses down what is under it: hair (or a clay head's top)
+        # outside it is pushed in, so the hat keeps its size on big hair instead of growing round it.
+        full = self.HAT_FULL
+        rm, sc = (rx + ry) / 2, (rx + ry) / 2 / 0.3
+        rise = max(self.HAT_RISE * sc, min(top - zb + 0.04 * sc, 0.75 * sc))
+        h = rise / (1 - self.HAT_BEND ** (1 / full))
+        self._press_under_hat(head, rot, cx, cy, rx, ry, zb, rise, h, full)
+        pts = self._head_points(head)
+        q = pts @ rot
+        above = q[q[:, 2] > zb]  # (the centimetre under it is behind the brim's roll)
+        norm = np.sqrt(((above[:, 0] - cx) / rx) ** 2 + ((above[:, 1] - cy) / ry) ** 2)
+        flop, tip = 0.5 * sc, 0.16
+        length = rise + flop
+
+        def taper(u):  # the hat's width along its spine, as a share of the brim's: the cone, then on to the tip
+            if u <= rise:
+                return max(0.0, 1 - u / h) ** full
+            return self.HAT_BEND - (self.HAT_BEND - tip) * (u - rise) / flop
+
+        below = q[q[:, 2] < zb]
+        # the spine: straight up from the brim, then an arc towards the back on the side with room
+        best = None
+        for side in (1, -1):
+            d = Vector((0.5 * side, 1, 0)).normalized()
+            for bend in (160, 140, 120, 100, 80, 60, 40):
+                arc, steps, path = R(bend), 14, []
+                rad = flop / arc
+                for j in range(1, steps + 1):
+                    a = arc * j / steps
+                    c = Vector((cx, cy, zb + rise)) + d * (rad * (1 - math.cos(a))) + Vector((0, 0, rad * math.sin(a)))
+                    tan = (d * math.sin(a) + Vector((0, 0, math.cos(a)))).normalized()
+                    path.append((c, tan, rm * taper(rise + flop * j / steps)))
+                # (everything above the brim is inside the cone, so only what is below it, the ears and the hair
+                # at the back, can meet the top as it falls; and it must not fall past the brim)
+                clear = min(float(np.min(np.linalg.norm(below - np.array(c), axis=1), initial=9.0)) - r for c, _, r in path)
+                clear = min(clear, min(c.z - r for c, _, r in path) - zb + 0.1 * sc)
+                if clear > 0.02:
+                    if best is None or bend > best[0]:
+                        best = (bend, path, clear, d)
+                    break
+        if best is None:
+            raise ValueError(f"{cid}: the Santa hat's top has nowhere to fall that clears the head")
+        bend, path, clear, d = best
+        n = d.cross(Vector((0, 0, 1))).normalized()               # the axis the top bends round (fixed)
+
+        def ell(v):  # the brim ellipse's radius in the direction at angle v from n towards the back
+            w = n * math.cos(v) + Vector((0, 0, 1)).cross(n) * math.sin(v)
+            return 1 / math.sqrt((w.x / rx) ** 2 + (w.y / ry) ** 2)
+
+        ring, rings, spine = 32, 16, []
+        for i in range(rings + 1):
+            z = zb + rise * i / rings
+            spine.append((Vector((cx, cy, z)), Vector((0, 0, 1)), taper(rise * i / rings), i / rings))
+        spine += [(c, tan, r / rm, 1.0) for c, tan, r in path]
+        bm, rows, prev = bmesh.new(), [], 9.0
+        for c, tan, share, straight in spine:
+            share = min(share, prev)
+            prev = share
+            e2 = tan.cross(n).normalized()
+            row = []
+            for k in range(ring):
+                v = 2 * math.pi * k / ring
+                r = share * (ell(v) * (1 - straight ** 2) + rm * straight ** 2)
+                row.append(bm.verts.new(to_head @ (c + (n * math.cos(v) + e2 * math.sin(v)) * r)))
+            rows.append(row)
+        for a, b in zip(rows, rows[1:]):
+            for k in range(ring):
+                bm.faces.new((a[k], a[(k + 1) % ring], b[(k + 1) % ring], b[k]))
+        bm.faces.new(rows[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        red = mat(f"{cid}_hat_red", "#A3121C", 0.85)
+        fur = mat(f"{cid}_hat_fur", "#F1ECE2", 1.0)
+        kit.mesh_obj(f"{cid}_hat", bm, red, head)
+        # the brim: a soft white roll round the bottom edge
+        tube, bm, rows = 0.042 * sc, bmesh.new(), []
+        for i in range(48):
+            u = 2 * math.pi * i / 48
+            p = Vector((cx + rx * math.cos(u), cy + ry * math.sin(u), zb + tube * 0.3))
+            out_dir = Vector((math.cos(u) / rx, math.sin(u) / ry, 0)).normalized()
+            rows.append([bm.verts.new(to_head @ (p + tube * (math.cos(v) * out_dir * 0.8 + math.sin(v) * Vector((0, 0, 1.15)))))
+                         for v in (2 * math.pi * k / 14 for k in range(14))])
+        for a, b in zip(rows, rows[1:] + rows[:1]):
+            for k in range(14):
+                bm.faces.new((a[k], a[(k + 1) % 14], b[(k + 1) % 14], b[k]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        kit.mesh_obj(f"{cid}_hat_brim", bm, fur, head)
+        c, tan, r = path[-1]
+        bob = max(0.06 * sc, r * 1.6)
+        sphere(f"{cid}_hat_bobble", bob, fur, head, tuple(to_head @ (c + tan * bob * 0.5)), seg=20)
+        brim_front = min(float((to_head @ Vector((cx + rx * math.cos(u), cy + ry * math.sin(u), zb))).z)
+                         for u in np.linspace(math.pi * 1.25, math.pi * 1.75, 9))
+        heights = [c.z for c, *_ in spine[:rings + 1]]
+        widths = [taper(rise * i / rings) for i in range(rings + 1)]
+        through = int((norm > np.interp(above[:, 2], heights, widths) * 1.0001).sum()) if len(above) else 0
+        self.hat_fit = {"brim_over_eyes": round(brim_front - 0.05, 3), "tip_clear": round(clear, 3), "bend": bend,
+                        "hair_through": through, "pressed": getattr(self, "hat_pressed", 0)}
+
+    def hat_report(self) -> dict | None:
+        """The Santa hat's numbers for the check: does anything poke through it, is the brim clear of the eyes,
+        does its top clear the head."""
+        fit = getattr(self, "hat_fit", None)
+        if not fit:
+            return None
+        out, problems = {"hat": dict(fit)}, []
+        if fit["hair_through"]:
+            problems.append(f'{fit["hair_through"]} points of the head or hair poke through the Santa hat')
+        if fit["brim_over_eyes"] < self.HAT_BRIM_EYES:
+            problems.append(f'the Santa hat\'s brim is {fit["brim_over_eyes"]:.2f} over the eyes (at least '
+                            f'{self.HAT_BRIM_EYES}): it hides the brows')
+        if problems:
+            out["problems"] = problems
+        return out
+
     def _build_extras(self, head):
         """Beard, glasses, headphones, earrings: rigid parts on the head."""
         cid, M = self.id, self.m
@@ -1160,6 +1382,8 @@ class ClayPerson:
         if "earrings" in acc:
             for s in (1, -1):
                 sphere(f"{cid}_earring", 0.022, M["gold"], head, (0.305 * s, 0.0, -0.075), seg=12)
+        if "santa_hat" in acc:  # (last: it is sized round the hair and everything else on the head)
+            self._build_hat(head)
 
     KEY_ROW = 0.0    # how far past the keys' near edge the fingertips rest (m): on the nearest row
 
@@ -3181,9 +3405,19 @@ class ClayPerson:
         self._mouth_now = want
 
     def face_report(self) -> dict | None:
-        """A fitted face's numbers for the check (None for the clay cast, whose face is drawn to size)."""
+        """A fitted face's numbers for the check, and the Santa hat's on any head (None for the clay cast without
+        one, whose face is drawn to size)."""
+        hat = self.hat_report()
         if not self.mouth:
-            return None
+            return hat
+        out = self._face_numbers()
+        if hat:
+            out["hat"] = hat["hat"]
+            if hat.get("problems"):
+                out["problems"] = out.get("problems", []) + hat["problems"]
+        return out
+
+    def _face_numbers(self) -> dict:
         k, at = self.head.scale[0], Vector(self.head_at)
         out = fitted_face.report(self.body, self.mouth, self.face_marks, lambda p: Vector(p) * k + at - self.seat)
         seen = self.face_marks.get("seen")

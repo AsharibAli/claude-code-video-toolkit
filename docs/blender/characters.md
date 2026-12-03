@@ -497,6 +497,16 @@ What the fit file takes for it:
   fitted character sat 0.78 of the way up the openings, against the top rim, and read as peering under it.
   `face.glasses` in `checks.json` has `eye_in_opening` (fails outside 0.35 to 0.65) and `opening_over_eye`
   (fails under 1.15).
+- **A hat is sized from the head under it, and presses the hair.** `"accessories": ["santa_hat"]` works on the
+  clay cast and on a fitted model alike (a fitted model's hair is part of its body, so it is read from the mesh).
+  The brim is an ellipse round the head just over the brows, leaning back 12 degrees; the cone is a fixed size for
+  the head, rises over the top of the hair and flops towards the back on the side with room. Two first tries
+  taught the rule: a hat that grew to hold every hair became a red drum on Conal's and Orla's tall hair, and one
+  that traded brim for height became a sombrero. A real hat keeps its size and flattens the hair, so the rig does
+  that: points of the head over the brim and outside the cone are moved in (shape keys with them, so the face
+  still acts). `face.hat` in `checks.json` has `hair_through` (fails over 0), `brim_over_eyes` (fails under 0.14
+  head units: it would hide the brows), `tip_clear`, `bend` and `pressed`. Proven on the clay cast in five hair
+  styles and on Conal, Mara, Nell and Orla (`projects/channel-greeting-2026/hat`, not in the repo).
 
 **Open: the poses over the head.** `hands_on_head` and `hands_behind_head` were written for the clay cast, a
 mitten on a ball. A fitted hand is as long as its forearm, hair stands off the skull, and a short arm cannot get
