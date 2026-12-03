@@ -36,6 +36,9 @@ uv run tools/music_gen.py \
 
 # Cover / style transfer
 uv run tools/music_gen.py --cover --reference theme.mp3 --prompt "Jazz piano version" --output cover.mp3
+# A tune sung to its own melody: render the melody (a guide track) and cover it with lyrics, tempo, key, metre
+uv run tools/music_gen.py --cover --input guide.wav --lyrics "$(cat lyrics.txt)" --prompt "Warm male vocal, piano" \
+  --bpm 108 --key "G Major" --time-sig 3 --cover-strength 0.6 --variations 4 --output song.mp3
 
 # Stem extraction
 uv run tools/music_gen.py --extract vocals --input mixed.mp3 --output vocals.mp3
@@ -46,6 +49,13 @@ uv run tools/music_gen.py --cloud modal --prompt "Background music" --duration 6
 # List presets
 uv run tools/music_gen.py --list-presets
 ```
+
+**A cover re-performs its recording.** ACE-Step 1.5 takes the recording as the song to cover (`src_audio`); sent as
+a style reference only, every cover failed with "Task 'cover' requires source audio" (fixed in both endpoints:
+redeploy with `uv run tools/modal_setup.py music_gen`, and stop the app's warm containers with `modal container
+stop -y <id>`, or the old code answers until they go idle). A prompt alone does not sing a known tune: it sings
+the lyrics to a melody of its own. To keep a tune (a public domain carol), render its melody as a guide track and
+cover that with `--lyrics`, `--bpm`, `--key` and `--time-sig`.
 
 **Choosing between takes:** `pick_music.py` measures, it can't listen. It rules out a take shorter than the video,
 clipping, or with a gap mid-track, then prefers a calm bed under narration or text, some movement, a clean ending
