@@ -194,6 +194,15 @@ A greeting is told from an armchair, not from the board's side: lecture.json `"o
   the mouth follows the singing as it follows speech. Give the lecture `"fade_out"` (seconds) and a short
   `rules.tail`, and the picture and the fire's bed go to black under the last line. Dropping the song is
   dropping the segment.
+- **Caption a song from its unaccompanied vocal, and read the timings.** On the finished mix of a 32 second
+  carol the aligner placed the second verse's first line 3.6 s late and packed the last eleven words into the
+  final half second; `qc.py --project` reported only "caption ends after the audio". From the vocal alone six
+  of eight lines landed, and the last two were set by hand against a loudness trace. Copy the vocal in as the
+  segment's mp3, caption it, then put the mix back. The mouth is baked into the clip, so check this before
+  the long render: a new captions file means the song's clip renders again.
+- **Level the voice before the film is built, with one gain a file.** A cloned voice came back near -33 LUFS
+  and the song at -14. A gain to -16 for speech and -18 for the song changes no length, so no frame moves. The
+  room's bed and opening sounds in `sounds.json` were set against quieter narration and needed raising too.
 - **A shot's id must not be an object's name.** A shot called `hearth` gave its camera the name `hearth.001`
   (the room has a `hearth`), and its still was never written, with no error. Name shots `E1`, `F2` or the like.
 
