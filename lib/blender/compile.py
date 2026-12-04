@@ -41,6 +41,7 @@ HAND_SHAPES = tuple(ClayPerson.HAND_SHAPES)
 import boards  # noqa: E402
 from hall import LectureHall  # noqa: E402
 from fireside import Fireside  # noqa: E402
+from drawing_room import DrawingRoom  # noqa: E402
 from kitchen import Kitchen  # noqa: E402
 from lounge import LivingRoom  # noqa: E402
 from pub import Pub  # noqa: E402
@@ -49,10 +50,11 @@ import studio as studio_set  # noqa: E402
 from studio import PROP_KINDS, STAGES, Studio  # noqa: E402
 from timeline import SpecError, Timeline  # noqa: E402
 
-SET_KINDS = ("desk_room", "desk", "studio", "lecture_hall", "fireside", "kitchen", "living_room", "pub")
+SET_KINDS = ("desk_room", "desk", "studio", "lecture_hall", "fireside", "drawing_room", "kitchen", "living_room", "pub")
+FIRESIDES = ("fireside", "drawing_room")  # (rooms built on the fireside: its dressing, its fire, its palette)
 # A set with a board (boards.py says which, and what each has: a door, a switch, things to carry, a dark start)
 # is built by one of these, each taking the stage its declaration gives.
-BOARD_ROOMS = {"lecture_hall": LectureHall, "fireside": Fireside}
+BOARD_ROOMS = {"lecture_hall": LectureHall, "fireside": Fireside, "drawing_room": DrawingRoom}
 HOLDING = (*boards.KINDS, "kitchen", "pub")  # the sets with things to carry and put down
 SCORE_MOODS = ("calm", "tension", "resolve")
 CHAR_VERBS = {"type", "pose", "expression", "look", "lean", "head_bob", "shake_head", "gulp", "blink", "sweat",
@@ -268,6 +270,20 @@ def _set_value(key, value, base):
         if not p.exists():
             raise SpecError(f'"fire": "video" not found: {p}')
         return {**value, "video": str(p)}
+    if key in ("cards", "faces", "frost") and isinstance(value, dict):
+        # (a drawing room's cards and faces show pictures, and its frost may be written in a font: files)
+        def found(name, what):
+            p = Path(name)
+            p = p if p.is_absolute() else Path(base) / p
+            if not p.exists():
+                raise SpecError(f'"{key}": {what} not found: {p}')
+            return str(p)
+        value = dict(value)
+        for group in ("items", "people"):
+            if isinstance(value.get(group), list):
+                value[group] = [{**it, **{k: found(it[k], k) for k in ("image", "video") if it.get(k)}} for it in value[group]]
+        if value.get("font"):
+            value["font"] = found(value["font"], "font")
     return value
 
 
@@ -295,17 +311,21 @@ def validate(spec, base=None):
                         f'"facing": degrees}}, the spot and facing of whoever sits back onto it')
     if st.get("hall") is not None and (kind != "lecture_hall" or not isinstance(st["hall"], dict)):
         raise SpecError('"hall" dresses a lecture_hall (rows, windows, lights): an object, which may be empty: {}')
-    if st.get("dress") is not None and (kind != "fireside" or st["dress"] not in ("christmas", "plain")):
+    if st.get("dress") is not None and (kind not in FIRESIDES or st["dress"] not in ("christmas", "plain")):
         raise SpecError('"dress" dresses a fireside: "christmas" (a tree, fairy lights, stockings, snow past the window) '
                         'or "plain"')
-    if st.get("kindle") is not None and (kind != "fireside" or st.get("lights") != "off" or not _number(st["kindle"])
+    if st.get("kindle") is not None and (kind not in FIRESIDES or st.get("lights") != "off" or not _number(st["kindle"])
                                          or not 0.5 <= st["kindle"] <= 8):
         raise SpecError('"kindle" opens a dark fireside on black and brings the fire up: seconds, 0.5 to 8, with '
                         '"lights": "off"')
-    if kind == "fireside" and st.get("palette") is not None:
+    for own in ("cards", "faces", "chart", "frost"):
+        if st.get(own) is not None and (kind != "drawing_room" or not isinstance(st[own], dict)):
+            raise SpecError(f'"{own}" is a drawing_room\'s (cards on the mantel, faces on the tree, a chart of presents, '
+                            f'words in the frost): an object')
+    if kind in FIRESIDES and st.get("palette") is not None:
         import fireside_look
         try:
-            fireside_look.palette(st["palette"])
+            fireside_look.palette(st["palette"], kind if kind != "fireside" else None)
         except (ValueError, AttributeError, TypeError) as e:
             raise SpecError(f'"palette": {e}') from None
     if isinstance(st.get("hall"), dict):

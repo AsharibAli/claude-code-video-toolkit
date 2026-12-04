@@ -81,6 +81,24 @@ DECLARED = {
         "sized": "all",
         "look": {"board": "#2F4A3C", "trim": "#5B3F2A"},
     },
+    # A drawing room with a projector: the board is a screen on a tripod, out from the bookshelves, and nothing
+    # is written on it (no chalk to carry, no tray). No door: whoever presents is in the room from the start,
+    # and its lights are pressed from the chair. The projector stands on a stool under the board camera's view.
+    "drawing_room": {
+        "stature": 1.75,
+        "centre": (1.55, 0.0, 1.5),
+        "size": (2.4, 1.35),
+        "facing": 0.0,
+        "camera": {"distance": 5.0},
+        "cover": 0.25,
+        "switch": {"jamb": 0.07, "half": 0.09, "over_handle": 0.2, "along": 0.25},
+        "props": ("cup", "chalk"),
+        "dark": True,
+        "seated": True,
+        "sized": "all",
+        "screen": True,  # (a picture is thrown on it: a lecture draws slides, not chalk)
+        "look": {"board": "#E9E6DE", "trim": "#121316"},
+    },
 }
 KINDS = tuple(DECLARED)
 

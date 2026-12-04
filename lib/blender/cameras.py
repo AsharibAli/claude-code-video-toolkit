@@ -546,14 +546,15 @@ def _inside_or_near(dg, point, objects):
 
 def _seen(sc, dg, origin, way, reach):
     """What a ray from the lens meets first among the things a render draws (a set piece that is there to be
-    reached for and not drawn, such as a lecture hall's hidden table, is passed through)."""
+    reached for and not drawn, such as a lecture hall's hidden table, is passed through, and so is a thing a
+    set marks `see_through`: a projector's beam is drawn, and hides nothing)."""
     d = way.normalized()
     start, left = origin.copy(), reach
     for _ in range(8):
         hit, at, _n, _i, ob, _m = sc.ray_cast(dg, start, d, distance=left)
         if not hit:
             return None
-        if not ob.original.hide_render and ob.original.visible_camera:
+        if not ob.original.hide_render and ob.original.visible_camera and not ob.original.get("see_through"):
             return ob.original
         step = (at - start).length + 1e-4
         start, left = at + d * 1e-4, left - step

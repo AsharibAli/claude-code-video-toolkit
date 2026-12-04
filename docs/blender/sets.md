@@ -1,4 +1,4 @@
-# Sets: a kitchen, a living room, a pub, a video call and a fireside
+# Sets: a kitchen, a living room, a pub, a video call, a fireside and a drawing room
 
 Part of [Blender in the toolkit](../blender.md), which has the setup, the timings and the list of pages.
 
@@ -192,3 +192,59 @@ firebox instead, round and round, and keeps the light that wanders. What made th
   film's fps.
 - The card is unlit emission (`kit.media`), cast no shadow, and sits in the box the flicker check does not read.
 
+## A drawing room with a projector, where the room shows the talk
+
+Set kind `drawing_room` (experimental) is a second Christmas room, built on the fireside: ink blue panelling, a
+fireplace in a chimney breast, bookshelves, a bay window with the tree in it, and a projection screen on a
+tripod where the fireside has a blackboard, with a projector on a stool and a faint beam. It was made after the
+first cut of a greeting film showed a board with a head in the corner for two minutes of three. The room is
+`lib/blender/drawing_room.py`; its colours are the `drawing_room` entry of `fireside_look.ROOMS`.
+
+Four keys of its `"set"` put what a talk would show on the screen into the room. Each takes `"at"`, seconds into
+the clip (left out: there from the first frame; `false`: not there yet, for a clip from before it appears):
+
+| Key | What it builds |
+|---|---|
+| `"cards": {"items": [{"image" or "video", "title"}], "at": [..], "hold"}` | up to five cards on the mantel; each opens on its own second and its picture or clip plays inside |
+| `"faces": {"people": [{"image", "label"}], "last": "you?", "at", "step"}` | a bauble on the tree for each face with a name tag, a row at a time, and a gold one with no face |
+| `"chart": {"data": [["Jan", 60], ..], "accent": ["Mar"], "at", "step"}` | a stack of presents for each value in a row on the rug; an accent's are gold with the number on a tag |
+| `"frost": {"lines": [..], "font", "at", "step", "size"}` | words in the frost on the alcove window, a line at a time |
+
+Events for sound: `card_open`, `bauble_row`, `present_drop`, `frost_line`. What building it taught:
+
+- **A room built on another overrides its places, not its machinery.** The drawing room is a subclass that
+  replaces the shell, the hearth, the windows, the furniture, the screen and the lights, and keeps the fireside's
+  banks of lamps, the switch by the chair, the kindle and the light linking. The compiler lists rooms built on
+  the fireside (`FIRESIDES`) for the keys they share.
+- **A camera given in the board's measure counts x from the board's middle.** `{"hall": [x, out, z]}` with the
+  room's own x put every first camera 1.55 m to the right: one was inside a wall, and its still was black.
+- **A shot named after an object writes no still.** `mantel` again (see the lecture page). The test shots are `S1`
+  to `S7`.
+- **A card that opens sideways lies over the card beside it.** Five cards 42 cm apart, each 30 cm wide, each
+  cover swinging 158 degrees to the left. They fold along the top now and the cover goes over the back.
+- **A glazing bar goes through the middle of every line.** A sash with words to be drawn in its frost is built
+  as one pane.
+- **Baubles for faces hang from the widest the tree is near their height.** At the tree's own radius at that
+  height the lower rows were inside the hem of the tier above. Rows are as wide as their baubles need (27 cm
+  apart), fewer in the top rows.
+- **Seat the presenter beside the screen, not in front of it.** In front, the beam's sheets crossed the chest
+  in every medium shot. `"at": {"board": [-260, 1.0]}` (left of the screen's edge) is clear of it and puts the
+  fire behind the shoulder.
+- **Smooth alpha for a beam and for frost.** The default draws alpha as a pattern of dots that changes on every
+  frame; `surface_render_method = "BLENDED"` draws it smooth.
+- **Light that is drawn is not a thing in the way.** The beam is a mesh, so every camera move failed with "the
+  board is behind projector_beam". An object a set marks `see_through` is passed through by the cameras' checks
+  and still drawn.
+- **Two parts of one prop can share a plane for a single frame.** A card's cover and its back were the same
+  size and hinged on the same line, so their top faces lay in one plane on the frame the cover swung past
+  upright, and the check failed the shot. The cover is a hair narrower and shorter than the back.
+- **Test a list with one thing in it.** The rows of faces were laid out by taking baubles away from a full tree
+  of sixteen; three faces left it taking from rows that had none to give, for ever, and a proof sat at full CPU
+  for half an hour with an empty log. Rows are now filled from the top.
+- **A `move` still has to hold the whole screen.** That rule is the lecture's (a move lands on the board). In a
+  room where the props carry the talk a move to a card or the tree leaves the screen, so those are `fixed`
+  shots for now.
+- **Proof, on five bodies seated through a dark start, the switch and the four effects:** Mara, Orla and the
+  clay cast pass. Conal and Nell stretch 4.1 at the switch press (limit 4.0), as they do in the fireside: the
+  rig's seated reach, not this room. Orla's fingertip was 1 cm short of the fireside's switch here, so this
+  room's is 3 cm nearer the chair. The fireside's own four proofs give the same results before and after.

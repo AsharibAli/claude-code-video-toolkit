@@ -218,7 +218,7 @@ class LectureTests(unittest.TestCase):
         self.write()
         with self.assertRaises(lecture.LectureError) as ctx:
             lecture.load(self.tmp)
-        self.assertIn('a kitchen has none (a board is in lecture_hall or fireside)', str(ctx.exception))
+        self.assertIn('a kitchen has none (a board is in lecture_hall, fireside or drawing_room)', str(ctx.exception))
 
     def test_a_fireside_lecture_can_open_seated_with_its_own_board_and_sounds(self):
         """"entry": "seated" in a dark fireside: no door, the presenter in the armchair at the board's mark from the

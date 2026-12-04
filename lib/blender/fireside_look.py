@@ -69,9 +69,25 @@ def brand(colours: dict) -> dict:
     }
 
 
-def palette(given: dict | None = None) -> dict:
-    """The room's colours for a set's "palette": the warm room, a brand's colours over it, the caller's own keys last."""
+# Another room built on the fireside starts from the warm room with these over it. The drawing room: ink blue
+# panelling, an oxblood chair, oak, brass, and a screen where the fireside has a blackboard ("board" is the
+# screen with no picture on it, "trim" the border round it).
+ROOMS = {
+    "drawing_room": {
+        "wall": "#27384C", "wall2": "#223244", "ceiling": "#E6DCC8", "floor": "#5E4230", "paint": "#EFE8DA",
+        "wood": "#4E3524", "rug": "#6B2A26", "rug2": "#C4A56E", "chair": "#7A2B2A", "cushion": "#D9B45A",
+        "curtain": "#7A2B2A", "brick": "#33241F", "stone": "#CFC6B6", "brass": "#B8924A", "pot": "#B08A45",
+        "book": ["#7A2B2A", "#2F4A3C", "#B08A45", "#3B4F6B", "#E3D7C2"], "board": "#E9E6DE", "trim": "#121316",
+    },
+}
+
+
+def palette(given: dict | None = None, room: str | None = None) -> dict:
+    """The room's colours for a set's "palette": the warm room (and, for `room`, that room's own over it), a
+    brand's colours over that, the caller's own keys last."""
     given = dict(given or {})
+    if room:
+        given = {**ROOMS[room], **given} if "brand" not in given else {**given}
     b = given.pop("brand", None)
     unknown = sorted(set(given) - set(PALETTE))
     if unknown:
