@@ -596,7 +596,7 @@ def render(args) -> int:
     if plan.get("alpha") and not args.clips:
         print('ERROR: this spec is transparent ("transparent": true) and a film is one opaque MP4: render it with --clips')
         return 2
-    wanted = shot_ids(args.shots) or [s["id"] for s in plan["shots"]]
+    wanted = shot_ids(args.shots) or [s["id"] for s in plan["shots"] if not s.get("built_only")]  # (built, never rendered)
     total = sum(s["frames"][1] - s["frames"][0] + 1 for s in plan["shots"] if s["id"] in wanted) if args.clips \
         else plan.get("frames", 0)
     if args.clips:
@@ -604,7 +604,8 @@ def render(args) -> int:
             shutil.rmtree(out / "frames" / sid, ignore_errors=True)
     try:
         checks = run_compiler(spec, out, "render", args.res, args.engine, alpha=args.alpha, clips=args.clips,
-                              shots=args.shots, total_frames=total)
+                              shots=args.shots or (",".join(wanted) if len(wanted) < len(plan["shots"]) else None),
+                              total_frames=total)
     except RuntimeError as e:
         print(f"ERROR: {e}")
         return 2
