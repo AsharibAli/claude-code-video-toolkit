@@ -434,6 +434,8 @@ class ClayPerson:
         "chalk":   ((66, 70), (30, 30), True, 0.15),   # a stick of chalk along the index finger, the thumb on it
         "tell":    ((40, 46), (30, 40), True, 0.3),    # a raised index for a telling-off: the others curled less than a point's
         "phone":   ((10, 8), (4, 10), False, 0.75),    # behind a phone held up: fingers nearly straight, thumb beside it
+        "thumb_up": ((66, 70), (2, 0), True, 0.15),    # the thumb lifted off a thing held like chalk, before it presses
+        "press":   ((66, 70), (42, 46), True, 0.15),   # and pressed down on it
     }
 
     def _finger_setup(self):
@@ -633,6 +635,19 @@ class ClayPerson:
         if not (self.fingers.get(1) and self.fingers.get(-1)):
             return 0.0
         return self._hand_under(s, shape)[0] - max(self._hand_under(1, "type")[0], self._hand_under(-1, "type")[0])
+
+    def click(self, f: int, hand: str = "right"):
+        """The thumb presses the small thing in the hand on frame f (a remote's button): it lifts off it, comes
+        down, and settles back to its hold. A hand without fingers (the clay cast) is left as it is."""
+        s = 1 if hand == "left" else -1
+        if not self.fingers.get(s):
+            return
+        held = self.hand_shape_now[s]
+        self._fingers_key(s, f - n(9), held)
+        self._fingers_key(s, f - n(3), "thumb_up")
+        self._fingers_key(s, f, "press")
+        self._fingers_key(s, f + n(3), "press")
+        self._fingers_key(s, f + n(8), held)
 
     def hand_shape(self, f0: int, f1: int, shape: str, hand: str | None = None):
         """The fingers take a shape by f1: open, relaxed, grip, point or fist. `hand` is "left" or "right"

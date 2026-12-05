@@ -19,8 +19,9 @@ false: not there yet):
     "chart":  {"data": [["Jan", 80], ...], "accent": ["Mar"], "at": 1.0, "step": 0.12}
               a stack of presents for each value, in a row on the rug, growing in turn; an accent's are gold
               and carry their number on a tag
-    "frost":  {"lines": ["Show and tell", "github.com/..."], "font": file, "at": 1.0, "size": 0.085}
-              words in the frost on the alcove window, a line at a time
+    "frost":  {"lines": ["Show and tell", "github.com/..."], "font": file, "at": 1.0, "size": 0.085, "forms": 1.2}
+              words in the frost on the alcove window, a line at a time; "forms" is the seconds the frost
+              takes to form before the first line (unsaid, the window is frosted from the start)
 
 Events: "card_open", "bauble_row", "present_drop", "frost_line", with the fireside's own.
 
@@ -44,17 +45,16 @@ from kit import R, box, color, cyl, empty, key, mat, media, mesh_obj, n, quad, s
 D = bpy.data
 DECLARED = boards.DECLARED["drawing_room"]
 
-XL, XR = -5.5, 5.4
-YB, YF = 1.1, -6.6          # the back wall, and the front one
-HIGH = 3.15
+XL, XR = -4.7, 3.0
+YB, YF = 1.1, -3.5          # the back wall, and the front one (the sofa stands against it)
+HIGH = 2.95
 BREAST = {"x": -1.75, "w": 2.2, "deep": 0.42}                 # the chimney breast on the back wall
 FIRE = {"open": (1.0, 0.85), "mantel": 1.32}
-WIN = {"x": -4.15, "w": 1.3, "z0": 0.9, "z1": 2.5}            # the window in the left alcove
-BAY = {"x0": 3.2, "x1": 5.1, "deep": 0.85, "w": 1.45, "z0": 0.75, "z1": 2.55}
-TREE = (4.15, YB + 0.05)
+WIN = {"x": -3.75, "w": 1.0, "z0": 0.9, "z1": 2.5}            # the window in the left alcove
+BAY = {"x0": 0.85, "x1": 2.75, "deep": 0.85, "w": 1.45, "z0": 0.75, "z1": 2.55}
+TREE = (1.8, YB + 0.05)
 CARD = (0.30, 0.21)          # a card on the mantel, width and height
 CHART = {"x0": -3.75, "y": -2.75, "pitch": 0.34, "box": 0.24, "high": 1.05}
-PROJECTOR = (0.0, -3.3)      # on a stool this far along the screen from its middle, and out from it
 FACE_R = 0.088               # a bauble with a face in it
 
 
@@ -104,7 +104,7 @@ def face_rows(count: int) -> list[int]:
 
 
 class DrawingRoom(Fireside):
-    SET_KEYS = ("dress", "kindle", "fire", "cards", "faces", "chart", "frost")
+    SET_KEYS = ("dress", "kindle", "fire", "cards", "faces", "chart", "frost", "open", "pictures")
     FILE_KEYS = {"cards": "items", "faces": "people"}   # (lists of things with an "image" or a "video" in them)
 
     def __init__(self, palette: dict | None = None, walls: bool = True, door: dict | None = None,
@@ -112,9 +112,12 @@ class DrawingRoom(Fireside):
                  scale: float = 1.0, hall: dict | None = None, lights: str = "on", chair: dict | None = None,
                  stage: boards.Stage | None = None, dress: str | None = "christmas",
                  kindle: float | None = None, fire: dict | None = None, cards: dict | None = None,
-                 faces: dict | None = None, chart: dict | None = None, frost: dict | None = None):
+                 faces: dict | None = None, chart: dict | None = None, frost: dict | None = None, open: bool = False,
+                 pictures: list | None = None):
         if door:
             raise ValueError("a drawing_room has no door to come in by: start seated, or standing in the room")
+        self.pictures = list(pictures or [])   # (up to three of the sitter's own, framed over the sofa, tinsel on them)
+        self.open = bool(open)   # (no front wall: for a camera that stands behind the sofa)
         self.cards_cfg, self.faces_cfg, self.chart_cfg, self.frost_cfg = cards, faces, chart, frost
         stage = stage or boards.stage("drawing_room", {"board": board}, scale, None)
         super().__init__(look.palette(palette, "drawing_room"), walls, None, board, image, strength,
@@ -156,7 +159,8 @@ class DrawingRoom(Fireside):
               M["wall"]).parent = r
         box("wall_left", (0.1, YB - YF, HIGH), M["wall2"], r, (XL - 0.05, cy, HIGH / 2))
         box("wall_right", (0.1, YB - YF, HIGH), M["wall2"], r, (XR + 0.05, cy, HIGH / 2))
-        box("wall_front", (XR - XL + 0.2, 0.1, HIGH), M["wall2"], r, (cx, YF - 0.05, HIGH / 2))
+        if not self.open:
+            box("wall_front", (XR - XL + 0.2, 0.1, HIGH), M["wall2"], r, (cx, YF - 0.05, HIGH / 2))
         # panelling: a dado of raised panels and tall ones over it, a rail between, a cornice under the ceiling
         panel = mat("panel", look.mix(p["wall"], "#FFFFFF", 0.07), 0.8)
         trim = mat("panel_rail", look.mix(p["wall"], "#000000", 0.18), 0.6)
@@ -164,14 +168,16 @@ class DrawingRoom(Fireside):
         parts = []
         for z0, z1 in ((0.2, 0.92), (1.12, 2.62)):
             parts += self._panels_y(YF, YB, XL + 0.004, z0, z1) + self._panels_y(YF, YB, XR - 0.004, z0, z1)
-            parts += self._panels_x(XL, XR, YF + 0.012, z0, z1, None)[0]
+            if not self.open:
+                parts += self._panels_x(XL, XR, YF + 0.012, z0, z1, None)[0]
             if z0 < 1:  # (under the window)
                 parts += self._panels_x(XL, fl, YB, z0, min(z1, WIN["z0"] - 0.08), None)[0]
         boxes("panels", parts, panel, 0.008).parent = r
         rails = []
         for z, h, d in ((0.08, 0.16, 0.02), (1.02, 0.06, 0.03), (2.74, 0.05, 0.025), (HIGH - 0.07, 0.14, 0.07)):
-            rails += [((d, YB - YF, h), (XL + d / 2, cy, z)), ((d, YB - YF, h), (XR - d / 2, cy, z)),
-                      ((XR - XL, d, h), (cx, YF + d / 2, z))]
+            rails += [((d, YB - YF, h), (XL + d / 2, cy, z)), ((d, YB - YF, h), (XR - d / 2, cy, z))]
+            if not self.open:
+                rails.append(((XR - XL, d, h), (cx, YF + d / 2, z)))
             if z < 1.1:
                 rails.append(((fl - XL, d, h), ((XL + fl) / 2, YB - d / 2, z)))
             if z > 2.7:
@@ -179,12 +185,12 @@ class DrawingRoom(Fireside):
                           ((XR - b1, d, h), ((b1 + XR) / 2, YB - d / 2, z))]
         boxes("rails", rails, trim, 0.006).parent = r
         # beams across the ceiling, front to back
-        boxes("beams", [((0.16, YB - YF, 0.14), (x, cy, HIGH - 0.07)) for x in (-3.9, -1.75, 0.4, 2.55, 4.6)], M["wood"], 0.01).parent = r
+        boxes("beams", [((0.16, YB - YF - 0.06, 0.14), (x, cy, HIGH - 0.075)) for x in (XL + (i + 0.5) * (XR - XL) / 4 for i in range(4))], M["wood"], 0.01).parent = r
         # a rug with a border and a medallion
-        box("rug", (5.4, 3.3, 0.012), M["rug2"], r, (-1.0, -2.55, 0.006), bevel=0.004)
-        box("rug_field", (5.0, 2.9, 0.006), M["rug"], r, (-1.0, -2.55, 0.0145))
-        box("rug_inner", (4.3, 2.2, 0.004), M["rug2"], r, (-1.0, -2.55, 0.018))
-        box("rug_centre", (4.15, 2.05, 0.004), M["rug"], r, (-1.0, -2.55, 0.021))
+        box("rug", (4.4, 2.3, 0.012), M["rug2"], r, (-1.75, -1.25, 0.006), bevel=0.004)
+        box("rug_field", (4.1, 2.0, 0.006), M["rug"], r, (-1.75, -1.25, 0.0145))
+        box("rug_inner", (3.5, 1.4, 0.004), M["rug2"], r, (-1.75, -1.25, 0.018))
+        box("rug_centre", (3.38, 1.28, 0.004), M["rug"], r, (-1.75, -1.25, 0.021))
 
     def _hearth(self, M):
         r, fx, bw, deep = self.root, BREAST["x"], BREAST["w"], BREAST["deep"]
@@ -210,13 +216,9 @@ class DrawingRoom(Fireside):
         self.mantel = box("mantel", (self.mantel_w, 0.32, 0.07), M["paint"], r, (fx, y0 - 0.14, FIRE["mantel"]), bevel=0.012)
         self.mantel_at = (fx, y0 - 0.14, FIRE["mantel"] + 0.035)
         self.fire_at = (fx, ym - 0.03, 0.05)
-        # a mirror in a gilt frame over the mantel: a dull one, that shows a warm room and no camera
-        box("over_mantel", (1.2, 0.04, 0.9), M["brass"], r, (fx, y0 - 0.02, 2.2), bevel=0.02)
-        box("over_mantel_glass", (1.04, 0.01, 0.74), mat("mirror", look.mix(self.p["wall"], "#C9B79A", 0.35), 0.25, 0.6), r,
-            (fx, y0 - 0.043, 2.2))
         shade = mat("sconce_shade", (0.93, 0.85, 0.7), 0.7, emit=2.2 * self.glow, emit_color=color(self.p["lamp"]))
         for s in (-1, 1):
-            x = fx + s * (bw / 2 - 0.22)
+            x = fx + s * (bw / 2 - 0.1)
             cyl("sconce_arm", 0.012, 0.12, M["brass"], r, (x, y0 - 0.06, 1.95), (R(90), 0, 0))
             cyl("sconce_cup", 0.05, 0.02, M["brass"], r, (x, y0 - 0.12, 1.95), seg=20)
             cyl("sconce_shade", 0.08, 0.16, shade, r, (x, y0 - 0.12, 2.05), seg=28, smooth=True)
@@ -290,16 +292,13 @@ class DrawingRoom(Fireside):
         rooms = [(z, (levels[i + 1] if i + 1 < len(levels) else bh) - z - 0.04) for i, z in enumerate(levels)]
         self._books("books_l", x0 + 0.04, mid - 0.02, yc - 0.04, rooms, seed=4)
         self._books("books_r", mid + 0.02, x1 - 0.04, yc - 0.04, rooms, seed=11)
-        # a sofa against the left wall, facing the room
-        so = empty("sofa", r, (XL + 0.62, -3.7, 0), (0, 0, R(-90)))
-        box("sofa_base", (2.0, 0.9, 0.3), M["chair"], so, (0, 0, 0.27), bevel=0.06)
-        box("sofa_back", (2.0, 0.24, 0.6), M["chair"], so, (0, 0.36, 0.7), (R(-8), 0, 0), bevel=0.09)
-        for s in (-1, 1):
-            box("sofa_arm", (0.22, 0.9, 0.42), M["chair"], so, (s * 0.98, 0, 0.52), bevel=0.09)
-            box("sofa_seat", (0.86, 0.66, 0.16), M["chair"], so, (s * 0.44, -0.08, 0.47), bevel=0.06)
-            box("sofa_cushion", (0.4, 0.13, 0.38), M["cushion"], so, (s * 0.62, 0.2, 0.74), (R(-16), 0, R(8 * s)), bevel=0.055)
-            for y in (-0.36, 0.36):
-                cyl("sofa_foot", 0.03, 0.12, M["wood"], so, (s * 0.9, y, 0.06), seg=12)
+        # a low table on the rug between the sofa and the fire, with a mug and a plate
+        box("low_table", (1.05, 0.52, 0.04), M["wood"], r, (-1.95, -1.3, 0.4), bevel=0.01)
+        for dx in (-0.46, 0.46):
+            for dy in (-0.2, 0.2):
+                box("low_table_leg", (0.04, 0.04, 0.38), M["wood"], r, (-1.95 + dx, -1.3 + dy, 0.19))
+        cyl("mug", 0.04, 0.09, M["paint"], r, (-1.7, -1.25, 0.465), seg=20)
+        cyl("plate", 0.1, 0.012, M["paint"], r, (-2.15, -1.35, 0.426), seg=28)
         # a tall clock on the left wall, nearer the fire
         cx, cy = XL + 0.2, -0.9
         box("clock_case", (0.3, 0.42, 1.25), M["wood"], r, (cx, cy, 0.7), bevel=0.012)
@@ -312,7 +311,7 @@ class DrawingRoom(Fireside):
                 (R(a), 0, 0))
         cyl("clock_bob", 0.06, 0.012, M["brass"], r, (cx + 0.155, cy, 0.62), (0, R(90), 0), seg=20)
         # a sideboard on the right wall with a table lamp, candles and a bowl
-        sx, sy = XR - 0.27, -3.4
+        sx, sy = XR - 0.27, -1.5
         box("sideboard", (0.46, 1.8, 0.82), M["wood"], r, (sx, sy, 0.47), bevel=0.012)
         for dy in (-0.45, 0.45):
             box("sideboard_door", (0.012, 0.78, 0.6), mat("sideboard_door", look.mix(p["wood"], "#FFFFFF", 0.06), 0.5), r,
@@ -327,22 +326,71 @@ class DrawingRoom(Fireside):
         self.lamps.add(0, shade)
         self.lamps.add(0, self._lamp("table_lamp", "POINT", (sx - 0.1, sy - 0.55, 1.3), 45, p["lamp"], 0.14, shadow=False))
         # a standard lamp by the sofa
-        lx, ly = XL + 0.45, -2.25
+        lx, ly = XR - 0.45, YF + 0.45
         cyl("lamp_foot", 0.15, 0.025, M["brass"], r, (lx, ly, 0.0125), seg=32)
         cyl("lamp_pole", 0.013, 1.5, M["brass"], r, (lx, ly, 0.775))
-        shade2 = mat("lamp_shade", (0.93, 0.85, 0.7), 0.7, emit=1.8 * self.glow, emit_color=color(p["lamp"]))
+        shade2 = mat("lamp_shade", (0.93, 0.85, 0.7), 0.7, emit=1.0 * self.glow, emit_color=color(p["lamp"]))
         cyl("lamp_shade", 0.21, 0.28, shade2, r, (lx, ly, 1.64), seg=40, smooth=True)
         self.lamps.add(0, shade2)
         self.lamps.add(0, self._lamp("lamp", "POINT", (lx, ly, 1.55), 70, p["lamp"], 0.18, shadow=False))
         # pictures in gilt frames on the side walls
         books = p["book"]
         paper = mat("picture_mount", (0.9, 0.87, 0.8), 0.8)
-        for i, (wall_x, s, y, w, h) in enumerate(((XL, 1, -3.3, 0.7, 0.9), (XL, 1, -4.3, 0.55, 0.55), (XR, -1, -1.4, 0.8, 1.0),
-                                                 (XR, -1, -3.0, 0.5, 0.65), (XR, -1, -3.8, 0.5, 0.65), (XR, -1, -5.2, 0.9, 0.7))):
-            z = 1.95 if h > 0.6 else 1.85
+        for i, (wall_x, s, y, w, h) in enumerate(((XL, 1, -2.75, 0.6, 0.75), (XR, -1, -1.5, 0.8, 1.0))):
+            z = 1.95
             box("picture", (0.035, w, h), M["brass"], r, (wall_x + s * 0.018, y, z), bevel=0.008)
             box("picture_mount", (0.006, w - 0.07, h - 0.07), paper, r, (wall_x + s * 0.037, y, z))
             box("picture_art", (0.004, w - 0.2, h - 0.22), mat(f"picture_art{i}", books[i % len(books)], 0.8), r, (wall_x + s * 0.042, y, z))
+        if not self.open:   # (three over the sofa, on the wall it stands against: the middle one the widest)
+            rng = random.Random(3)
+            tinsel = [mat("tinsel_gold", "#E8C75A", 0.18, 1.0), mat("tinsel_silver", "#D9DEE6", 0.15, 1.0),
+                      mat("tinsel_red", p["stocking"], 0.25, 0.8)]
+            for i, (x, high) in enumerate(((-2.85, 0.74), (-1.75, 0.66), (-0.7, 0.74))):
+                src = self.pictures[i] if i < len(self.pictures) else None
+                shape = 0.8
+                if src:
+                    img = D.images.load(str(src), check_existing=True)
+                    shape = img.size[0] / max(1, img.size[1])
+                w, h, z = high * shape, high, 1.9
+                box("picture", (w + 0.12, 0.035, h + 0.12), M["brass"], r, (x, YF + 0.018, z), bevel=0.008)
+                if src:
+                    m = media(f"own_picture{i}", src, 0.55 * self.glow)
+                    if self.dark:
+                        self.lamps.add(0, m, 0.1)
+                    at = empty("own_picture_at", r, (x, YF + 0.04, 0))
+                    at.scale = (-1, 1, 1)       # (a panel made to be turned to face -y: mirrored, it reads the right way facing +y)
+                    quad("own_picture", -w / 2, w / 2, z - h / 2, z + h / 2, m, at)
+                else:
+                    box("picture_mount", (w + 0.05, 0.006, h + 0.05), paper, r, (x, YF + 0.037, z))
+                    box("picture_art", (w - 0.1, 0.004, h - 0.12), mat(f"picture_art_f{i}", books[(i + 2) % len(books)], 0.8), r, (x, YF + 0.042, z))
+                # tinsel: over the top of the frame and a little way down each side, sagging in the middle
+                bits = {0: [], 1: [], 2: []}
+                half, top = w / 2 + 0.08, z + h / 2 + 0.07
+                count = int((2 * half + 0.5) / 0.022)
+                for j in range(count):
+                    t = j / (count - 1)
+                    d = t * (2 * half + 0.5)                 # (along the swag: down one side, across, down the other)
+                    if d < 0.25:
+                        px, pz = x - half, top - 0.25 + d
+                    elif d > 2 * half + 0.25:
+                        px, pz = x + half, top - (d - 2 * half - 0.25)
+                    else:
+                        u = (d - 0.25) / (2 * half)
+                        px, pz = x - half + u * 2 * half, top - 0.07 * math.sin(u * math.pi)
+                    for _ in range(3):
+                        bits[(i + j) % 2 if rng.random() < 0.85 else 2].append(
+                            ((0.006, 0.006, rng.uniform(0.05, 0.085)), (px + rng.uniform(-0.01, 0.01), YF + 0.07 + rng.uniform(0, 0.02), pz),
+                             (rng.uniform(-1.4, 1.4), rng.uniform(-1.4, 1.4), 0)))
+                from mathutils import Euler
+                for kk, parts in bits.items():
+                    bm = bmesh.new()
+                    for size, loc, rot in parts:
+                        made = bmesh.ops.create_cube(bm, size=1.0)["verts"]
+                        bmesh.ops.scale(bm, vec=size, verts=made)
+                        bmesh.ops.rotate(bm, verts=made, cent=(0, 0, 0), matrix=Euler(rot).to_matrix())
+                        bmesh.ops.translate(bm, vec=loc, verts=made)
+                    if parts:
+                        mesh_obj("tinsel", bm, tinsel[kk], r, smooth=False).visible_shadow = False
 
     def _board(self, image, strength):
         """The screen: the picture on a panel in the screen's plane with a black border round it (hall.hang_board
@@ -352,56 +400,76 @@ class DrawingRoom(Fireside):
                    tray=False)
 
     def _stand(self, M):
-        """What the screen hangs on: a case along its top and a bar along its foot, a mast behind it from a tripod
-        on the floor. And the projector: on a stool out in the room, below the board camera's view, with a lit
-        lens and a faint beam to the screen's four corners."""
+        """The screen hangs on the chimney breast over the mantel: nothing to stand it on. A cool light in front
+        of it, so what it shows falls a little on the room."""
         b, k = self.stage.board, self.scale
-        y0 = b.wall.at[1]
-        mid = (b.s0 + b.s1) / 2
-        dark = mat("screen_case", "#15171B", 0.5)
-        parts = [((b.width + 0.2 * k, 0.07 * k, 0.07 * k), (mid, y0 + 0.02 * k, b.z1 + 0.1 * k)),
-                 ((b.width + 0.16 * k, 0.03 * k, 0.03 * k), (mid, y0 + 0.02 * k, b.z0 - 0.085 * k)),
-                 ((0.035 * k, 0.035 * k, b.z1 + 0.16 * k - 0.5 * k), (mid, y0 + 0.09 * k, (b.z1 + 0.16 * k + 0.5 * k) / 2))]
-        self.stand = boxes("board_stand", parts, dark, 0.004 * k)
-        for a in (90, 210, 330):
-            dx, dy = math.cos(R(a)) * 0.55 * k, math.sin(R(a)) * 0.38 * k
-            ln = math.sqrt(dx * dx + dy * dy + (0.55 * k) ** 2)
-            leg = cyl("board_stand", 0.014 * k, ln, dark, None, (mid + dx / 2, y0 + 0.09 * k + dy / 2 + 0.1 * k, 0.275 * k))
-            leg.rotation_euler = (0, math.atan2(math.hypot(dx, dy), 0.55 * k), math.atan2(dy, dx))
-        self.behind = box("board_behind", (b.width, 0.2 * k, b.z1), dark, loc=(mid, y0 + 0.14 * k, b.z1 / 2))
-        self.behind.hide_render = True
-        if not self.walls:
-            return
-        r = self.root
-        px, py = mid / k + PROJECTOR[0], y0 / k + PROJECTOR[1]
-        cyl("stool_seat", 0.19, 0.035, M["wood"], r, (px, py, 0.72), seg=28)
-        for a in (45, 135, 225, 315):
-            leg = cyl("stool_leg", 0.016, 0.74, M["wood"], r, (px + math.cos(R(a)) * 0.15, py + math.sin(R(a)) * 0.15, 0.36), seg=10)
-            leg.rotation_euler = (R(7) * math.sin(R(a)), -R(7) * math.cos(R(a)), 0)
-        body = mat("projector", "#D8D2C4", 0.45)
-        box("projector", (0.3, 0.34, 0.12), body, r, (px, py, 0.80), bevel=0.02)
-        cyl("projector_lens", 0.045, 0.07, dark, r, (px, py + 0.19, 0.81), (R(90), 0, 0), seg=20)
-        lens = mat("projector_light", (0, 0, 0), 0.3, emit=9 * self.glow, emit_color=(0.85, 0.9, 1.0))
-        cyl("projector_glass", 0.034, 0.012, lens, r, (px, py + 0.228, 0.81), (R(90), 0, 0), seg=20)
-        # the beam: four faint sheets from the lens to the screen's edges, a little brighter than the room
-        beam = _blend(mat("projector_beam", (0, 0, 0), 1.0, emit=0.55 * self.glow, emit_color=(0.8, 0.86, 1.0)))
-        beam.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.035
-        bm = bmesh.new()
-        tip = bm.verts.new((px, py + 0.235, 0.81))
-        corners = [bm.verts.new((s / k, y0 / k - 0.02, z / k)) for s, z in ((b.s0, b.z0), (b.s1, b.z0), (b.s1, b.z1), (b.s0, b.z1))]
-        for i in range(4):
-            bm.faces.new((tip, corners[i], corners[(i + 1) % 4]))
-        ob = mesh_obj("projector_beam", bm, beam, r, smooth=False)
-        ob.visible_shadow = False
-        ob["see_through"] = True   # (the cameras' checks look through it: it is light, not a thing in the way)
-        self.projector_at = (px, py, 0.81)
+        self.stand = self.behind = None
+        if self.walls:
+            mid = (b.s0 + b.s1) / 2
+            self.screen_l = self._lamp("screen_glow", "AREA", (mid / k, b.wall.at[1] / k - 0.12, (b.z0 + b.z1) / 2 / k), 55,
+                                       (0.8, 0.88, 1.0), 1.4, (mid / k, b.wall.at[1] / k - 3.0, 1.0), shadow=False)
 
     def _chair(self):
-        """The fireside's armchair and its switch on a table at the sitter's right hand, the switch 3 cm nearer
-        the chair: where the fireside has it, Orla's fingertip stopped 1 cm short in this room's proof."""
-        super()._chair()
-        if getattr(self, "side_switch", None) is not None:
-            self.switch.location.x += 0.03
+        """A brown leather sofa of three seats where the fireside has its armchair: the sitter has one end seat
+        (the same seat and back as that chair, so they fit it as they fit that one) and the other two run to
+        their right, with a cushion and a folded blanket on them. No switch table: the lights come on by a
+        `lights` beat with no "by" (a remote in the hand, not a switch)."""
+        c, M = self.chair_cfg, self.m
+        yaw = R(float(c.get("facing", 0)))
+        back = float(c.get("thigh", 0.45))
+        ch = self.chair = empty("chair", None, (c["at"][0] - math.sin(yaw) * back, c["at"][1] + math.cos(yaw) * back, 0))
+        ch.rotation_euler = (0, 0, yaw)
+        seat_z = 0.5 + float(c.get("fit", 0.0))
+        tone = self.p.get("leather", "#5A2E1C")
+        hide, dark = mat("leather", tone, 0.42), mat("leather_dark", look.mix(tone, "#000000", 0.22), 0.5)
+        mid, wide = 0.0, 2.0         # (the sitter has the middle seat)
+        box("chair_base", (wide + 0.1, 0.84, seat_z - 0.14), hide, ch, (mid, 0.08, (seat_z - 0.14) / 2 + 0.1), bevel=0.06)
+        self.seat = box("seat", (0.6, 0.6, 0.12), dark, ch, (0, 0.04, seat_z - 0.06), bevel=0.05)
+        for i in (-1, 1):
+            box("sofa_seat", (0.62, 0.6, 0.12), dark, ch, (0.66 * i, 0.04, seat_z - 0.06), bevel=0.05)
+        self.chair_back = box("chair_back", (wide + 0.06, 0.22, 0.86), hide, ch, (mid, 0.51, seat_z + 0.33), (R(-9), 0, 0), bevel=0.09)
+        for i in (-1, 1):   # (none behind the sitter: the back they were fitted to is the plain one)
+            box("sofa_back_pad", (0.6, 0.1, 0.5), dark, ch, (0.66 * i, 0.42, seat_z + 0.36), (R(-9), 0, 0), bevel=0.045)
+        for sx in (-1, 1):
+            x = mid + sx * (wide / 2 + 0.1)
+            box("chair_arm", (0.2, 0.84, seat_z * 0.62), hide, ch, (x, 0.08, seat_z * 0.56 + 0.1), bevel=0.06)
+            cyl("chair_arm_roll", 0.1, 0.8, hide, ch, (x, 0.08, seat_z * 0.87 + 0.14), (R(90), 0, 0), seg=20, smooth=True)
+            cyl("chair_arm_end", 0.103, 0.012, dark, ch, (x, -0.325, seat_z * 0.87 + 0.14), (R(90), 0, 0), seg=20)
+            for fy in (-0.28, 0.44):
+                cyl("chair_foot", 0.03, 0.1, M["wood"], ch, (x, fy, 0.05), seg=12)
+        box("sofa_cushion", (0.42, 0.13, 0.4), M["cushion"], ch, (-0.78, 0.3, seat_z + 0.22), (R(-16), 0, R(-10)), bevel=0.055)
+        box("sofa_cushion", (0.4, 0.13, 0.38), mat("cushion_red", self.p["stocking"], 0.8), ch, (0.8, 0.31, seat_z + 0.21), (R(-14), 0, R(9)), bevel=0.055)
+        box("sofa_blanket", (0.5, 0.36, 0.07), mat("blanket", "#C9BFA8", 0.9), ch, (0.68, -0.02, seat_z + 0.03), (0, 0, R(6)), bevel=0.03)
+
+    def prop(self, name: str):
+        """The room's one thing to hold: a remote control (`{"do": "hold", "prop": "remote"}`), which a `point`
+        then aims at the tree or the screen. It is in the hand from the beat; there is none on a table."""
+        if name != "remote":
+            raise ValueError(f'this set has a "remote", not {name!r}')
+        if getattr(self, "remote", None) is None:
+            body = mat("remote", "#17191D", 0.45)
+            ob = self.remote = box("remote_hand", (0.046, 0.018, 0.19), body, loc=(0, 0, 0), bevel=0.006)
+            for v in ob.data.vertices:      # (its far end a little past the fingertip, the rest back along the palm)
+                v.co.z -= 0.06
+            keys = mat("remote_keys", "#8C9199", 0.6)
+            for i in range(4):
+                box("remote_key", (0.028, 0.004, 0.013), keys, ob, (0, -0.0105, -0.11 + i * 0.026))
+            self.remote_power = mat("remote_power", "#C8402F", 0.5, emit=6.0, emit_color=color("#FF5A3C"))
+            box("remote_power", (0.016, 0.005, 0.016), self.remote_power, ob, (0, -0.0105, 0.012))
+            ob.scale = (0, 0, 0)
+            self.remote_table = empty("remote_table", None, (0, 0, -5))
+        return self.remote, self.remote_table, (0.0, 0.0, 0.0)
+
+    def clicked(self, f: int):
+        """A thumb pressed the remote on frame f (a `click` beat): its red button flashes. Event: "remote_click"."""
+        m = getattr(self, "remote_power", None)
+        if m is not None:
+            sock = m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"]
+            for at, v in ((f - 1, 6.0), (f, 40.0), (f + n(4), 40.0), (f + n(7), 6.0)):
+                sock.default_value = v
+                sock.keyframe_insert("default_value", frame=at)
+            sock.default_value = 6.0
+        self._event(f, "remote_click")
 
     # ------------------------------------------------------------ the dressing
     def _fire(self):
@@ -480,7 +548,7 @@ class DrawingRoom(Fireside):
         flame = mat("candle_flame", (0, 0, 0), 0.5, emit=14 * self.glow, emit_color=(1.0, 0.72, 0.3))
         wax = mat("candle_wax", "#F1E8D2", 0.6)
         spots = [(WIN["x"] + dx, YB - 0.1, WIN["z0"], h) for dx, h in ((-0.4, 0.2), (0.0, 0.27), (0.4, 0.16))]
-        spots += [(XR - 0.27, -3.4 + dy, 0.88, h) for dy, h in ((0.2, 0.24), (0.42, 0.17))]
+        spots += [(XR - 0.27, -1.5 + dy, 0.88, h) for dy, h in ((0.2, 0.24), (0.42, 0.17))]
         for x, y, z, h in spots:
             cyl("candle_dish", 0.05, 0.012, M["brass"], r, (x, y, z + 0.006), seg=16)
             cyl("candle", 0.022, h, wax, r, (x, y, z + 0.012 + h / 2), seg=14)
@@ -572,6 +640,8 @@ class DrawingRoom(Fireside):
         gold = mat("face_gold", self.p["star"], 0.3, 0.7)
         # (the tags glow a little: in the bay, away from the lamps, a plain cream tag was too dark to read a name on)
         tag_m, ink = mat("face_tag", "#F3EDE0", 0.8, emit=0.5 * self.glow, emit_color=color("#F3EDE0")), mat("face_ink", "#2A2622", 0.8)
+        if self.dark:
+            self.lamps.add(1 + STRINGS, tag_m, 0.05)
         self.face_rows, self.face_points, i = [], [], 0
         for ri, count in enumerate(rows):
             z = z_top + (z_low - z_top) * ri / max(1, len(rows) - 1)
@@ -599,6 +669,8 @@ class DrawingRoom(Fireside):
                     box("face_tag", (min(0.3, len(label) * size * 0.62 + 0.04), 0.004, size * 1.7), tag_m, root, (0, -0.002, -FACE_R - 0.05))
                     text("face_label", label, size, ink, root, (0, -0.0045, -FACE_R - 0.05), (R(90), 0, 0))
                 row.append((root, m))
+                if self.dark and who and who.get("image"):
+                    self.lamps.add(1 + STRINGS, m, 0.06)
                 self.face_points.append(at_p)
                 i += 1
                 ring.visible_shadow = False
@@ -689,7 +761,18 @@ class DrawingRoom(Fireside):
         ramp.inputs["From Min"].default_value, ramp.inputs["From Max"].default_value = 0.35, 0.75
         ramp.inputs["To Min"].default_value, ramp.inputs["To Max"].default_value = 0.45, 0.88
         nt.links.new(noise.outputs[0], ramp.inputs["Value"])
-        nt.links.new(ramp.outputs[0], nt.nodes["Principled BSDF"].inputs["Alpha"])
+        forms = cfg.get("forms")   # (seconds the frost takes to form, ending as the first line is drawn; unsaid, it is there from the start)
+        if forms and cfg.get("at") not in (None, False):
+            grow = nt.nodes.new("ShaderNodeMath")
+            grow.operation = "MULTIPLY"
+            nt.links.new(ramp.outputs[0], grow.inputs[0])
+            nt.links.new(grow.outputs[0], nt.nodes["Principled BSDF"].inputs["Alpha"])
+            f1 = _frame_of(float(cfg["at"]))
+            for f, v in ((max(1, f1 - n(float(forms) * 24)), 0.0), (f1, 1.0)):
+                grow.inputs[1].default_value = v
+                grow.inputs[1].keyframe_insert("default_value", frame=f)
+        else:
+            nt.links.new(ramp.outputs[0], nt.nodes["Principled BSDF"].inputs["Alpha"])
         at_e = empty("frost_at", r, (x, y, 0), (0, 0, R(180)))
         pane = quad("frost_pane", -w / 2, w / 2, WIN["z0"], WIN["z1"], haze, at_e)
         pane.visible_shadow = False
@@ -723,11 +806,19 @@ class DrawingRoom(Fireside):
         steady glow and the night from the window, and a ceiling fill kept low, so the lamps, the fire and the
         tree are what light the room."""
         k, p = self.scale, self.p
-        stand = self.stage.board.floor(350, 1.0)
-        aim = (stand[0] / k, stand[1] / k, 1.3)
-        key_l = self._lamp("key", "AREA", (aim[0] - 2.2, aim[1] - 2.9, 2.7), 200, (1, 0.88, 0.76), 2.4, aim)
-        fill = self._lamp("fill", "AREA", (aim[0] + 2.1, aim[1] - 2.4, 1.9), 55, (1, 0.9, 0.82), 3.0, aim)
-        top = self._lamp("top", "AREA", (aim[0] + 0.9, aim[1] + 0.75, 2.9), 80, (1, 0.93, 0.85), 1.6, aim)
+        c = self.chair_cfg
+        if c:
+            yaw = R(float(c.get("facing", 0)))
+            aim = (c["at"][0] / k, c["at"][1] / k, 1.3)
+        else:
+            yaw, stand = 0.0, self.stage.board.floor(350, 1.0)
+            aim = (stand[0] / k, stand[1] / k, 1.3)
+
+        def by(dx, dy, z):   # (a place given for a sitter who faces -y, turned to the way this one faces)
+            return (aim[0] + dx * math.cos(yaw) - dy * math.sin(yaw), aim[1] + dx * math.sin(yaw) + dy * math.cos(yaw), z)
+        key_l = self._lamp("key", "AREA", by(-1.9, -2.3, 2.3), 150, (1, 0.84, 0.7), 2.4, aim)
+        fill = self._lamp("fill", "AREA", by(2.1, -2.0, 1.7), 35, (1, 0.9, 0.82), 3.0, aim)
+        top = self._lamp("top", "AREA", by(0.9, 0.9, 2.8), 80, (1, 0.93, 0.85), 1.6, aim)
         self.own_lights = [key_l, fill, top]
         ceiling = D.objects.get("ceiling")
         if ceiling is not None:
@@ -742,10 +833,12 @@ class DrawingRoom(Fireside):
         self.glow_l = self._lamp("fire_glow", "POINT", (fx, fy - 0.6, 0.42), 70, p["fire"], 0.16)
         self.night_l = self._lamp("night_glow", "AREA", (WIN["x"], YB - 0.25, (WIN["z0"] + WIN["z1"]) / 2), 110, p["moon"], 1.1,
                                   (WIN["x"] + 2.2, -3.0, 0.0))
+        # (the fire on whoever sits facing it: without it a sitter 3 m off was a shape in the dark)
+        self.hearth_l = self._lamp("hearth_fill", "AREA", (fx, fy - 0.5, 0.6), 160, p["fire"], 1.0, (aim[0], aim[1], 1.1), shadow=False)
         if getattr(self, "sky_skip", None) is not None:
             self.night_l.light_linking.receiver_collection = self.sky_skip
         if self.walls:
-            self.ceiling_l = self._lamp("room_fill", "AREA", (-0.4, -2.7, HIGH - 0.25), 210, p["lamp"], 5.0, (-0.4, -2.7, 0))
+            self.ceiling_l = self._lamp("room_fill", "AREA", ((XL + XR) / 2, (YB + YF) / 2, HIGH - 0.25), 80, p["lamp"], 4.0, ((XL + XR) / 2, (YB + YF) / 2, 0))
             self.room_lights = list(self.room_lights) + [self.ceiling_l]
             self.lamps.add(0, self.ceiling_l)
         if self.dark:

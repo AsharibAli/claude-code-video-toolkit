@@ -163,7 +163,8 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(boards.names('door'), 'lecture_hall or fireside')
         b = boards.stage('drawing_room').board
         self.assertAlmostEqual(b.width / b.height, 16 / 9, places=3)       # (a picture is thrown on it)
-        self.assertAlmostEqual(boards.lecture('drawing_room')['lens'], 5.0 * 18 / 1.2)
+        self.assertAlmostEqual(boards.lecture('drawing_room')['lens'], 2.4 * 18 / 0.8)             # (a TV over the fire, seen from the sofa)
+        self.assertEqual(d['props'], ('remote',))
         with self.assertRaises(SpecError):
             boards.stage('drawing_room', {}, 1.0, {'width': 0.9, 'height': 2.1, 'handle': 1.0})
         room = look.palette(None, 'drawing_room')
@@ -1001,6 +1002,35 @@ class BlenderCheckTests(unittest.TestCase):
                           ({'beats': [{'at': 1, 'do': 'lights', 'banks': 0}]}, '"banks"'),
                           ({'set': {'kind': 'desk_room', 'lights': 'off'}, 'shots': [{'id': 'A', 'dur': 2, 'type': 'wide'}],
                             'beats': [], 'cast': [{'id': 'dev'}]}, 'lecture_hall')):
+            with self.assertRaises(RuntimeError) as ctx:
+                self.compile({**spec, **bad})
+            self.assertIn(said, str(ctx.exception))
+
+    def test_a_remote_is_clicked_from_the_sofa_and_the_lamps_go_down_and_out(self):
+        """The living room, on the clay cast: seated on the sofa with the remote in hand, a click lights the room,
+        a second turns the lamps down to a share of full and a third puts them out. Each click is an event on its
+        frame, each dimming one too, and "dim" is refused in a room that has no lamps to turn down."""
+        spec = {'fps': 30, 'set': {'kind': 'drawing_room', 'walls': True, 'dress': 'christmas', 'lights': 'off',
+                                   'chair': {'at': {'board': [960, 3.05]}, 'facing': 180}},
+                'cast': [{'id': 'dev', 'posture': 'sit', 'at': {'board': [960, 3.05]}, 'facing': 180}],
+                'shots': [{'id': 'A', 'dur': 9.0, 'type': 'fixed', 'cam': {'hall': [-1.9, 0.9, 1.15]},
+                           'aim': {'hall': [-0.1, 3.05, 1.1]}, 'lens': 35}],
+                'beats': [{'at': 0.0, 'do': 'hold', 'prop': 'remote', 'hand': 'right'},
+                          {'at': 0.6, 'do': 'point', 'target': [1.8, 1.1, 1.5], 'hand': 'right', 'dur': 1.5},
+                          {'at': 1.7, 'do': 'click'}, {'at': 1.9, 'do': 'lights'},
+                          {'at': 5.0, 'do': 'click'}, {'at': 5.1, 'do': 'lights', 'dim': 0.3, 'dur': 1.2},
+                          {'at': 7.0, 'do': 'click'}, {'at': 7.1, 'do': 'lights', 'dim': 0.0, 'dur': 1.0}]}
+        checks, events = self.compile(spec)
+        self.assertFalse(checks.get('body_problems'), checks.get('body_problems'))
+        at = {}
+        for e in events['events']:
+            at.setdefault(e['kind'], []).append(e['frame'])
+        self.assertEqual(at['remote_click'], [52, 151, 211])                # (frames count from 1)
+        self.assertEqual(len(at['lamp_dim']), 2)
+        self.assertTrue(150 <= at['lamp_dim'][0] <= 156 and 210 <= at['lamp_dim'][1] <= 216, at['lamp_dim'])
+        for bad, said in (({'beats': spec['beats'][:-1] + [{'at': 7.1, 'do': 'lights', 'dim': 1.5}]}, '0 to 1'),
+                          ({'set': {'kind': 'lecture_hall', 'door': {}, 'hall': {}, 'lights': 'off'},
+                            'cast': [{'id': 'dev'}], 'beats': [{'at': 1, 'do': 'lights', 'dim': 0.3}]}, '"dim"')):
             with self.assertRaises(RuntimeError) as ctx:
                 self.compile({**spec, **bad})
             self.assertIn(said, str(ctx.exception))

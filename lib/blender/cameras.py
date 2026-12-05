@@ -503,7 +503,7 @@ LENS_LAG = 1.0    # >1 changes the lens later than the camera moves (1: in step,
 SCENERY_NEAR = 0.12  # a moving lens stays this far (m) from the set, or it is in a bench or a ceiling light
 
 
-def between_path(a: dict, b: dict, f0: int, f1: int):
+def between_path(a: dict, b: dict, f0: int, f1: int, line: bool = False):
     """Where a camera moving from framing `a` to framing `b` (each {"cam", "aim", "lens"}) is on frame f, between
     f0 (it sets off) and f1 (it lands): (cam, aim, lens). The camera eases out and in; on the way it comes down
     before it comes in (a crane, then a push), and it arrives along the end framing's own axis, so the last part of
@@ -513,6 +513,8 @@ def between_path(a: dict, b: dict, f0: int, f1: int):
     reach = (P3 - P0).length
     P1 = P0 + Vector((P3.x - P0.x, P3.y - P0.y, 0)) * 0.3 + Vector((0, 0, (P3.z - P0.z) * 0.75))
     P2 = P3 - axis * (reach * 0.35)
+    if line:  # ("path": "line": straight from one to the other, for a pass across a room or a pull back)
+        P1, P2 = P0 + (P3 - P0) / 3, P0 + (P3 - P0) * (2 / 3)
     l0, l1 = math.log(a["lens"]), math.log(b["lens"])
 
     def at(f):
@@ -583,7 +585,7 @@ def _solve_between(shot, spec, sub, f0, f1, fps, avoid=(), scenery=(), board=Non
     cam = link(D.objects.new(shot["id"], cd))
     tgt = empty(shot["id"] + "_tgt", None, a["aim"])
     cam.constraints.new("TRACK_TO").target = tgt
-    path = between_path(a, b, s0, s1)
+    path = between_path(a, b, s0, s1, line=shot.get("path") == "line")
     for f in range(f0, f1 + 1):
         c, aim, lens = path(min(max(f, s0), s1))
         key(cam, "location", f, c)

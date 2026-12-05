@@ -192,15 +192,69 @@ firebox instead, round and round, and keeps the light that wanders. What made th
   film's fps.
 - The card is unlit emission (`kit.media`), cast no shadow, and sits in the box the flicker check does not read.
 
-## A drawing room with a projector, where the room shows the talk
+## A living room with a TV over the fire
 
 Set kind `drawing_room` (experimental) is a second Christmas room, built on the fireside: ink blue panelling, a
-fireplace in a chimney breast, bookshelves, a bay window with the tree in it, and a projection screen on a
-tripod where the fireside has a blackboard, with a projector on a stool and a faint beam. It was made after the
-first cut of a greeting film showed a board with a head in the corner for two minutes of three. The room is
-`lib/blender/drawing_room.py`; its colours are the `drawing_room` entry of `fireside_look.ROOMS`.
+fireplace in a chimney breast with a TV over it, bookshelves, a bay window with the tree in it, and a brown
+leather sofa against the wall that faces the fire. The TV is the room's board: `"board": {"image": file}` takes a
+picture or a video, and `"cam": "board"` fills the frame with it. It began as a drawing room with a projection
+screen on a tripod; four rounds of review of a greeting film turned it into this (the name of the kind stayed).
+The room is `lib/blender/drawing_room.py`; its colours are the `drawing_room` entry of `fireside_look.ROOMS`.
 
-Four keys of its `"set"` put what a talk would show on the screen into the room. Each takes `"at"`, seconds into
+```json
+"set": {"kind": "drawing_room", "lights": "off", "kindle": 2.2,
+        "chair": {"at": {"board": [960, 3.05]}, "facing": 180},
+        "board": {"image": "tv.mp4"}, "pictures": ["/abs/one.jpg", "/abs/two.jpg"], "open": true}
+```
+
+- `"chair"` at `{"board": [960, 3.05]}` facing 180 is the middle of the sofa, looking at the fire and the TV.
+- `"pictures"`: up to three image files framed over the sofa with tinsel on them. Give absolute paths (the
+  compiler does not resolve this key). They are in the lamps' bank, so they are dim until the lamps come on.
+- `"open": true` leaves out the front wall, for a camera that stands behind the sofa. Render those shots from a
+  second spec that is the same but for this key; every other shot keeps the wall, which is what lights the room.
+- The one prop is a `remote`: `{"do": "hold", "prop": "remote"}`, then `point` aims it and `{"do": "click"}`
+  presses its button with the thumb (the button flashes; event `remote_click`).
+- `{"do": "lights"}` with no `"by"` brings the tree on string by string, then the star, then the lamps, with no
+  switch pressed. `{"do": "lights", "dim": 0.3, "dur": 1.2}` turns the lamps down to that share (0 is off) or back
+  up, and leaves the tree lit (event `lamp_dim`).
+
+### A film in this room: one timeline, three specs
+
+The greeting film (three minutes) is not a lecture. It is one list of shots and beats written out by a script
+as three specs that differ only in which shots they render (the rest are `"built_only"`): the room, the room with
+`"open"` for the two moves behind the sofa, and a small one of the sitter alone from the front for a circle over
+the TV's slides. The TV plays one Remotion clip as long as the film, timed in the film's seconds, so a push that
+lands on `"cam": "board"` cuts to that same clip full frame with no jump. `render --clips` gives a clip a shot,
+so a fix renders one shot again, and ffmpeg joins them with the voice and the sounds from `events.json`.
+
+- **Check time grows with the timeline.** A 177 s spec took 11 minutes to check, each of the three times. Get
+  the framing right on a short spec of stills first.
+- **A lecture's camera rules do not fit.** Moves here fail "board off the frame" and "presenter off the frame"
+  by design (an opening that starts behind the sofa, a push that leaves him behind). They were rendered with
+  `--force`; read the rest of the report by eye.
+- **A move's own path swings wide.** The default craning path arrives along the end camera's axis. `"path":
+  "line"` on a move goes straight from one camera to the other, which is what a push into a TV wants.
+- **Hold small words until the push arrives.** A line of 60 px type on the TV is unreadable while the camera is
+  still in the room. The first, large line may show during the push; the rest wait for the frame it lands.
+- **A light that is on from the start glows in a dark room.** Face pictures on the tree and the pictures over
+  the sofa were bright in the dark opening until they joined a bank of lamps (`lamps.add(bank, material, dark)`).
+- **An effect that arrives late must be absent early.** The frost's haze was on the window from the first frame,
+  so the opening and the cut to the snow showed a white pane two minutes before the words were drawn. `"forms"`
+  on the frost is the seconds it takes to form before its first line; until then the glass is clear. It was seen
+  only by putting the new opening beside the approved one, so compare a re-render with the last cut that was liked.
+- **`"built_only"` shots used to be drawn by `render --clips`.** With no `--shots` every shot was rendered, so
+  the first of the three specs drew the TV's stretches for nothing (45 minutes) and the second began the whole
+  film again without its front wall. `render` now leaves them out by itself; `--shots` still renders what it names.
+- **Keep finished frames out of a restart.** `--shots X` clears and redraws X. To keep a shot whose frames are
+  done when a render is stopped, encode its clip from `frames/X` with ffmpeg and render the others.
+- **A cut that works is not the end of the check.** `qc.py --render` flagged a slide that sat still for 12 s
+  under a talking circle; the circle moving does not make the picture move.
+- **A fitted seat is fitted.** A wider, softer sofa cushion failed "body 3 cm into the seat". The sofa is built
+  round the fireside chair's own seat box.
+- **A point's aim wants `out` of 0 or more.** An aim behind the board's wall gave a camera that looked the wrong
+  way.
+
+Four more keys of its `"set"` put what a talk would show on a screen into the room itself. Each takes `"at"`, seconds into
 the clip (left out: there from the first frame; `false`: not there yet, for a clip from before it appears):
 
 | Key | What it builds |
@@ -208,13 +262,13 @@ the clip (left out: there from the first frame; `false`: not there yet, for a cl
 | `"cards": {"items": [{"image" or "video", "title"}], "at": [..], "hold"}` | up to five cards on the mantel; each opens on its own second and its picture or clip plays inside |
 | `"faces": {"people": [{"image", "label"}], "last": "you?", "at", "step"}` | a bauble on the tree for each face with a name tag, a row at a time, and a gold one with no face |
 | `"chart": {"data": [["Jan", 60], ..], "accent": ["Mar"], "at", "step"}` | a stack of presents for each value in a row on the rug; an accent's are gold with the number on a tag |
-| `"frost": {"lines": [..], "font", "at", "step", "size"}` | words in the frost on the alcove window, a line at a time |
+| `"frost": {"lines": [..], "font", "at", "step", "size", "forms"}` | words in the frost on the alcove window, a line at a time; `"forms"` is the seconds the frost takes to form before the first line (unsaid, the window is frosted from the start) |
 
 Events for sound: `card_open`, `bauble_row`, `present_drop`, `frost_line`. What building it taught:
 
-- **A room built on another overrides its places, not its machinery.** The drawing room is a subclass that
+- **A room built on another overrides its places, not its machinery.** This room is a subclass that
   replaces the shell, the hearth, the windows, the furniture, the screen and the lights, and keeps the fireside's
-  banks of lamps, the switch by the chair, the kindle and the light linking. The compiler lists rooms built on
+  banks of lamps, the kindle and the light linking. The compiler lists rooms built on
   the fireside (`FIRESIDES`) for the keys they share.
 - **A camera given in the board's measure counts x from the board's middle.** `{"hall": [x, out, z]}` with the
   room's own x put every first camera 1.55 m to the right: one was inside a wall, and its still was black.
@@ -227,14 +281,10 @@ Events for sound: `card_open`, `bauble_row`, `present_drop`, `frost_line`. What 
 - **Baubles for faces hang from the widest the tree is near their height.** At the tree's own radius at that
   height the lower rows were inside the hem of the tier above. Rows are as wide as their baubles need (27 cm
   apart), fewer in the top rows.
-- **Seat the presenter beside the screen, not in front of it.** In front, the beam's sheets crossed the chest
-  in every medium shot. `"at": {"board": [-260, 1.0]}` (left of the screen's edge) is clear of it and puts the
-  fire behind the shoulder.
-- **Smooth alpha for a beam and for frost.** The default draws alpha as a pattern of dots that changes on every
-  frame; `surface_render_method = "BLENDED"` draws it smooth.
-- **Light that is drawn is not a thing in the way.** The beam is a mesh, so every camera move failed with "the
-  board is behind projector_beam". An object a set marks `see_through` is passed through by the cameras' checks
-  and still drawn.
+- **Smooth alpha for frost.** The default draws alpha as a pattern of dots that changes on every frame;
+  `surface_render_method = "BLENDED"` draws it smooth.
+- **Light that is drawn is not a thing in the way.** An object a set marks `see_through` is passed through by the
+  cameras' checks and still drawn (the first version's projector beam needed it).
 - **Two parts of one prop can share a plane for a single frame.** A card's cover and its back were the same
   size and hinged on the same line, so their top faces lay in one plane on the frame the cover swung past
   upright, and the check failed the shot. The cover is a hair narrower and shorter than the back.

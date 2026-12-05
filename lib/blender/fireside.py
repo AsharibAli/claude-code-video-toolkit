@@ -690,6 +690,21 @@ class Fireside(LectureHall):
         self.events.append({"frame": at, "kind": "lamp_on"})
         return held
 
+    def dim(self, f: int, share: float, over: int = 24) -> int:
+        """The lamps go down to `share` of full (0 is off), or back up, from frame f over `over` frames, as a
+        dimmer is turned: a few even steps, since a bank's keys hold. The tree, the star and the fire stay as
+        they are. Event: "lamp_dim". Returns the frame the lamps hold from."""
+        if not self.dark or not self.lamps.banks:
+            raise ValueError('lamps that dim are a dark room\'s: give the set "lights": "off" and a "lights" beat first')
+        was = getattr(self, "lamp_share", 1.0)
+        steps = max(1, min(8, over // 2))
+        for i in range(1, steps + 1):
+            self.lamps.level(0, f + round(over * i / steps), was + (share - was) * i / steps)
+        self.lamps.changes.append([f, f + over])
+        self.lamp_share = share
+        self.events.append({"frame": f, "kind": "lamp_dim", "to": share})
+        return f + over
+
     def _bank_on(self, bank: int, f: int, soft: int = 0) -> int:
         """A bank comes on at frame f: at once, or with `soft`, through a half step that many frames long (a lamp
         with a warm filament, not a tube)."""

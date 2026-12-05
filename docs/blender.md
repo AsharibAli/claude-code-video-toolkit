@@ -38,7 +38,7 @@ its own page, so read the one the job needs.
 | A 3D head from one picture, a generated head on a generated body, a held drawing that moves | [blender/generated-models.md](blender/generated-models.md) |
 | 3D in front of painted plates, lit 3D that reads as paint, a parametric human | [blender/painted-world.md](blender/painted-world.md) |
 | A presenter at a chalkboard: the hall, the opening, closer shots | [blender/lecture.md](blender/lecture.md) |
-| A kitchen, a living room, a pub, a video call, a fireside and a drawing room with a projector | [blender/sets.md](blender/sets.md) |
+| A kitchen, a living room, a pub, a video call, a fireside and a Christmas living room with a TV over the fire | [blender/sets.md](blender/sets.md) |
 | A brand's ident from its SVG logo | [blender/ident.md](blender/ident.md) |
 | A character film over several sessions, with reviews between them | [blender/film-over-sessions.md](blender/film-over-sessions.md) |
 

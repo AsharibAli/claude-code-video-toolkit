@@ -86,13 +86,13 @@ DECLARED = {
     # and its lights are pressed from the chair. The projector stands on a stool under the board camera's view.
     "drawing_room": {
         "stature": 1.75,
-        "centre": (1.55, 0.0, 1.5),
-        "size": (2.4, 1.35),
+        "centre": (-1.75, 0.68, 2.16),
+        "size": (1.6, 0.9),
         "facing": 0.0,
-        "camera": {"distance": 5.0},
+        "camera": {"distance": 2.4},
         "cover": 0.25,
         "switch": {"jamb": 0.07, "half": 0.09, "over_handle": 0.2, "along": 0.25},
-        "props": ("cup", "chalk"),
+        "props": ("remote",),
         "dark": True,
         "seated": True,
         "sized": "all",

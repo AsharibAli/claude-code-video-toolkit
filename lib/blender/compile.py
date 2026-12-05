@@ -60,7 +60,7 @@ SCORE_MOODS = ("calm", "tension", "resolve")
 CHAR_VERBS = {"type", "pose", "expression", "look", "lean", "head_bob", "shake_head", "gulp", "blink", "sweat",
               "tremble", "tap", "celebrate", "hold_arms", "settle", "stand_up", "sit_down", "walk", "turn", "wink", "glance",
               "look_at", "reach", "hand", "point", "talk", "blinks", "gesture", "dust_hands", "carry", "put_down",
-              "pick_up", "hold", "present", "whistle", "sip", "phone", "wag", "lap", "let_go", "stamp"}
+              "pick_up", "hold", "present", "whistle", "sip", "phone", "wag", "lap", "let_go", "stamp", "click"}
 # how far (m) each kind of contact may be out before the check fails and says where (see ClayPerson.contacts)
 CONTACT_LIMITS = {"hand_in_body": 0.03, "through": 0.03, "foot_slide": 0.03, "touch_miss": 0.03, "snap": 0.02}
 HANDS_APART = 0.005  # nearer than this the two hands are into each other (m)
@@ -508,6 +508,10 @@ def validate(spec, base=None):
                     and _number(b.get("gap", 0.45)) and b.get("gap", 0.45) >= 0):
                 raise SpecError(f'beat at {b["at"]!r}: lights takes "banks" (how many groups come on, front to back: 3), '
                                 f'"stutter" (true: each flashes before it holds), "gap" (seconds between groups: 0.45)')
+            if "dim" in b and not (kind in FIRESIDES and _number(b["dim"]) and 0 <= b["dim"] <= 1
+                                   and _number(b.get("dur", 1.0)) and b.get("dur", 1.0) >= 0):
+                raise SpecError(f'beat at {b["at"]!r}: lights takes "dim" in a {" or a ".join(FIRESIDES)}: the share of '
+                                f'full its lamps go down (or back up) to, 0 to 1, over "dur" seconds (1 unless said)')
             if b.get("by") is not None and st.get("door") is None and not (boards.has(kind, "seated") and st.get("chair")):
                 raise SpecError(f'beat at {b["at"]!r}: the light switch is beside the door: give the set "door": {{}} '
                                 f'(or, in a fireside, a "chair": its switch is on a table by it)')
@@ -869,7 +873,7 @@ def build(spec, args):
                         acting.dust_hands(p, f0, f1 if "until" in b or "dur" in b else f0 + kit.n(36))
                     else:
                         in_hand, on_table, spot = room.prop(b["prop"])
-                        small = b["prop"] == "chalk"
+                        small = b["prop"] in ("chalk", "remote")
                         end = f1 if "until" in b or "dur" in b else f0 + kit.n(18)
                         if verb == "carry":
                             acting.carry(p, in_hand, f0, hand or "left")
@@ -887,6 +891,10 @@ def build(spec, args):
                                             lean=float(b.get("lean", 9.0)), rest=getattr(room, "beside_laptop", None))
                 except ValueError as e:
                     raise SpecError(f'beat at {b["at"]!r}: {e}')
+            elif verb == "click":  # (the thumb presses what the hand holds: a remote's button)
+                p.click(f0, b.get("hand", "right"))
+                if hasattr(room, "clicked"):
+                    room.clicked(f0)
             elif verb == "look_at" and b["target"] == "camera":
                 at_camera.append((p, f0, f1))  # (the cameras are placed after the acting)
             elif verb == "point" and b["target"] == "camera":
@@ -945,6 +953,8 @@ def build(spec, args):
                         room.claude_type(f0, f1 if timed else f0 + kit.n(48), b.get("speed", "frantic"))
                     elif verb == "claude_turn":
                         room.claude_turn(f0, f1 if timed else f0 + kit.n(14), float(b["facing"]))
+                    elif verb == "lights" and "dim" in b:  # (the lamps turned down, or back up: the tree stays lit)
+                        room.dim(f0, float(b["dim"]), kit.n(float(b.get("dur", 1.0)) * 24))
                     elif verb == "lights":  # (with "by", their hand reaches the switch on the beat's frame)
                         if b.get("by"):
                             # (a point that arrives: the fingertip on the switch on the beat's frame, and back)
