@@ -4,7 +4,15 @@
 
 ## Connect the toolkit
 
-Install `uv`, FFmpeg and OpenCode, then clone the toolkit. Create an `opencode.json` file in a separate working directory and replace `/path/to/agent-video-toolkit` with the absolute path to your checkout. Windows paths can use forward slashes.
+Install `uv`, FFmpeg and OpenCode, then clone the toolkit. Generate `opencode.json` in a separate working directory using `scripts/setup_agent.py`:
+
+```bash
+uv run scripts/setup_agent.py --agent opencode --target /path/to/workdir
+```
+
+This writes `opencode.json` with the real local checkout path (using forward slashes on macOS, Linux and Windows) and reports local prerequisites without installing anything. If `opencode.json` already exists and differs, the script prints the planned diff and stops until you re-run with `--force`. Add `--allow-submit` to also allow submit, cancel and resume MCP tools, `--dry-run` to preview, or `--print` to output pure JSON.
+
+If you prefer to create `opencode.json` manually, replace `/path/to/agent-video-toolkit` with the absolute path to your checkout:
 
 ```json
 {
