@@ -1009,8 +1009,11 @@ class BlenderCheckTests(unittest.TestCase):
     def test_a_remote_is_clicked_from_the_sofa_and_the_lamps_go_down_and_out(self):
         """The living room, on the clay cast: seated on the sofa with the remote in hand, a click lights the room,
         a second turns the lamps down to a share of full and a third puts them out. Each click is an event on its
-        frame, each dimming one too, and "dim" is refused in a room that has no lamps to turn down."""
+        frame, each dimming one too, and "dim" is refused in a room that has no lamps to turn down. Frost that
+        forms for its words and melts after them builds with the room and still writes its lines."""
         spec = {'fps': 30, 'set': {'kind': 'drawing_room', 'walls': True, 'dress': 'christmas', 'lights': 'off',
+                                   'frost': {'lines': ['One', 'Two'], 'at': 2.0, 'step': 1.0, 'forms': 1.0,
+                                             'melts': 6.0, 'melt': 2.0},
                                    'chair': {'at': {'board': [960, 3.05]}, 'facing': 180}},
                 'cast': [{'id': 'dev', 'posture': 'sit', 'at': {'board': [960, 3.05]}, 'facing': 180}],
                 'shots': [{'id': 'A', 'dur': 9.0, 'type': 'fixed', 'cam': {'hall': [-1.9, 0.9, 1.15]},
@@ -1027,6 +1030,7 @@ class BlenderCheckTests(unittest.TestCase):
             at.setdefault(e['kind'], []).append(e['frame'])
         self.assertEqual(at['remote_click'], [52, 151, 211])                # (frames count from 1)
         self.assertEqual(len(at['lamp_dim']), 2)
+        self.assertEqual(len(at['frost_line']), 2)
         self.assertTrue(150 <= at['lamp_dim'][0] <= 156 and 210 <= at['lamp_dim'][1] <= 216, at['lamp_dim'])
         for bad, said in (({'beats': spec['beats'][:-1] + [{'at': 7.1, 'do': 'lights', 'dim': 1.5}]}, '0 to 1'),
                           ({'set': {'kind': 'lecture_hall', 'door': {}, 'hall': {}, 'lights': 'off'},

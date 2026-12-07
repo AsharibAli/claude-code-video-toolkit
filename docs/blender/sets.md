@@ -242,6 +242,9 @@ so a fix renders one shot again, and ffmpeg joins them with the voice and the so
   so the opening and the cut to the snow showed a white pane two minutes before the words were drawn. `"forms"`
   on the frost is the seconds it takes to form before its first line; until then the glass is clear. It was seen
   only by putting the new opening beside the approved one, so compare a re-render with the last cut that was liked.
+  The other end is `"melts"`: the second the frost starts to go, over `"melt"` seconds, with its words gone half
+  way through. Words left on the glass were still being read under the carol, so melt them in a shot that looks
+  elsewhere and every later shot of the window needs drawing again (here the two carol shots and the ending).
 - **`"built_only"` shots used to be drawn by `render --clips`.** With no `--shots` every shot was rendered, so
   the first of the three specs drew the TV's stretches for nothing (45 minutes) and the second began the whole
   film again without its front wall. `render` now leaves them out by itself; `--shots` still renders what it names.
@@ -249,6 +252,9 @@ so a fix renders one shot again, and ffmpeg joins them with the voice and the so
   done when a render is stopped, encode its clip from `frames/X` with ffmpeg and render the others.
 - **A cut that works is not the end of the check.** `qc.py --render` flagged a slide that sat still for 12 s
   under a talking circle; the circle moving does not make the picture move.
+  The fix was to bring a card's phrases in on the words that say them and count each number up as it is said.
+  The check still reports the stretch, because it reads any region that holds for a few seconds beside one that
+  moves as a clip that ran out. Measure it instead: outside the circle the longest hold went from 12 s to 1.3 s.
 - **A fitted seat is fitted.** A wider, softer sofa cushion failed "body 3 cm into the seat". The sofa is built
   round the fireside chair's own seat box.
 - **A point's aim wants `out` of 0 or more.** An aim behind the board's wall gave a camera that looked the wrong
@@ -262,7 +268,7 @@ the clip (left out: there from the first frame; `false`: not there yet, for a cl
 | `"cards": {"items": [{"image" or "video", "title"}], "at": [..], "hold"}` | up to five cards on the mantel; each opens on its own second and its picture or clip plays inside |
 | `"faces": {"people": [{"image", "label"}], "last": "you?", "at", "step"}` | a bauble on the tree for each face with a name tag, a row at a time, and a gold one with no face |
 | `"chart": {"data": [["Jan", 60], ..], "accent": ["Mar"], "at", "step"}` | a stack of presents for each value in a row on the rug; an accent's are gold with the number on a tag |
-| `"frost": {"lines": [..], "font", "at", "step", "size", "forms"}` | words in the frost on the alcove window, a line at a time; `"forms"` is the seconds the frost takes to form before the first line (unsaid, the window is frosted from the start) |
+| `"frost": {"lines": [..], "font", "at", "step", "size", "forms", "melts", "melt"}` | words in the frost on the alcove window, a line at a time; `"forms"` is the seconds the frost takes to form before the first line (unsaid, the window is frosted from the start); `"melts"` is the second it starts to go, over `"melt"` seconds (2; unsaid, it stays) |
 
 Events for sound: `card_open`, `bauble_row`, `present_drop`, `frost_line`. What building it taught:
 

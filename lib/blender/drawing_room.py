@@ -19,9 +19,11 @@ false: not there yet):
     "chart":  {"data": [["Jan", 80], ...], "accent": ["Mar"], "at": 1.0, "step": 0.12}
               a stack of presents for each value, in a row on the rug, growing in turn; an accent's are gold
               and carry their number on a tag
-    "frost":  {"lines": ["Show and tell", "github.com/..."], "font": file, "at": 1.0, "size": 0.085, "forms": 1.2}
+    "frost":  {"lines": ["Show and tell", "github.com/..."], "font": file, "at": 1.0, "size": 0.085, "forms": 1.2,
+               "melts": 9.0, "melt": 2.0}
               words in the frost on the alcove window, a line at a time; "forms" is the seconds the frost
-              takes to form before the first line (unsaid, the window is frosted from the start)
+              takes to form before the first line (unsaid, the window is frosted from the start); "melts" is
+              the second it starts to go, over "melt" seconds (unsaid, it stays)
 
 Events: "card_open", "bauble_row", "present_drop", "frost_line", with the fireside's own.
 
@@ -761,14 +763,24 @@ class DrawingRoom(Fireside):
         ramp.inputs["From Min"].default_value, ramp.inputs["From Max"].default_value = 0.35, 0.75
         ramp.inputs["To Min"].default_value, ramp.inputs["To Max"].default_value = 0.45, 0.88
         nt.links.new(noise.outputs[0], ramp.inputs["Value"])
-        forms = cfg.get("forms")   # (seconds the frost takes to form, ending as the first line is drawn; unsaid, it is there from the start)
-        if forms and cfg.get("at") not in (None, False):
+        # ("forms": seconds the frost takes to form, ending as the first line is drawn; unsaid, it is there from the
+        #  start. "melts": the second it starts to go, over "melt" seconds (2): the words go half way through)
+        timed = cfg.get("at") not in (None, False)
+        forms = cfg.get("forms") if timed else None
+        melts = cfg.get("melts")
+        if forms or melts is not None:
             grow = nt.nodes.new("ShaderNodeMath")
             grow.operation = "MULTIPLY"
             nt.links.new(ramp.outputs[0], grow.inputs[0])
             nt.links.new(grow.outputs[0], nt.nodes["Principled BSDF"].inputs["Alpha"])
-            f1 = _frame_of(float(cfg["at"]))
-            for f, v in ((max(1, f1 - n(float(forms) * 24)), 0.0), (f1, 1.0)):
+            keys = []
+            if forms:
+                f1 = _frame_of(float(cfg["at"]))
+                keys += [(max(1, f1 - n(float(forms) * 24)), 0.0), (f1, 1.0)]
+            if melts is not None:
+                m0 = _frame_of(float(melts))
+                keys += [(m0, 1.0), (m0 + n(float(cfg.get("melt", 2.0)) * 24), 0.0)]
+            for f, v in keys:
                 grow.inputs[1].default_value = v
                 grow.inputs[1].keyframe_insert("default_value", frame=f)
         else:
@@ -799,6 +811,10 @@ class DrawingRoom(Fireside):
                 key(ob, "scale", f - 1, (0, 0, 0))
                 key(ob, "scale", f, (1, 1, 1))
                 self._event(f, "frost_line", line=i, of=len(lines))
+            if melts is not None:
+                gone = _frame_of(float(melts)) + n(float(cfg.get("melt", 2.0)) * 12)
+                key(ob, "scale", gone - 1, (1, 1, 1))
+                key(ob, "scale", gone, (0, 0, 0))
 
     # ------------------------------------------------------------ light
     def _lights(self):
