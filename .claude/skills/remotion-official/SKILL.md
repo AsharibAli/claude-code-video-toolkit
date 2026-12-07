@@ -1,7 +1,7 @@
 ---
 name: remotion-best-practices
 description: Router for all Remotion skills
-version: 4.0.546
+version: 4.0.549
 ---
 
 ## Preserve user changes
@@ -21,6 +21,11 @@ If no Remotion project currently exists, load [Create a new Remotion project](./
 ## React Markup Best Practices
 
 If you are writing Remotion React Markup, load [Remotion Markup Best Practices](./remotion-markup/REFERENCE.md)
+
+## Elements
+
+To install Elements, reusable video components from Element libraries, load [Elements](./remotion-elements/REFERENCE.md).
+Also load it when given an Element page URL or an Element library URL.
 
 ## Maps
 
@@ -107,8 +112,14 @@ To find and read current Remotion documentation, load [Remotion Docs](./remotion
 
 ## Licensing
 
-For Remotion license information, FAQs, terms, or buying a license, load [Remotion License](./remotion-license/REFERENCE.md).
+For Remotion license information, FAQs, terms, checkout, or project team management, load [Remotion License](./remotion-license/REFERENCE.md).
 
 ## Upgrading
 
 To upgrade Remotion, related packages, compatible Mediabunny packages, and installed Remotion Agent Skills, load [Remotion Upgrade](./remotion-upgrade/REFERENCE.md).
+
+## Deploy Remotion Studio
+
+When the user asks to host Remotion Studio or share it via a URL, run `bunx remotion bundle` (`npx remotion bundle` for npm) from the project root. Publish the resulting `build/` directory to a static host.
+
+For Vercel, Netlify, or GitHub Pages setup, see [Deploy Remotion Studio as a static site](https://www.remotion.dev/docs/studio/deploy-static).
