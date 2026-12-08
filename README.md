@@ -175,6 +175,7 @@ software or a service we can't bundle. We haven't reviewed them; check each proj
 | [Upload-Post publishing](https://github.com/Upload-Post/claude-code-video-toolkit-upload-post) | Publish a rendered video to TikTok, Instagram, YouTube, LinkedIn, Facebook, X, Threads, Pinterest and Bluesky via a `/publish-social` command | An Upload-Post account and API key (hosted, free plan available) |
 | [CommentKeyword comment-to-DM](https://github.com/commentkeyword/agent-toolkit/tree/main/integrations/claude-code-video-toolkit) | Sets up the Instagram auto-DM behind a video's "Comment KEYWORD" CTA, armed for the next post, via a `/comment-dm` command | A CommentKeyword account and API token (hosted, free plan available; Instagram only) |
 | [easybrandkit](https://github.com/EminBudak/easybrandkit) | Reads a live site's logo, colors and fonts into a BRAND.md that `/brand` can start from | Node 22 and Chrome, Chromium, Edge or Brave |
+| [Caption Pace](https://github.com/jsksjosk199-lang/caption-pace) | Checks the SRT and WebVTT files `captions.py` exports for reading speed, time on screen and overlaps, and writes one HTML report to pass on | Python 3.10 or later (MIT, runs offline) |
 
 To be listed, open an issue with a link and a one-line description. Integrations that need a
 hosted third-party service live here rather than in the toolkit itself — see
