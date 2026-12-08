@@ -255,6 +255,19 @@ so a fix renders one shot again, and ffmpeg joins them with the voice and the so
   The fix was to bring a card's phrases in on the words that say them and count each number up as it is said.
   The check still reports the stretch, because it reads any region that holds for a few seconds beside one that
   moves as a clip that ran out. Measure it instead: outside the circle the longest hold went from 12 s to 1.3 s.
+- **Join clips by frame, not by length.** A clip starts on `round(start * fps)` of the film and ends on
+  `round(end * fps)`. A join that cut each clip to its length in seconds rounded every shot up to a frame, and over
+  36 shots the picture ran 0.36 s behind the sound, enough to see on a mouth. Count each shot's frames from the
+  film's start (`-frames:v`), then compare where every shot begins in the joined file with the timeline.
+- **A look at the camera goes to the lens of the shot it ends in.** A look given before a cut, and finished before
+  it, aims at the old shot's camera, so the next close shot shows a profile. The film's last line was said that
+  way for two cuts. End the look a frame inside the new shot.
+- **Save every cut under a dated name.** `qc.py --render --fix` writes `<name>.loudnorm.mp4` beside its input, and
+  a second run wrote over the only full-quality copy of an approved cut. The join now writes a dated file and
+  copies it to the working name.
+- **A mouth check needs a tight crop.** Movement in a box round the face follows gestures and head turns more than
+  speech. A strip of the mouth alone at 10 or 30 frames a second, read against the voice's loudness in 50 ms
+  steps, shows a word a few frames out.
 - **A fitted seat is fitted.** A wider, softer sofa cushion failed "body 3 cm into the seat". The sofa is built
   round the fireside chair's own seat box.
 - **A point's aim wants `out` of 0 or more.** An aim behind the board's wall gave a camera that looked the wrong
