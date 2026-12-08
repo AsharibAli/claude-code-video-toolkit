@@ -58,18 +58,48 @@ the lyrics to a melody of its own. To keep a tune (a public domain carol), rende
 cover that with `--lyrics`, `--bpm`, `--key` and `--time-sig`.
 
 **A song in a cloned voice** (tested December 2026, not a toolkit tool yet). Singing voice conversion (Seed-VC,
-GPL-3.0, run in its own Modal container) re-voices a sung vocal with the timbre of a speaking clip. What worked:
+GPL-3.0, run in its own Modal container) re-voices a sung vocal with the timbre of a speaking clip. Two ways were
+tried. Text mode is quick and sings a melody of its own, which suits a song nobody knows. A tune everyone knows
+needs the second way, a cover of a guide.
 
-1. Generate the vocal **a cappella** (prompt: one solo voice, unaccompanied, dry, slow and clear diction), several
-   variations, and keep the take Whisper understands best. Text mode gave far clearer words than a guide-track cover
-   (35 to 40 of 46 words against 13 to 23), at the cost of a looser hold on the tune.
-2. Convert that take with `--f0-condition`. The output came out about an octave above the source from a male speaking
-   reference, so convert with `--semi-tone-shift -12` and check the pitch against the source.
+A song with its own melody:
+
+1. Generate the vocal **a cappella** in text mode (prompt: one solo voice, unaccompanied, dry, slow and clear
+   diction), several variations, and keep the take Whisper understands best.
+2. Convert that take with `--f0-condition`, and choose `--semi-tone-shift` to land the voice in the speaker's range.
 3. Generate the backing as an instrumental cover of the chosen vocal, so they share its phrasing, and check the key
    with chroma before mixing.
 
+A tune everyone knows (three carols, measured against their written melodies): text-mode takes were on the tune's
+note 30% of the time, which is chance. What held the tune:
+
+1. **Make a guide that carries the tune.** Render the melody as piano, or as a sung guide (each word from a system
+   speech voice, stretched to its notes and set on their pitch with Praat).
+2. **Cover the guide** with an a cappella prompt and the lyrics. A piano guide at strength 0.7 kept one tune well
+   (94% of sung frames on the note, 55 of 56 words). For the other two the piano guide lost words as it gained the
+   tune, so they were covers of the sung guide at 0.8: the words and the timing come out right and the notes wander.
+3. **Convert the best takes to the clone**, several passes each. The words kept vary from pass to pass (the same
+   input gave 15, 53 and 59 of 60), so transcribe every pass and keep the best.
+4. **Set the pitch after the conversion, if the notes wander.** Praat overlap-add on the converted voice, each sung
+   frame moved to the guide's note with half the singer's vibrato kept. Setting the pitch before the conversion gave
+   octave slips and lost endings, because Praat mistracks ACE-Step vocals; on the clean converted voice it gave
+   none. A second conversion after the pitch setting made the tune cleaner and cost words every time (38 down to 29
+   of 40). Notes moved a long way can sound tuned, so a person listens before it is used.
+5. **Backing and mix** as above: an instrumental cover of the finished vocal at 0.5, the key checked.
+
+A long last note comes from a guide whose last note is long and has piano in it; a sung-only guide ends short, and
+a short ending stretched afterwards can sound static.
+
+**Seed-VC's `--semi-tone-shift` is literal.** An earlier version of this page said the output came out an octave
+above the source. That was the pitch tracker: a plain autocorrelation or Praat tracker reads many frames of an
+ACE-Step vocal an octave or a twelfth low, so the source looked lower than it was. Checked again by comparing
+source and output at the same moments: the commonest interval was the shift asked for (0 at shift 0, -12 at shift
+-12), and the same take converted at two shifts differed by exactly their difference. So measure the source's
+range with care (look at where its harmonics sit, not at one tracker's number), then choose the shift that lands it
+in the speaker's range: -5 to -12 for the takes here, whose singers sat high.
+
 What didn't: a vocal separated from a full mix (ACE-Step's `--extract vocals`) lost its consonants in conversion,
-at either octave ("We went to a merry little village"). Transcribe every converted take before anyone listens.
+at any shift ("We went to a merry little village"). Transcribe every converted take before anyone listens.
 
 **Choosing between takes:** `pick_music.py` measures, it can't listen. It rules out a take shorter than the video,
 clipping, or with a gap mid-track, then prefers a calm bed under narration or text, some movement, a clean ending
