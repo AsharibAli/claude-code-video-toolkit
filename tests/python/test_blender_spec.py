@@ -1207,6 +1207,9 @@ class BlenderCheckTests(unittest.TestCase):
             self.assertLessEqual(checks['hand_in_body_m'], 0.03)       # the lap hands lie on the legs, not in them
             self.assertLessEqual(checks['through_m'], 0.03)            # and the body is on the sofa, not in it
             self.assertLessEqual(checks['snap_m'], 0.02)
+            # how far arms brought down to a lap pull the chest out of shape is measured (a jumper dented in
+            # dark patches at 19 degrees; "arm_on_chest" in a fit ends the arm's pull at the shoulder)
+            self.assertGreater(checks['skin']['dent_deg'], 0.0)
             spec['beats'][2]['hand'] = 'left'
             (Path(tmp) / 'spec.json').write_text(json.dumps(spec))
             with self.assertRaises(RuntimeError) as ctx:
@@ -1729,6 +1732,23 @@ class BlenderCheckTests(unittest.TestCase):
             self.assertEqual(hat['hair_through'], 0, hair)
             self.assertGreaterEqual(hat['brim_over_eyes'], 0.14, hair)
             self.assertGreater(hat['tip_clear'], 0.02, hair)
+
+    def test_a_gesture_and_a_point_take_the_chest_with_them_and_a_hat_trails_the_head(self):
+        # an arm that moves on a body that stays where it was is a machine's: each gesture and point is measured
+        # for how far the chest turns in it, and two gestures of one kind are not the same shape
+        checks, _ = self.compile({'cast': [{'id': 'a', 'accessories': ['santa_hat']}],
+                                  'shots': [{'id': 'A', 'dur': 6.0, 'type': 'medium'}],
+                                  'beats': [{'at': 0.4, 'do': 'gesture', 'kind': 'open', 'dur': 1.2},
+                                            {'at': 2.4, 'do': 'gesture', 'kind': 'open', 'dur': 1.2},
+                                            {'at': 4.2, 'do': 'point', 'target': 'camera', 'dur': 0.8},
+                                            {'at': 4.4, 'do': 'shake_head', 'dur': 0.8}]})
+        self.assertTrue(checks['passed'], (checks.get('body_problems'), checks['shots']))
+        moves = [m for m in checks['moves'] if m['do'] in ('gesture', 'point')]
+        self.assertEqual([m['do'] for m in moves], ['gesture', 'gesture', 'point'])
+        for m in moves:
+            self.assertGreaterEqual(m['chest_turn_deg'], 1.0, m)
+        self.assertNotEqual(moves[0]['sides_differ_m'], moves[1]['sides_differ_m'])
+        self.assertGreater(checks['face']['hat']['sway_deg'], 1.0)          # the top swings when the head shakes
 
     def test_no_hat_no_hat_numbers(self):
         checks, _ = self.compile({'cast': [{'id': 'a'}], 'shots': [{'id': 'A', 'dur': 0.5, 'type': 'closeup'}]})

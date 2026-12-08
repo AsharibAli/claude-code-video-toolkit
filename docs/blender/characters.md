@@ -440,6 +440,73 @@ What could be better: the proof scripts (tiled stills, close cameras on a hand o
 in a project folder and are not yet tools in the toolkit; the fit still wants its joints read off a still by hand;
 and two characters is the least that shows a tuned number, where three of different builds would show more.
 
+### A round on "jaggy" and "stiff" (December 2026)
+
+A film's first viewer said the character looked a bit jaggy and moved stiffly. What that turned out to be, in
+the order it was found:
+
+- **Rule the render out first, and cheaply.** One close still at 32, 64 and 128 samples differed by under half
+  a grey level, so it was not sampling. The same still at twice the size showed the beard's edge as steps the
+  size of a texel: paint. Do this before touching a rig.
+- **Dark patches on a jumper were dents, not shading.** Turning off the metal map, the normal map, the gloss,
+  ray tracing and shadows one at a time left the patches where they were. A clay render (one grey material) of
+  the model at rest was smooth; the same render in the seated pose was dented across the chest, with a ridge
+  where the arm's weight ended and a torn collar. So: render in clay at rest and posed before blaming a
+  material. Then take one bone's pull away at a time (zero its vertex group, give the weight to the spine) and
+  measure: without the arms the chest was clean.
+- **The cause: an arm's weight reached half way across the chest.** The fit keeps an arm's weights inside a
+  tube round its bone, and in an A-pose the chest's front and back lie inside that tube for a hand's breadth in
+  from the armpit. Arms brought down to a lap (70 degrees from the A-pose) took the chest in with them, and so
+  do arms that hang at the sides. `"arm_on_chest": 0.25` in a fit ends an arm's pull that share of a sleeve's
+  thickness in from the shoulder joint (off unless given). On the seated test the film's fit read 19 degrees
+  on the new measure and a fit with the cut 4.5; Mara went from 13 to 7.
+- **The measure is `skin.dent_deg`**: the trunk's faces between the shoulders, with the trunk's own turn as a
+  whole fitted and taken out, and the mean angle their normals have turned from the shape the model was made
+  in. Under 8 looked clean in clay and in the film's light. A count of edges folded over 15 degrees was tried
+  first and stayed at 10 to 12% for every fit, good and bad: a generated mesh is full of short edges that fold
+  a little. Check a new measure against pictures of a good and a bad fit before trusting it.
+- **It is reported and not failed, and the cut is off by default, because the cut tears an armpit.** With the
+  chest held by the spine the fold is a few dozen edges at the back of the armpit. Seated, the author's body
+  reads 4.4 on the stretch check when an arm swings out to point (limit 4.0; the film's fit 3.98). Standing
+  with the arms down, the fixtures read 5.0 to 6.3 and six tests failed, so the default went back to no cut,
+  where every fit reads 12 to 19 degrees of dent and passes the stretch check. Three ways of moving the cut (an
+  angle from the joint, the arm's own inner side, a wider blend) each gave back the dent or more stretch, and
+  more rounds of `armpit_blend` changed nothing. Use the cut for a seated film whose shots you have looked
+  at, with `"armpit_blend": -0.06` and `--force`. The work left is a blend at the armpit that folds without
+  tearing; the 99.9th percentile is 95 edges on this mesh and the two cuffs and the seated hem are 75 of them
+  in every seated shot, so easing those would also give room.
+- **Smoothing weights by distance did not help and cost a cuff.** Weights are smoothed by rounds over the
+  mesh's edges, which is uneven on a mesh reduced with its seams held. Smoothing by distance instead left the
+  chest as dented (the dent was the arm's reach, not the smoothing) and blurred the cuffs (stretch 4.0 to
+  5.7). Round the shoulders only, it bridged the armpit's fold, where the arm's underside and the flank face
+  the same way a centimetre apart, and stretch went to 9.6. Distance smoothing is right where the surface is
+  one sheet: the join of head and collar (`clothes.join`, 18 mm) lost its teeth with it.
+- **A beard's edge was a saw because a mask was a yes or no per texel**, and where gaps were closed (`fill`)
+  the closing was a square. A rule now redraws its outline as a smooth line (`"edge"`, 2 texels; 0 for the
+  old behaviour) and ends over 2 cm of height where `above` or `below` cuts it. A part cut off face by face
+  ended in teeth the shape of the mesh's triangles.
+- **Pale rivets on glasses catch every lamp**: two pure white dots in each close shot. They are dull steel now.
+
+Stiff was four things, and none of them was a pop or a hard start (those had been measured and were clean):
+
+- **An arm moved on a body that did not.** A gesture or a point now takes the chest with it: a turn and a
+  lean toward the hand, a dip the other way two frames before, a little past the mark on arrival, easing off
+  through the hold and home after the hand. It is keyed on a control of its own (`sway`, between the breath
+  and the spine), so it adds to a lean or a look and keys over neither. Keep the forward lean small: the chest
+  carries both arms, and a hand resting in a lap went 3 cm into Mara's thigh at 2 degrees. The check:
+  each gesture and point is in `checks.json` `moves` with `chest_turn_deg`, and under half a degree fails.
+- **Every gesture was the same.** How far out, how high and where its beat falls are drawn per gesture from
+  who it is and when it starts, and the hand drifts out and up a little through the hold (down, it ended 3 cm into a table beside a lecturer).
+- **A head stopped on the frame it arrived.** A look that turns the head more than 10 degrees now arrives up
+  to 3 degrees past, tips with it and settles over half a second.
+- **Idle was one slow rock.** The breath also drifts to the side and round, at 5.3 and 7.9 seconds against the
+  rock's 3.4, so the three do not come round together. Not at a desk: the chest carries the hands, and
+  typing hands drifted 3 cm into the laptop (the clay cast's walk-in test caught it). A Santa hat's top trails the head as a damped spring
+  (`sway_hat`, run for every hat): its top half bends on a hook, the bobble with it.
+
+Before and after are judged on one 10 second spec (a look, a line, two gestures, a point) run on two bodies
+and played, not on frame strips: strips show pose and timing and hide feel.
+
 ## Refining a character: a review sheet against the photos
 
 A fitted character that passes every check can still not read as the person, and the person often cannot say
@@ -488,6 +555,8 @@ What the fit file takes for it:
   colour on skin, and darkened as dots it reads as pepper. Rules paint in the order given and none repaints
   what an earlier one moved, so the small part goes first (the grey of a chin before the beard round it; the
   other way round the beard's fill swallowed the grey). Every rule's patch is read before any rule paints.
+  `edge` (2 texels unless given) redraws the part's outline as a smooth line, and a rule with `above` or
+  `below` ends over 2 cm of height, not on a line of triangles.
   Pick `to` from the photo, a little lighter than it measures: the film's light and grading darken it again.
 - **`"lid": 0.3`** in `face` rests the upper lids over that share of the eye. The rig's eyes are wide open at
   rest, which on a face with hooded eyes reads as startled; the lids go right up for `shocked` and come back.

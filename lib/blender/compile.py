@@ -989,7 +989,9 @@ def build(spec, args):
         # ("clock": where this spec starts on a longer film's timeline, in seconds: clips made from several
         # specs then breathe in step, and join without a jump)
         period = 2 * kit.n(3.4 * 12)
-        p.breathe(1 - int(round(float(spec.get("clock", 0.0)) * fps)) % period, tl.frames)
+        clock = int(round(float(spec.get("clock", 0.0)) * fps))
+        p.breathe(1 - clock % period, tl.frames, clock=clock)
+        p.sway_hat(1, tl.frames)
 
     # cameras last, so the solver checks them against the finished acting
     reports, cams = [], []
@@ -1174,6 +1176,11 @@ def main():
                             f'{(sunk_in["frame"] - 1) / tl.fps:.2f} s')
     if getattr(kit, "moves", None):  # each posture verb: do its parts start and stop together, are the sides the same
         checks["moves"] = kit.moves
+        for m in kit.moves:  # (an arm that gestures or points on a chest that does not move is a machine's)
+            if m["do"] in ("gesture", "point") and m.get("chest_turn_deg", 9) < 0.5:
+                checks["passed"] = False
+                problems.append(f'the {m["do"]} at {m["t"]:.2f} s moves an arm and nothing else: the chest turns '
+                                f'{m["chest_turn_deg"]} degrees in it (under half a degree is a locked body)')
     if problems:  # in words, for the person or agent reading the check
         checks["body_problems"] = problems
     face = getattr(kit, "face", None)
@@ -1239,6 +1246,9 @@ def main():
         if skin["stretch"] > SKIN_LIMITS["stretch"]:
             said_skin.append(f'the skin stretches {skin["stretch"]:.1f}x at {(skin["frame"] - 1) / tl.fps:.2f} s: '
                              f'the fit\'s weights pull vertices apart')
+        # (skin["dent_deg"], how far the trunk's clothes are pulled out of shape, is reported and not yet failed:
+        # every fit made before "arm_on_chest" reads 12 to 19, and the cut that brings it under 8 tears an armpit
+        # when the arms hang. See docs/blender/characters.md, the round on "jaggy")
         if said_skin:
             checks["passed"] = False
             checks["body_problems"] = checks.get("body_problems", []) + said_skin
