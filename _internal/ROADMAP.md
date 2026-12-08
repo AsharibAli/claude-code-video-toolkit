@@ -129,6 +129,10 @@ templates for two people. Not yet: motion capture clips as verbs.
   every phrase in `public/audio/scenes/` (or `<id>/` in a series) has its captions and a place in `timing.json`,
   that each scene in the episode has narration, the assets the episode names, and then run `--layout` on the
   episode's compositions. Found on a sample tutorial series, which had only layout and render QC.
+- [ ] **`qc.py --render` reports stopped motion a region at a time.** Holds in different regions that overlap in
+  time are joined into one warning, so a slide that changes every second can read as "13.8s" of stopped motion.
+  Report each region's own longest hold, or only warn when one region holds past the limit. Found on a three
+  minute film with slides beside a talking circle.
 - [ ] Qwen3-TTS as the default voiceover provider instead of ElevenLabs.
 - [ ] Publish destinations beyond YouTube (LinkedIn, X, an R2 CDN).
 - [ ] Multi-format output (WebM, GIF).
