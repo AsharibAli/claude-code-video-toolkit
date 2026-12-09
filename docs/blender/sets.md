@@ -230,6 +230,9 @@ it was) changes three things and no layout, so every camera of an earlier film s
 - **Light from the lamps you can see.** The floor lamp, table lamp and sconces are brighter and cast shadows; the
   three lights on the sitter and the fill off the ceiling are turned down. A light's share is applied as the light
   is made (`LIGHT_SHARE`), because a dark room keys every light from the energy it had then.
+- **What it costs.** A 1080p frame of the rich room takes about 3.5 s where the flat room took 2.5 (EEVEE, 32
+  samples, an M-series laptop). Shadow jitter on the lamps took that to 8 s and the picture looked the same, so it
+  is off. Time one frame with each setting turned down in turn before a long render: the cost was in one switch.
 - **Soft seats** (`lib/blender/upholstery.py`): the sofa is three seats of rounded cushions with piping, scaled to
   the room, and two armchairs stand by it (`"armchairs": false` leaves them out; the left one goes when a chart is
   set, since the presents stand there). The old sofa was never scaled with the room: its seat was 0.6 wide under

@@ -148,12 +148,8 @@ class DrawingRoom(Fireside):
     def _lamp(self, name, kind, at, watts, c, size=0.1, aim=None, shadow=True):
         if getattr(self, "rich", False):
             watts, shadow = watts * self.LIGHT_SHARE.get(name, 1.0), shadow or name in self.CASTS
-        o = super()._lamp(name, kind, at, watts, c, size, aim, shadow)
-        if getattr(self, "rich", False):
-            for a, v in (("use_shadow_jitter", True), ("shadow_jitter_overblur", 10.0)):  # (soft-edged shadows)
-                if hasattr(o.data, a):
-                    setattr(o.data, a, v)
-        return o
+        # (no shadow jitter: it more than doubled a frame's time, 8.0 s against 3.5, for a picture that looked the same)
+        return super()._lamp(name, kind, at, watts, c, size, aim, shadow)
 
     PLACES = ("mantel", "sideboard", "table", "rug", "sofa", "armchair")
 
