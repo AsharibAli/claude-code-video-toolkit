@@ -116,7 +116,7 @@ class Creature:
         ears = sum((self.weights[k] for k in self.weights if k.startswith("ear")), np.zeros(len(P)))
         if "head" in self.weights:
             self.weights["head"] = np.clip(self.weights["head"] - ears, 0, 1)
-        self.weights["body"] = np.clip(1 - sum(self.weights.values()), 0, 1)
+        self.weights["body"] = np.clip(np.ones(len(P)) - sum(self.weights.values(), np.zeros(len(P))), 0, 1)
 
     def _rig(self):
         mesh = self.mesh

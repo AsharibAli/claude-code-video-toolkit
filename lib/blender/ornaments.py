@@ -154,7 +154,7 @@ def model(parent, loc, path, height: float = 0.3, turn: float = 0.0, rough: floa
                     if b and not b.inputs["Roughness"].is_linked:
                         b.inputs["Roughness"].default_value = rough
     if alive:
-        marks = {k_: v for k_, v in alive.items() if k_ in creature.MARKS}
+        marks = {k_: v for k_, v in alive.items() if k_ not in ("looks", "seed")}   # (a point it has not got is named)
         creatures[root.name] = creature.alive(body, marks, to_mesh, int(alive.get("seed", 0)))
     return root
 

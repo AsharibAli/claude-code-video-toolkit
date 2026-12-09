@@ -1039,6 +1039,31 @@ class BlenderCheckTests(unittest.TestCase):
                 self.compile({**spec, **bad})
             self.assertIn(said, str(ctx.exception))
 
+    def test_a_living_room_takes_ornaments_and_a_sitting_model_that_is_alive(self):
+        """The rich living room with things stood in it: a clock, a pint and a laptop on the table, and a model on
+        the sofa made alive from points named on it (a person's model stands in for a pet: the code only needs a
+        neck, a head, eyes and a chest). A look at the sitter is keyed. A file that is not there, a place the
+        room has not got and a point a living model has not got are each named."""
+        glb = str(ROOT / 'tests' / 'fixtures' / 'blender-fitted' / 'mara.glb')
+        alive = {'neck': [0.0, 0.0, 0.83], 'head': [0.0, 0.0, 0.92], 'chest': [0.0, 0.0, 0.7], 'eye': 0.012,
+                 'eyes': [[-0.03, -0.08, 0.93], [0.03, -0.08, 0.93]], 'looks': [{'at': 0.5, 'to': 'sitter', 'for': 0.5}]}
+        room = {'kind': 'drawing_room', 'walls': True, 'chair': {'at': {'board': [960, 3.05]}, 'facing': 180}}
+        things = [{'clock': True, 'x': -0.5}, {'pint': 0.5, 'on': 'table', 'x': 0.3}, {'laptop': True, 'on': 'table'},
+                  {'model': glb, 'on': 'sofa', 'height': 0.4, 'alive': alive}]
+        spec = {'fps': 30, 'set': {**room, 'ornaments': things},
+                'cast': [{'id': 'dev', 'posture': 'sit', 'at': {'board': [960, 3.05]}, 'facing': 180}],
+                'shots': [{'id': 'A', 'dur': 2.0, 'type': 'fixed', 'cam': {'hall': [-1.9, 0.9, 1.15]},
+                           'aim': {'hall': [-0.1, 3.05, 1.1]}, 'lens': 35}], 'beats': []}
+        checks, _ = self.compile(spec)
+        self.assertFalse(checks.get('body_problems'), checks.get('body_problems'))
+        for bad, said in (([{'photo': 'no-such.jpg'}], 'photo not found'),
+                          ([{'clock': True, 'on': 'piano'}], 'mantel, sideboard, table'),
+                          ([{'model': glb, 'alive': {'paws': [0, 0, 0]}}], 'neck, head, eyes'),
+                          ([{'lamp': True}], 'a "pint" or a "laptop"')):
+            with self.assertRaises(RuntimeError) as ctx:
+                self.compile({**spec, 'set': {**room, 'ornaments': bad}})
+            self.assertIn(said, str(ctx.exception))
+
     def test_a_fireside_at_christmas_is_come_into_from_the_dark(self):
         """The second room with a board, dressed for Christmas and dark: a door in the side wall, three stamps of
         the feet inside it, one press of the switch, the fairy lights string by string up the tree, the star, the
