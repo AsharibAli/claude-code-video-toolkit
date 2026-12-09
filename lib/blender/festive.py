@@ -431,13 +431,15 @@ def presents(parent, loc, count=5, palette=None, seed=1, spread=0.7) -> Prop:
         g = empty("festive_present", prop.root, (at[0], at[1], z), (0, 0, rng.uniform(-0.6, 0.6)))
         if reach:
             placed.append((at[0], at[1], reach, z + h, w, d))
-        _add(prop, box("festive_present_box", (w, d, h), papers[paper], g, (0, 0, h / 2), bevel=0.012))
+        lift = 0.0007 * (i + 1)
+        # (each box a hair higher than the last: undersides in one plane are read as faces that will flicker)
+        _add(prop, box("festive_present_box", (w, d, h), papers[paper], g, (0, 0, h / 2 + lift), bevel=0.012))
         band = min(w, d) * 0.16
         # (each ribbon a little taller than the one it crosses and than every other present's: two faces in one
         # plane take turns being drawn, the tops where two ribbons cross and the undersides of any two presents)
         over = 0.006 + 0.0012 * i
-        _add(prop, box("festive_present_ribbon", (band, d + 0.006, h + over), ribbons[tie], g, (0, 0, h / 2), bevel=0.002))
-        _add(prop, box("festive_present_ribbon", (w + 0.006, band, h + over + 0.0006), ribbons[tie], g, (0, 0, h / 2), bevel=0.002))
+        _add(prop, box("festive_present_ribbon", (band, d + 0.006, h + over), ribbons[tie], g, (0, 0, h / 2 + lift), bevel=0.002))
+        _add(prop, box("festive_present_ribbon", (w + 0.006, band, h + over + 0.0006), ribbons[tie], g, (0, 0, h / 2 + lift), bevel=0.002))
         bm = bmesh.new()
         _bow(bm, min(w, d) * 0.62, tails=False)
         _add(prop, mesh_obj("festive_present_bow", bm, ribbons[tie], g, (0, 0, h + min(w, d) * 0.07),
