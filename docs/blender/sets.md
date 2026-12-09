@@ -341,6 +341,12 @@ so a fix renders one shot again, and ffmpeg joins them with the voice and the so
   steps, shows a word a few frames out.
 - **A fitted seat is fitted.** A wider, softer sofa cushion failed "body 3 cm into the seat". The sofa is built
   round the fireside chair's own seat box.
+- **`--skip-check` needs a check of that spec, and a stopped render throws it away.** The shot list a render
+  reads is `checks.json` in its own out folder, so each of the three specs wants a `check` of its own before a
+  render with `--skip-check`: a check of the room spec is no use to the other two. A render also deletes
+  `checks.json` as it starts and writes it again at the end, so a render that is stopped has none, and the next
+  one must check again. For a long unattended run, leave `--skip-check` off and pass `--force`: the check costs
+  one more build and the run cannot stop on a missing file.
 - **A point's aim wants `out` of 0 or more.** An aim behind the board's wall gave a camera that looked the wrong
   way.
 
