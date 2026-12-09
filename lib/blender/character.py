@@ -136,6 +136,7 @@ class ClayPerson:
         # used only while the figure stands with its arms down (a chest that turns under a hand held on a table,
         # a glass or a board drags the hand off it); `chest=` on a look_at call is used whatever the pose
         self.look_chest = float(look.get("look_chest", 0.0))
+        self.breath_by = float(look.get("breath", 1.0))  # how deep a fitted body's chest breathes (0: the rock only)
         self.rng = random.Random(look["seed"])
         self.shape_rng = random.Random(look["seed"] * 7919 + 1)  # geometry draws: never disturbs the acting's
         self.move_rng = random.Random(look["seed"] * 104729 + 7)  # how a posture verb varies: its own draws too
@@ -160,6 +161,7 @@ class ClayPerson:
         self.touches: list[dict] = []  # each time a hand was put on something: how far off it was
         self.lid_open = fitted_face.LID_OPEN  # where the lids rest (a fitted face with hooded eyes rests them lower)
         self.moves: list[tuple] = []   # each posture verb's stretch (verb, first frame, last), for how_it_moves
+        self.looks: list[tuple] = []   # each look that turned the head (first frame, last), for how_it_looks
         self.walks: list[tuple] = []   # each walk (first frame, last, curved or not), for walk_report
         self.grips: list[dict] = []    # each time a hand with fingers held something: how open it still was
         self.posture, self.at, self.yaw, self.arm_pose = "sit", Vector((0, 0)), 0.0, "type"
@@ -363,6 +365,10 @@ class ClayPerson:
         bone("neck", P("neckb"), P("necktop"))
         for sd in "LR":
             bone("upper." + sd, P("sh" + sd), P("el" + sd), "spine")
+            if a_pose and "shoulder." + sd in body.vertex_groups:
+                # (a fit with "arm_twist": the cap of the sleeve is on a bone that swings to the elbow and never
+                # turns about its own length, so the upper arm's turn is spread down the arm, fit_model.arm_twist)
+                bone("shoulder." + sd, P("sh" + sd), P("el" + sd), "spine")
             bone("fore." + sd, P("el" + sd), P("wr" + sd), "upper." + sd, True)
             bone("hand." + sd, P("wr" + sd), P("tip" + sd), "fore." + sd, True)
             bone("thigh." + sd, P("hip" + sd), P("kn" + sd), "hips")
@@ -413,6 +419,9 @@ class ClayPerson:
             c = pb[bn].constraints.new("CHILD_OF")
             c.target, c.inverse_matrix = ctl, ctl.matrix_world.inverted()
         for s, sd in ((1, "L"), (-1, "R")):
+            if "shoulder." + sd in pb:
+                c = pb["shoulder." + sd].constraints.new("DAMPED_TRACK")
+                c.target, c.subtarget, c.track_axis = rig, "fore." + sd, "TRACK_Y"
             c = pb["fore." + sd].constraints.new("IK")
             c.target, c.pole_target, c.chain_count, c.pole_angle = self.hand_t[s], self.pole_t[s], 2, R(90)
             if a_pose:  # (the targets, at the resting wrist and behind the resting elbow, are keyed after this)
@@ -488,6 +497,16 @@ class ClayPerson:
                     b = pb[f"{f['name']}.{part}.{sd}"]
                     b.rotation_mode = "QUATERNION"
                     f["axes"].append((b, self.rig.data.bones[b.name].matrix_local.to_3x3().transposed() @ axis))
+                if f["name"] != "thumb":
+                    # how far the finger is bent at its middle joint as it was made, and about what: a
+                    # generated hand comes cupped (40 degrees on one body, 20 on another), and an "open" hand
+                    # that leaves the fingers as made is a claw on the first. Open takes the bend out
+                    a_, b_ = (self.rig.data.bones[f"{f['name']}.{part}.{sd}"] for part in "ab")
+                    da, db = (a_.tail_local - a_.head_local).normalized(), (b_.tail_local - b_.head_local).normalized()
+                    bend = da.angle(db, 0.0)
+                    if bend > R(self.OPEN_BEND) and da.cross(db).length > 1e-6:
+                        f["unbend"] = (b_.matrix_local.to_3x3().transposed() @ da.cross(db).normalized(),
+                                       R(self.OPEN_BEND) - bend)
             # a generated hand can come with its fingers fanned wide apart (it was asked for, so the fingers
             # would be separate): on such a hand each finger is swung back in about the palm's normal, in
             # every shape, until the outermost is FAN degrees off the hand's line, so the hand rests like a
@@ -510,6 +529,7 @@ class ClayPerson:
                                     fans[f["name"]] * (1 - R(self.FAN) / worst))
             self._fingers_key(s, 1, "relaxed")
 
+    OPEN_BEND = 10.0  # degrees an open hand's fingers stay bent at the middle joint (dead straight is a glove)
     FAN = 9.0  # degrees the outermost finger may point off the hand's line at rest, on a hand that is brought in
     FAN_WIDE = 18.0  # a hand whose outermost finger is further off than this was made fanned, and is brought in
 
@@ -532,6 +552,8 @@ class ClayPerson:
                     q = Quaternion(finger["out"][0], finger["out"][1] * out) @ q
                 if i == 0 and "fan" in finger:
                     q = Quaternion(*finger["fan"]) @ q
+                if i == 1 and shape == "open" and "unbend" in finger:
+                    q = Quaternion(*finger["unbend"]) @ q
                 bone.rotation_quaternion = q
                 bones.append(bone)
         return bones
@@ -1859,7 +1881,7 @@ class ClayPerson:
     def _arm_mask(self):
         """Which of the body's vertices belong to an arm or a hand (the rest is torso, head and legs)."""
         if getattr(self, "arm_mask", None) is None:
-            arm = ("upper", "fore", "hand", "thumb", "index", "middle", "ring", "little")
+            arm = ("shoulder", "upper", "fore", "hand", "thumb", "index", "middle", "ring", "little")
             groups = {g.index for g in self.body.vertex_groups if g.name.split(".")[0] in arm}
             self.arm_mask = np.zeros(len(self.body.data.vertices), dtype=bool)
             for v in self.body.data.vertices:
@@ -3544,6 +3566,10 @@ class ClayPerson:
         tris, trunk, faces = self._dent_setup(rest, on_head)
         worst, at = 0.0, None
         dent = (0.0, 0.0, None)
+        cap_turn = 0.0  # the most the cap of a sleeve is turned about the arm's own length (see _cap_turn)
+        breath = getattr(self, "_breath_kb", None) or None
+        if breath is not None:  # (the breath is meant to change the chest's shape: the dent is the arms' pull alone)
+            breath.mute = True
         for f in frames:
             sc.frame_set(f)
             ev = self.body.evaluated_get(bpy.context.evaluated_depsgraph_get())
@@ -3553,6 +3579,7 @@ class ClayPerson:
             ev.to_mesh_clear()
             co = co.reshape(-1, 3)
             ratio = float(np.percentile(np.linalg.norm(co[ed[:, 0]] - co[ed[:, 1]], axis=1) / length, 99.9))
+            cap_turn = max(cap_turn, self._cap_turn())
             if ratio > worst:
                 worst, at = ratio, f
             if trunk.any():
@@ -3572,7 +3599,26 @@ class ClayPerson:
         if twist:  # (measured only where a hand's roll was free: a gesture or a point)
             out["wrist_twist"] = {("L" if s > 0 else "R"): list(v) for s, v in sorted(twist.items(), reverse=True)}
             out["twist_held"] = {("L" if s > 0 else "R"): len(v) for s, v in sorted(self.twisted.items(), reverse=True)}
+        out["cap_turn_deg"] = round(cap_turn, 1)
+        if breath is not None:
+            breath.mute = False
         return out
+
+    def _cap_turn(self) -> float:
+        """How far the bone that carries the top of a sleeve is turned about its own length from the way it was
+        made, now (degrees, the worse side). With a fit's `shoulder` bones it is 0; without, hands in a lap
+        turn it 70 to 105, and the shoulder reads as a ball with a corner over it."""
+        worst = 0.0
+        pb, bones = self.rig.pose.bones, self.rig.data.bones
+        for sd in "LR":
+            name = ("shoulder." if "shoulder." + sd in pb else "upper.") + sd
+            b, p = bones[name], pb[name]
+            rest = (b.parent.matrix_local.inverted() @ b.matrix_local).to_quaternion()
+            now = (p.parent.matrix.inverted() @ p.matrix).to_quaternion()
+            d = rest.inverted() @ now  # (in the bone's own frame, whose length is y)
+            turn = abs(math.degrees(2 * math.atan2(d.y, d.w)))
+            worst = max(worst, min(turn, 360 - turn))
+        return worst
 
     def _dent_setup(self, rest, on_head):
         """For skin_report's dent measure: the body's triangles, which of them are the trunk's front and back
@@ -3623,6 +3669,14 @@ class ClayPerson:
         for i, f in enumerate(range(f0, f1 + half, half)):
             br.rotation_euler[0] = R(pitch if i % 2 else -pitch * 0.4)
             br.keyframe_insert("rotation_euler", index=0, frame=f)
+        kb = self._breath_key()
+        if kb is not None:  # (a fitted body's chest fills as it rocks back and empties as it comes forward)
+            for i, f in enumerate(range(f0, f1 + half, half)):
+                kb.value = 0.0 if i % 2 else 1.0
+                kb.keyframe_insert("value", frame=f)
+                if self.table is None:  # (and the shoulders and head ride up on it, 4 mm: not with hands on a desk)
+                    br.location[2] = 0.0 if i % 2 else 0.004 * self.breath_by
+                    br.keyframe_insert("location", index=2, frame=f)
         if self.table is not None:
             return  # (at a desk the hands lie on it or on the keys, and the chest carries them: drifting to the
             #          side, typing hands slid 3 cm into the laptop)
@@ -3631,6 +3685,63 @@ class ClayPerson:
             for i, f in enumerate(range(1 - clock % (2 * half), f1 + half, half)):
                 br.rotation_euler[index] = R(most if i % 2 else -most)
                 br.keyframe_insert("rotation_euler", index=index, frame=f)
+
+    BREATH = 0.011  # metres the front of a fitted body's chest comes out on a breath in, at `breath` 1
+
+    def _breath_key(self):
+        """A fitted body's breath as a shape of its mesh (None for the clay cast, or with `breath` 0): the chest
+        between the waist and the collar comes out, the front most, the sides and back less, and lifts over
+        half as far (from in front it is the lift and the width that show). Each vertex moves by its weight on the spine, so the arms, the head and the legs stay
+        where the rig has them and the shoulders' blend carries it into the sleeves. The rock of the torso
+        alone moves the whole body as one piece, which reads as swaying, not breathing."""
+        if getattr(self, "_breath_kb", False) is not False:
+            return self._breath_kb
+        self._breath_kb = None
+        if not self.desc.get("model") or self.breath_by <= 0 or "joints" not in self.body.keys():
+            return None
+        me = self.body.data
+        if "spine" not in self.body.vertex_groups:
+            return None
+        joints = json.loads(self.body["joints"])
+        top, low = joints["shL"][2], joints["hipL"][2]
+        tall = top - low
+        if tall <= 0:
+            return None
+        count = len(me.vertices)
+        co = np.empty(count * 3, dtype=np.float32)
+        me.vertices.foreach_get("co", co)
+        co = co.reshape(-1, 3)
+        spine = self.body.vertex_groups["spine"].index
+        w = np.zeros(count, dtype=np.float32)
+        for v in me.vertices:
+            for g in v.groups:
+                if g.group == spine:
+                    w[v.index] = g.weight
+        # how much of the breath a height gets: none at 0.3 of the way up the trunk, all of it at 0.75, none
+        # again a little over the shoulders (the collar stays round the neck)
+        t = (co[:, 2] - low) / tall
+        g = np.where(t < 0.75, np.clip((t - 0.3) / 0.45, 0, 1), np.clip((1.12 - t) / 0.37, 0, 1))
+        g = g * g * (3 - 2 * g) * w
+        if not (g > 0.05).any():
+            return None
+        mid = co[g > 0.05][:, :2].mean(axis=0)
+        out = co[:, :2] - mid
+        out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-6)
+        out[:, 0] *= 0.6                        # the sides less than the front
+        out[:, 1] *= np.where(out[:, 1] < 0, 1.0, 0.4)  # (they face -y) the back less again
+        scale = float(np.median(self.body.matrix_world.to_scale()))
+        amp = self.BREATH * self.breath_by / max(scale, 1e-6)
+        move = np.zeros_like(co)
+        move[:, :2] = out * (amp * g)[:, None]
+        move[:, 2] = 0.6 * amp * g
+        if not me.shape_keys:
+            self.body.shape_key_add(name="Basis")
+        kb = self.body.shape_key_add(name="breath")
+        kb.data.foreach_set("co", (co + move).ravel())
+        kb.value = 0.0
+        self.breath_mm = round(1000 * float(np.linalg.norm(move, axis=1).max()) * scale, 1)
+        self._breath_kb = kb
+        return kb
 
     def sway_hat(self, f0: int, f1: int, period: float = 0.42, damping: float = 0.38, most: float = 16.0) -> dict | None:
         """A Santa hat's top trails the head from f0 to f1: the head's path is read, a point at the bobble
@@ -3766,15 +3877,26 @@ class ClayPerson:
         # the head turns most of the way to what it looks at and bows to look down, but it barely tips back to
         # look up: the eyes do that (a chin lifted at the lens reads as looking down the nose)
         neck_yaw, neck_pitch = max(-60, min(60, yaw * 0.8)), max(-6, min(30, pitch * (0.8 if pitch > 0 else 0.25)))
-        was_yaw = math.degrees(self.neck.rotation_euler.z)
+        was_yaw, was_pitch = math.degrees(self.neck.rotation_euler.z), self.neck_pitch
         for f in [f for f in getattr(self, "_neck_settle", []) if f > f0]:  # (a new look ends the last one's settle)
             try:
                 self.neck.keyframe_delete("rotation_euler", frame=f)
             except RuntimeError:
                 pass
         self._neck_settle = []
-        self._set_neck(f0, f1, neck_pitch, neck_yaw)
-        self.glance(f0, f1, yaw - neck_yaw, pitch - neck_pitch)
+        # The eyes go first: in an eighth of a second they are on the new thing (as far as eyes turn), the head
+        # starts two frames after them and, as it comes round, the eyes give the turn back until they sit
+        # where the look ends. Eyes that ride round with the head are a doll's, and it was the first thing a
+        # viewer called stiff. Only on a turn of the head worth the name, with the time to see it.
+        lead = n(3) if max(abs(neck_yaw - was_yaw), abs(neck_pitch - was_pitch)) > 10 and f1 - f0 >= n(6) else 0
+        if lead:
+            self.glance(f0, f0 + lead, yaw - was_yaw, pitch - was_pitch)
+            self._set_neck(f0 + n(2), f1, neck_pitch, neck_yaw)
+            self.glance(f0 + lead, f1, yaw - neck_yaw, pitch - neck_pitch)
+            self.looks.append((f0, f1))
+        else:
+            self._set_neck(f0, f1, neck_pitch, neck_yaw)
+            self.glance(f0, f1, yaw - neck_yaw, pitch - neck_pitch)
         # A head that turns a long way arrives a little past the mark, tips with it and comes back: stopped
         # dead on the frame it arrives, a turn is a camera's pan, not a head's.
         turn = neck_yaw - was_yaw
@@ -4185,6 +4307,32 @@ class ClayPerson:
                 b += 1
             out["through"].update(first=run_of[a], last=run_of[b])
         return out
+
+    def how_it_looks(self, f0: int, f1: int) -> dict:
+        """Whether the eyes led a turn of the head from f0 to f1: how far the head turned (degrees, the larger
+        of side to side and up and down), and the share of the whole change in where the eyes point that was
+        done by the frame the head was half way (`eyes_ahead`: 0.5 is eyes that ride with the head, a doll's;
+        0.7 and over is eyes that went first). Read from the neck and the pupils as they are keyed."""
+        sc = bpy.context.scene
+
+        def at(f):
+            sc.frame_set(f)
+            e = self.neck.rotation_euler
+            p = self.pupils[1].location
+            eye = (math.degrees(math.asin(max(-1, min(1, p.x / 0.05)))),
+                   math.degrees(math.asin(max(-1, min(1, -(p.z + 0.012) / 0.05)))))
+            return (math.degrees(e.z), math.degrees(e.x)), eye
+
+        (h0, e0), (h1, e1) = at(f0), at(f1)
+        axis = 0 if abs(h1[0] - h0[0]) >= abs(h1[1] - h0[1]) else 1
+        turn, whole = h1[axis] - h0[axis], (h1[axis] + e1[axis]) - (h0[axis] + e0[axis])
+        ahead = 1.0
+        for f in range(f0, f1 + 1):
+            h, e = at(f)
+            if abs(h[axis] - h0[axis]) >= 0.5 * abs(turn):
+                ahead = ((h[axis] + e[axis]) - (h0[axis] + e0[axis])) / whole if abs(whole) > 1e-6 else 1.0
+                break
+        return {"head_turn_deg": round(abs(turn), 1), "eyes_ahead": round(ahead, 2)}
 
     def how_it_moves(self, f0: int, f1: int) -> dict:
         """What makes a move look like a machine's, measured over a stretch: the pelvis, chest, head, hands and

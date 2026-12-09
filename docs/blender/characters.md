@@ -512,6 +512,22 @@ the order it was found:
   old behaviour) and ends over 2 cm of height where `above` or `below` cuts it. A part cut off face by face
   ended in teeth the shape of the mesh's triangles.
 - **Pale rivets on glasses catch every lamp**: two pure white dots in each close shot. They are dull steel now.
+- **A shoulder that read as a ball was the upper arm's turn, all of it at the joint.** After the blend the
+  first viewer circled one shoulder: a flat slope from the collar, a corner, then an arm ballooning out under
+  it. The arm had barely swung from the pose it was made in (24 degrees from straight down to 19). What it
+  had done was turn about its own length, 105 degrees on one body and 70 on the other, because hands in a
+  lap need the elbow's hinge to face the other way. With one bone from shoulder to elbow the whole turn is
+  at the shoulder joint, so the cap of the sleeve spins under the collar and its top comes round to the
+  front. A fit now splits each upper arm's weight in two (`"arm_twist"`, on by default): a `shoulder` group
+  on a bone the rig aims at the elbow and never turns, with all of the weight at the joint and none by 0.8
+  of the way down, and the `upper` group with the rest, so the turn comes in between 0.15 and 0.8 of the
+  upper arm. Not to 0.95: the back of a thick sleeve's elbow then kept a share of the shoulder's bone, sat
+  2 mm lower, and an arm coming home past a table's corner went from 2.8 cm into it to 3.0, over the limit.
+  The elbow belongs to the bone the forearm hinges on. Dual quaternion skinning blends a turn along a tube cleanly. The shoulders came out round, the
+  dent fell from 4.9 to 2.7 and from 7.0 to 6.5, and stretch did not move. The measure is
+  `skin.cap_turn_deg`, 0 with the bone and 70 to 105 without. How to find it: measure each arm bone's
+  turn about its own length apart from its swing before touching weights. A lump in a pose with little
+  swing is a turn.
 
 Stiff was four things, and none of them was a pop or a hard start (those had been measured and were clean):
 
@@ -529,6 +545,35 @@ Stiff was four things, and none of them was a pop or a hard start (those had bee
   rock's 3.4, so the three do not come round together. Not at a desk: the chest carries the hands, and
   typing hands drifted 3 cm into the laptop (the clay cast's walk-in test caught it). A Santa hat's top trails the head as a damped spring
   (`sway_hat`, run for every hat): its top half bends on a hook, the bobble with it.
+
+A second round took three more from the first viewer's notes on the clips, and found a fourth on the way:
+
+- **The eyes rode round with the head.** A look keyed the neck and the pupils over the same frames, so the
+  eyes were half way when the head was: a doll's turn. The eyes now go first (on the new thing in an eighth
+  of a second, as far as eyes turn), the head starts two frames after, and the eyes give the turn back as it
+  comes round. Only on a turn of over 10 degrees that lasts a quarter of a second or more. The check: each
+  such look is in `checks.json` `looks` with `eyes_ahead`, the share of the whole change in where the eyes
+  point that is done when the head is half way. 0.5 is the doll, the two bodies read 0.86 to 0.98, and under
+  0.6 fails.
+- **A look at the lens and then at a thing drifted back between them.** Looks at the lens were keyed after
+  the cameras were placed and every other look before, and a look holds the head where the last one keyed
+  left it. A look at a thing that followed a look at the lens held the place from before that, so the head
+  crept from the lens to the thing over the five seconds between. Every look is now keyed in the order it
+  happens. It only showed with a real turn in the test: the first test's target was 7 degrees from the lens.
+  Put a turn of 30 degrees in a movement test.
+- **An open hand was a claw from in front.** Two causes. `open` left the fingers as the hand was made, and a
+  generated hand comes cupped: 40 degrees at the middle joint on one body, 20 on the other. It now takes
+  that bend out, down to 10 (dead straight is a glove). And the gesture pointed the fingers straight ahead
+  with the palm facing in, so a camera in front saw four fingertips. The fingers now point out and up from
+  the wrist with the palm turned up to the lens. Not palm full up: the hand twists over a quarter turn on
+  the forearm and the cuff wrings.
+- **Breathing was a rock of the whole torso, which reads as swaying.** A fitted body's chest now fills: a
+  shape of the mesh between the waist and the collar, the front most, sides and back less, with a lift,
+  each vertex by its weight on the spine so arms, head and legs stay where the rig has them, and the
+  shoulders and head ride up 4 mm with it (not at a desk). `skin.breath_mm` is how far the chest's front
+  travels (12.8 at the default) and `"breath"` in a cast file scales it, 0 to 2. From in front it is the lift
+  and the width that show: 9 mm straight out at the front changed 230 pixels of a close shot. The dent
+  measure is read with the breath off, since the breath is meant to change the chest's shape.
 
 Before and after are judged on one 10 second spec (a look, a line, two gestures, a point) run on two bodies
 and played, not on frame strips: strips show pose and timing and hide feel.

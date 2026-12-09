@@ -229,11 +229,15 @@ def gesture(p, f0: int, f1: int, kind: str = "open", hand: str | None = None):
         if kind == "count":
             lay = lambda f, s=s: (own @ Vector((-s, 0, 0)), own @ Vector((0, -0.45, 0.9)))  # noqa: E731
         else:
-            # (the palm faces in and a little up, the thumb on top: an open hand offered. Turned palm up the
-            # hand twists a quarter turn and more on the forearm, and the cuff wrings like a cloth)
-            tilt = 0.55 if kind == "shrug" else 0.34
-            lay = lambda f, s=s, tilt=tilt: (own @ Vector((-s, 0, tilt)),  # noqa: E731
-                                             own @ Vector((s * (0.15 + tilt * 0.5), -1, 0.1)))
+            # (the palm faces in and up and the fingers point out and up from the wrist, so the palm and the
+            # spread of the fingers show from in front: with the fingers pointing straight ahead and the palm
+            # facing in, a camera in front saw a row of fingertips, and on a hand made cupped a claw. Not
+            # palm full up: the hand twists a quarter turn and more on the forearm, and the cuff wrings like
+            # a cloth)
+            if kind == "shrug":
+                lay = lambda f, s=s: (own @ Vector((-s, 0, 0.55)), own @ Vector((s * 0.425, -1, 0.1)))  # noqa: E731
+            else:
+                lay = lambda f, s=s: (own @ Vector((-s, 0, 0.7)), own @ Vector((s * 0.8, -1, 0.3)))  # noqa: E731
         pole = p._mirror((0.3, 1, -0.7) if kind == "shrug" else (0.5, 1, -0.3), s)
         name = "left" if s > 0 else "right"
         p.hand_shape(f0, up, "point" if kind == "count" else "open", name)

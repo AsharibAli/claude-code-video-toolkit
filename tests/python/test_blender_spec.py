@@ -1197,7 +1197,8 @@ class BlenderCheckTests(unittest.TestCase):
                 'shots': [{'id': 'A', 'dur': 4.0, 'type': 'medium', 'az': -24, 'dof': 2.2}],
                 'beats': [{'at': 0.3, 'do': 'phone', 'hand': 'left', 'dur': 0.6},
                           {'at': 1.0, 'do': 'look_at', 'target': 'phone', 'dur': 0.3},
-                          {'at': 1.6, 'do': 'wag', 'hand': 'right', 'dur': 1.6, 'toward': 'phone'}]}
+                          {'at': 1.6, 'do': 'wag', 'hand': 'right', 'dur': 1.6, 'toward': 'phone'},
+                          {'at': 3.4, 'do': 'look_at', 'target': 'camera', 'dur': 0.4}]}
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / 'spec.json').write_text(json.dumps(spec))
             checks = blender_render.run_compiler(Path(tmp) / 'spec.json', Path(tmp) / 'out', 'check', '270x480', None)
@@ -1211,6 +1212,15 @@ class BlenderCheckTests(unittest.TestCase):
             # at 19 degrees before the fit ended an arm's pull at the shoulder)
             self.assertGreater(checks['skin']['dent_deg'], 0.0)
             self.assertLessEqual(checks['skin']['dent_deg'], 8.0)
+            # the chest fills on a breath, and on a turn of the head the eyes get there first (eyes that ride
+            # round with the head read as a doll's: 0.5 of the way when the head is half way)
+            # hands in a lap turn the upper arm a quarter turn about its own length, and none of it is at the
+            # shoulder: the cap of the sleeve swings with the arm and stays the way up it was made
+            self.assertLessEqual(checks['skin']['cap_turn_deg'], 10.0)
+            self.assertGreater(checks['skin']['breath_mm'], 5.0)
+            self.assertTrue(checks['looks'], 'the look from the phone to the lens turns the head')
+            for look in checks['looks']:
+                self.assertGreaterEqual(look['eyes_ahead'], 0.6, look)
             spec['beats'][2]['hand'] = 'left'
             (Path(tmp) / 'spec.json').write_text(json.dumps(spec))
             with self.assertRaises(RuntimeError) as ctx:

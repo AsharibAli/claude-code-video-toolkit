@@ -145,4 +145,9 @@ def resolve(entry: dict, base: Path | None = None) -> dict:
         if not isinstance(share, (int, float)) or not 0 <= share <= 0.45:
             raise SpecError(f'{where}: "look_chest" is a number from 0 to 0.45, not {share!r}')
         out["look_chest"] = float(share)
+    if "breath" in entry:  # how deep a fitted body's chest breathes (character.breathe): 1 is 11 mm at the front
+        deep = entry["breath"]
+        if not isinstance(deep, (int, float)) or not 0 <= deep <= 2:
+            raise SpecError(f'{where}: "breath" is a number from 0 to 2, not {deep!r}')
+        out["breath"] = float(deep)
     return out

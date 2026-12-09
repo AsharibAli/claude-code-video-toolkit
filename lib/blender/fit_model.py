@@ -49,6 +49,9 @@ dents (the check's skin.dent_deg, which fails over 8).
 from that many sleeve thicknesses in from the joint to 0.45 of the way to the elbow. Without it (0) the cut folds
 in a crease from the top of the shoulder to the armpit and stretches the back of the armpit
 (docs/blender/characters.md).
+"arm_twist": true (the default) spreads the upper arm's turn about its own length from 0.15 to 0.8 of the way to
+the elbow, on a `shoulder` bone that swings and does not turn. Without it (false) hands in a lap spin the cap of
+the sleeve at the shoulder, which reads as a ball with a corner over it.
 "clothes", "join": 0.018 is the width (m) of the blend between the rigid head and the collar under it.
 "face", "brow_tilt": 0.9 tilts a kept painted brow's skin further with the control (0.6 by default) and "iris_in": 0.55
 limits how far a kept painted iris slides toward the nose at a full glance (0.85 of its radius by default);
@@ -937,6 +940,45 @@ def shoulder_blend(body, src, reach: float, thick: float, down: float = 0.45, ro
     return moved
 
 
+ARM_TWIST = (0.15, 0.8)  # where along the upper arm its turn about its own length starts and is all there
+
+
+def arm_twist(body, joints: dict, start: float = ARM_TWIST[0], end: float = ARM_TWIST[1]) -> dict:
+    """The upper arm's turn about its own length, spread down the arm. Hands brought to a lap turn the upper
+    arm a quarter turn and more about its own line (105 degrees on one body, 70 on another), and with one bone
+    from shoulder to elbow all of that turn is at the shoulder: the cap of the sleeve spins under the collar,
+    its top comes round to the front, and the shoulder reads as a ball with a corner above it. Here each
+    side's upper arm weight is split in two: a `shoulder` group, on a bone the rig swings to the elbow and
+    never turns, has all of it at the joint and none from `end` of the way to the elbow, and the `upper`
+    group has the rest, so the turn comes in between `start` and `end` and the cap stays the way it was made.
+    `joints` are the saved ones, in the body's own space. Returns how many vertices each side's shoulder
+    took."""
+    out = {}
+    for sd in "LR":
+        upper = body.vertex_groups.get("upper." + sd)
+        if upper is None:
+            continue
+        sh, el = Vector(joints["sh" + sd]), Vector(joints["el" + sd])
+        along = el - sh
+        cap = body.vertex_groups.new(name="shoulder." + sd)
+        moved = []
+        for v in body.data.vertices:
+            for g in v.groups:
+                if g.group == upper.index and g.weight > 1e-4:
+                    s = min(1.0, max(0.0, ((v.co - sh).dot(along) / along.length_squared - start) / (end - start)))
+                    moved.append((v.index, g.weight, s * s * (3 - 2 * s)))
+                    break
+        for i, w, s in moved:
+            if s < 1:
+                cap.add([i], w * (1 - s), "REPLACE")
+            if s > 0:
+                upper.add([i], w * s, "REPLACE")
+            else:
+                upper.remove([i])
+        out[sd] = sum(1 for _i, _w, s in moved if s < 1)
+    return out
+
+
 def skin(body, head):
     """Tidy the copied weights: every vertex's weights sum to 1, the head (`head` is 1 there) is rigid on the neck
     bone and nothing else is on it. Returns how many body vertices had no weight (they go on the spine)."""
@@ -1274,6 +1316,10 @@ def main():
 
     on_head = lambda p: list(placed(p))  # noqa: E731
     face = fit["face"]
+    if fit.get("arm_twist", True):
+        for sd, count in arm_twist(body, {k: placed(v) for k, v in src.items()}).items():
+            print(f"fit: arms, {sd} shoulder: {count} vertices swing with the arm and do not turn with it; the upper "
+                  f"arm's turn comes in from {ARM_TWIST[0]} to {ARM_TWIST[1]} of the way to the elbow")
     body["rest"] = "a_pose"
     body["joints"] = json.dumps({k: list(placed(v)) for k, v in src.items()})
     if fingers:  # each finger's root, middle and tip and the palm's facing, for the rig to build and curl them

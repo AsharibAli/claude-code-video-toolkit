@@ -896,7 +896,7 @@ def build(spec, args):
                 if hasattr(room, "clicked"):
                     room.clicked(f0)
             elif verb == "look_at" and b["target"] == "camera":
-                at_camera.append((p, f0, f1))  # (the cameras are placed after the acting)
+                at_camera.append((p, f0, f1, None))  # (the cameras are placed after the acting)
             elif verb == "point" and b["target"] == "camera":
                 point_camera.append((p, f0, f1 if "until" in b or "dur" in b else f0 + kit.n(36), b.get("hand"),
                                      b.get("back", True)))
@@ -913,7 +913,10 @@ def build(spec, args):
                         elif point == "pint":
                             point = list(room.prop("pint")[2])
                         if verb == "look_at":
-                            p.look_at(f0, f1, point)
+                            # (keyed with the looks at the lens, in the order they happen: a look holds where
+                            # the one before it left the head, and one keyed out of turn held the wrong place.
+                            # A look at the lens and then at a thing drifted back over the seconds between)
+                            at_camera.append((p, f0, f1, point))
                         else:
                             p.reach(f0, f1, point, b.get("hand", "right"))
                     elif verb == "walk":  # (untimed, a walk takes what its steps need)
@@ -1047,11 +1050,13 @@ def build(spec, args):
             rep["built_only"] = True
         reports.append(rep)
     sc.camera = cams[0][2]
-    for person, a, b in at_camera:  # a look into the lens of whichever shot it happens in
-        cam = next((c for c0, c1, c in cams if c0 <= b <= c1), cams[-1][2])
-        sc.frame_set(b)
-        bpy.context.view_layer.update()
-        person.look_at(a, b, cam.matrix_world.translation)
+    for person, a, b, point in sorted(at_camera, key=lambda look: look[1]):  # every look, in the order they happen
+        if point is None:  # into the lens of whichever shot it happens in
+            cam = next((c for c0, c1, c in cams if c0 <= b <= c1), cams[-1][2])
+            sc.frame_set(b)
+            bpy.context.view_layer.update()
+            point = cam.matrix_world.translation
+        person.look_at(a, b, point)
     for person, a, b, hand, back in point_camera:  # (at the lens of the shot it happens in, the viewer)
         cam = next((c for c0, c1, c in cams if c0 <= b <= c1), cams[-1][2])
         sc.frame_set(a)
@@ -1067,6 +1072,7 @@ def build(spec, args):
     kit.under_floor = (round(kit.contacts["under_floor"]["m"], 3), p.floor_worst) if p.foot_t else None
     kit.contact_trace = getattr(p, "contact_trace", [])
     kit.moves = [{"do": verb, "t": round((a - 1) / fps, 2), **p.how_it_moves(a, b)} for verb, a, b in p.moves]
+    kit.looks = [{"t": round((a - 1) / fps, 2), **p.how_it_looks(a, b)} for a, b in p.looks]
     events = [{"t": round((e["frame"] - 1) / fps, 3), "shot": tl.shot_at((e["frame"] - 1) / fps), **e}
               for e in sorted(p.events + room.events + fx_events, key=lambda e: e["frame"])]
     kit.grips = p.grips
@@ -1074,6 +1080,8 @@ def build(spec, args):
     kit.typing = p.typing_report(p.keys)
     kit.face = p.face_report()
     kit.skin = p.skin_report(range(1, tl.frames, max(1, tl.frames // 14)))
+    if kit.skin and getattr(p, "breath_mm", None):  # how far the chest's front comes out on a breath in
+        kit.skin["breath_mm"] = p.breath_mm
     kit.fighting = cameras.fighting(cams)  # faces in one plane that a camera sees: they would flicker
     kit.lamps = getattr(room, "lamps", None)  # (lights that change on purpose: the flicker check leaves them out)
     kit.not_read = getattr(room, "not_read", None)  # (and boxes of the room that change on every frame on purpose)
@@ -1181,6 +1189,14 @@ def main():
                 checks["passed"] = False
                 problems.append(f'the {m["do"]} at {m["t"]:.2f} s moves an arm and nothing else: the chest turns '
                                 f'{m["chest_turn_deg"]} degrees in it (under half a degree is a locked body)')
+    if getattr(kit, "looks", None):  # each look that turned the head: did the eyes get there first
+        checks["looks"] = kit.looks
+        for m in kit.looks:
+            if m["head_turn_deg"] > 10 and m["eyes_ahead"] < 0.6:
+                checks["passed"] = False
+                problems.append(f'the look at {m["t"]:.2f} s turns the head {m["head_turn_deg"]} degrees with the eyes '
+                                f'riding on it ({m["eyes_ahead"]} of the way when the head is half way; eyes that '
+                                f'lead are over 0.6): something else moves the eyes in that stretch')
     if problems:  # in words, for the person or agent reading the check
         checks["body_problems"] = problems
     face = getattr(kit, "face", None)
