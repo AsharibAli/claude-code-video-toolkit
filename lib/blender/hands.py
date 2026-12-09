@@ -34,6 +34,10 @@ D = bpy.data
 NAMES = ("index", "middle", "ring", "little")
 
 
+WRIST_BAND = 0.03  # m past the cuff over which a grafted hand's skin goes from the forearm to the hand
+THUMB_SEAM = 3  # edges each side of the line where a thumb's skin meets the palm's, over which that step is spread
+
+
 def _colours(ob):
     """Each vertex's colour from the model's texture (sRGB as stored), and the image."""
     me = ob.data
@@ -515,9 +519,35 @@ def find_fingers(hand, wrist: Vector, leaves: Vector, side_is: int | None = None
     a[tv], b_[tv] = lift * (1 - far), lift * far
     weights["thumb.a"], weights["thumb.b"] = a, b_
     weights["hand"][tv] = 1 - lift
-    # the wrist bends over a band past the cuff, and the stub of arm that sits inside the sleeve stays with the
-    # forearm: turned with the hand, it comes out through the cloth when the wrist bends
-    arm = (1 - smooth(along / 0.02)).astype(np.float32)
+    if THUMB_SEAM:
+        # The thumb's side lies on the palm, and there its skin met the palm's in one edge: all thumb on one
+        # end, all palm on the other, and that edge stretched 6 to 9 times when the thumb moved. The step is
+        # spread over a few edges each side of that line.
+        rounds = THUMB_SEAM
+        near = np.zeros(len(co), dtype=bool)
+        cross = is_thumb[ed[:, 0]] != is_thumb[ed[:, 1]]
+        near[ed[cross].ravel()] = True
+        for _ in range(rounds):
+            grow = near.copy()
+            grow[ed[near[ed[:, 0]], 1]] = True
+            grow[ed[near[ed[:, 1]], 0]] = True
+            near = grow
+        names_ = list(weights)
+        stack_ = np.stack([weights[k] for k in names_])
+        for _ in range(rounds * 2):
+            total = np.zeros_like(stack_)
+            count = np.zeros(len(co), dtype=np.float32)
+            for a_, b2 in ((0, 1), (1, 0)):
+                np.add.at(total, (slice(None), ed[:, a_]), stack_[:, ed[:, b2]])
+                np.add.at(count, ed[:, a_], 1.0)
+            stack_ = np.where(near[None, :], (stack_ + total) / (1.0 + count), stack_)
+        for k, w_ in zip(names_, stack_):
+            weights[k] = w_.astype(np.float32)
+        a, b_ = weights["thumb.a"], weights["thumb.b"]
+    # the wrist bends over a band past the cuff (3 cm: over 2, a hand's roll in a gesture stretched it 5 times),
+    # and the stub of arm that sits inside the sleeve stays with the forearm: turned with the hand, it comes
+    # out through the cloth when the wrist bends
+    arm = (1 - smooth(along / WRIST_BAND)).astype(np.float32)
     for name in weights:
         weights[name] = weights[name] * (1 - arm)
     weights["fore"] = arm

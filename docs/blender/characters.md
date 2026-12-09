@@ -512,6 +512,13 @@ the order it was found:
   old behaviour) and ends over 2 cm of height where `above` or `below` cuts it. A part cut off face by face
   ended in teeth the shape of the mesh's triangles.
 - **Pale rivets on glasses catch every lamp**: two pure white dots in each close shot. They are dull steel now.
+- **A stretch number just over the limit was three small things, and asking where found them.** One body read
+  4.19 against 4.0 and the guess was the fingertips. Listing the worst edges by the bones at each end (a
+  twenty line script on the checked scene) gave the cuffs first (a hand's roll in a gesture landing on 2 cm
+  of skin), then one line where the thumb's skin met the palm's with all the thumb on one end of an edge and
+  all the palm on the other, then the hem of a seated jumper. A 3 cm wrist band and the thumb's step spread
+  over three edges each side gave 3.96, and close stills of the hands looked the same. The hem is the pose
+  and stays. Before tuning a weight, print which edges the number is made of.
 - **A shoulder that read as a ball was the upper arm's turn, all of it at the joint.** After the blend the
   first viewer circled one shoulder: a flat slope from the collar, a corner, then an arm ballooning out under
   it. The arm had barely swung from the pose it was made in (24 degrees from straight down to 19). What it
