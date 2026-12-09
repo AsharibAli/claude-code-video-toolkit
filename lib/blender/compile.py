@@ -284,6 +284,30 @@ def _set_value(key, value, base):
                 value[group] = [{**it, **{k: found(it[k], k) for k in ("image", "video") if it.get(k)}} for it in value[group]]
         if value.get("font"):
             value["font"] = found(value["font"], "font")
+    if key in ("pictures", "ornaments") and isinstance(value, list):
+        # (a drawing room's own pictures, and the things that stand on its mantel and sideboard: files)
+        def have(name, what):
+            p = Path(name)
+            p = p if p.is_absolute() else Path(base) / p
+            if not p.exists():
+                raise SpecError(f'"{key}": {what} not found: {p}')
+            return str(p)
+        if key == "pictures":
+            return [have(v, "picture") if isinstance(v, str) else v for v in value]
+        out = []
+        for it in value:
+            it = dict(it)
+            for k in ("photo", "model"):
+                if it.get(k):
+                    it[k] = have(it[k], k)
+            if isinstance(it.get("clock"), dict) and it["clock"].get("face"):
+                it["clock"] = {**it["clock"], "face": have(it["clock"]["face"], "clock face")}
+            if isinstance(it.get("laptop"), dict) and it["laptop"].get("screen"):
+                it["laptop"] = {**it["laptop"], "screen": have(it["laptop"]["screen"], "laptop screen")}
+            if isinstance(it.get("laptop"), dict) and it["laptop"].get("logo"):
+                it["laptop"] = {**it["laptop"], "logo": have(it["laptop"]["logo"], "laptop logo")}
+            out.append(it)
+        return out
     return value
 
 

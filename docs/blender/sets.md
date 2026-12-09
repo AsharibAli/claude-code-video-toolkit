@@ -208,8 +208,8 @@ The room is `lib/blender/drawing_room.py`; its colours are the `drawing_room` en
 ```
 
 - `"chair"` at `{"board": [960, 3.05]}` facing 180 is the middle of the sofa, looking at the fire and the TV.
-- `"pictures"`: up to three image files framed over the sofa with tinsel on them. Give absolute paths (the
-  compiler does not resolve this key). They are in the lamps' bank, so they are dim until the lamps come on.
+- `"pictures"`: up to three image files framed over the sofa with tinsel on them (two more go on the side
+  walls). They are in the lamps' bank, so they are dim until the lamps come on.
 - `"open": true` leaves out the front wall, for a camera that stands behind the sofa. Render those shots from a
   second spec that is the same but for this key; every other shot keeps the wall, which is what lights the room.
 - The one prop is a `remote`: `{"do": "hold", "prop": "remote"}`, then `point` aims it and `{"do": "click"}`
@@ -217,6 +217,74 @@ The room is `lib/blender/drawing_room.py`; its colours are the `drawing_room` en
 - `{"do": "lights"}` with no `"by"` brings the tree on string by string, then the star, then the lamps, with no
   switch pressed. `{"do": "lights", "dim": 0.3, "dur": 1.2}` turns the lamps down to that share (0 is off) or back
   up, and leaves the tree lit (event `lamp_dim`).
+
+### The rich finish: what things are made of, and things from a real house
+
+A room of beveled boxes in flat colours reads as a toy. `"finish": "rich"` (the default; `"flat"` is the room as
+it was) changes three things and no layout, so every camera of an earlier film still works.
+
+- **Surfaces** (`lib/blender/surfaces.py`): leather, wood, planks, cloth, pile, plaster, stone, brick and metal as
+  node materials in object space, with no image files. `surfaces.dress(plan)` takes the names of materials a set
+  has already made. Keep any pattern coarser than 6 mm or it shimmers when the camera moves. Sheen on a rug's pile
+  washed it pale, so pile has none.
+- **Light from the lamps you can see.** The floor lamp, table lamp and sconces are brighter and cast shadows; the
+  three lights on the sitter and the fill off the ceiling are turned down. A light's share is applied as the light
+  is made (`LIGHT_SHARE`), because a dark room keys every light from the energy it had then.
+- **Soft seats** (`lib/blender/upholstery.py`): the sofa is three seats of rounded cushions with piping, scaled to
+  the room, and two armchairs stand by it (`"armchairs": false` leaves them out; the left one goes when a chart is
+  set, since the presents stand there). The old sofa was never scaled with the room: its seat was 0.6 wide under
+  a sitter 0.93 wide. A cushion the sitter touches is given 6 cm in `solids()`, since a body sinks into one.
+
+`"ornaments"` stands things in the room. Each has `"on"` (`mantel`, `sideboard`, `table`, `rug`, `sofa` or
+`armchair`), `"x"` and `"y"` in metres from the middle of that place, `"turn"` in degrees and `"height"`:
+
+```json
+"pictures": ["a.jpg", "b.jpg", "c.jpg", "side-left.jpg", "side-right.jpg"],
+"ornaments": [{"clock": {"face": "dial.jpg", "hands": [10, 9]}, "x": -0.6},
+              {"photo": "family.jpg", "on": "sideboard", "frame": "dark", "turn": -12},
+              {"model": "toucan.glb", "x": 0.7, "height": 0.3, "turn": -90},
+              {"pint": 0.5, "on": "table", "x": 0.3}, {"laptop": {"logo": "logo.png"}, "on": "table"}]
+```
+
+- Paths in `"pictures"` and `"ornaments"` are resolved against the spec's folder, and a missing file fails the
+  check. Pictures four and five hang on the side walls.
+- `"photo"` frames are `silver`, `gilt`, `dark` or `wood`. A photo of a photo carries the glare of the room it was
+  taken in: ask for the original file.
+- `"model"` is a GLB, scaled to `"height"`. One photo of an ornament makes a usable model in two minutes with an
+  image to 3D service (Tripo was used here); turn it to its best side, since the back is guessed.
+- `"pint"` is how full the glass is. The beer is the glass's own shape up to its level and only the empty part
+  above is clear: a clear shell over black read as frosted white.
+- `"laptop"` on the table turns to whoever sits on the sofa. `"screen"` is a picture or a clip; `"logo"` is a
+  picture with a clear background for the lid, which the toolkit does not ship.
+
+### A sitting pet that is alive
+
+`"alive"` on a `"model"` makes a sitting animal breathe, blink, glance about, flick an ear and move the end of its
+tail (`lib/blender/creature.py`). The model stays one mesh from one photo: a few bones and two shape keys are
+fitted to points you name on it. It does not walk or change pose; that needs a four-legged rig, which the toolkit
+does not have.
+
+```json
+{"model": "cat.glb", "on": "sofa", "height": 0.42, "turn": -90,
+ "alive": {"neck": [0.27, -0.15, 0.64], "head": [0.30, -0.15, 0.83],
+           "eyes": [[0.408, -0.139, 0.808], [0.339, -0.043, 0.80]], "eye": 0.026,
+           "ears": [[[0.30, -0.225, 0.89], [0.352, -0.253, 0.99]], [[0.215, -0.075, 0.9], [0.205, -0.036, 0.976]]],
+           "chest": [0.2, -0.14, 0.45], "tail": [[-0.2, 0.15, 0.07], [-0.48, 0.31, 0.04]],
+           "looks": [{"at": 3.0, "to": "sitter", "for": 3.0}]}}
+```
+
+- The points are in the model's own space once imported, in units of its height, from the middle of its footprint
+  on the floor. Find them by rendering the model straight on in an orthographic view with a grid over it, reading
+  the pixel of each eye and ear, and casting a ray from that pixel onto the mesh. Finding eyes by their colour in
+  the texture found seven vertices and was no use.
+- Every part is optional: leave out `"tail"` and nothing is made for it.
+- `"looks"` turn the head `"to"` the `sitter`, the `fire` or a point `[x, y, z]` of the room, at a second of the
+  film, and back after `"for"` seconds. The turn goes round the upright first and then up or down (18 degrees at
+  most): the shortest turn rolled the head onto its side.
+- The idle movement is short loops of different lengths, each repeated by a Cycles modifier on its curves, so it
+  needs no frame range and never visibly restarts. The film's own looks are keyed on a second bone under the head.
+- The blink moves the skin over the eye down to the lower lid, which drags the texture with it. On a tabby that
+  reads as a closed eye; on a face with strong markings over the eye, check it close.
 
 ### A film in this room: one timeline, three specs
 

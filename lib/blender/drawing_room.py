@@ -42,6 +42,8 @@ import boards
 import fireside_look as look
 from fireside import STRINGS, Fireside
 from hall import boxes, cone, hang_board
+from mathutils import Vector
+
 from kit import R, box, color, cyl, empty, key, mat, media, mesh_obj, n, quad, sphere, text
 
 D = bpy.data
@@ -106,7 +108,7 @@ def face_rows(count: int) -> list[int]:
 
 
 class DrawingRoom(Fireside):
-    SET_KEYS = ("dress", "kindle", "fire", "cards", "faces", "chart", "frost", "open", "pictures")
+    SET_KEYS = ("dress", "kindle", "fire", "cards", "faces", "chart", "frost", "open", "pictures", "finish", "ornaments", "armchairs")
     FILE_KEYS = {"cards": "items", "faces": "people"}   # (lists of things with an "image" or a "video" in them)
 
     def __init__(self, palette: dict | None = None, walls: bool = True, door: dict | None = None,
@@ -115,7 +117,13 @@ class DrawingRoom(Fireside):
                  stage: boards.Stage | None = None, dress: str | None = "christmas",
                  kindle: float | None = None, fire: dict | None = None, cards: dict | None = None,
                  faces: dict | None = None, chart: dict | None = None, frost: dict | None = None, open: bool = False,
-                 pictures: list | None = None):
+                 pictures: list | None = None, finish: str = "rich", ornaments: list | None = None,
+                 armchairs: bool = True):
+        self.armchairs = bool(armchairs)
+        if finish not in ("rich", "flat"):
+            raise ValueError(f'a drawing_room "finish" is "rich" or "flat" (not {finish!r})')
+        self.rich = finish == "rich"   # (surfaces with a grain, lamps that cast shadows; "flat" is the room as first built)
+        self.ornaments = list(ornaments or [])
         if door:
             raise ValueError("a drawing_room has no door to come in by: start seated, or standing in the room")
         self.pictures = list(pictures or [])   # (up to three of the sitter's own, framed over the sofa, tinsel on them)
@@ -124,6 +132,107 @@ class DrawingRoom(Fireside):
         stage = stage or boards.stage("drawing_room", {"board": board}, scale, None)
         super().__init__(look.palette(palette, "drawing_room"), walls, None, board, image, strength,
                          table if table is not None else False, scale, hall, lights, chair, stage, dress, kindle, fire)
+        if self.ornaments and walls:
+            self._ornaments()
+        if self.rich:
+            self._finish()
+
+    # ------------------------------------------------------------ the finish
+    # In the rich finish the lamps a viewer can see are what light the room: each casts shadows and is brighter,
+    # and the lights that have no lamp to come from (the sitter's three, the fill off the ceiling) are turned
+    # down. A light's share is set as it is made, because a dark room keys every light's energy from that number.
+    LIGHT_SHARE = {"key": 0.85, "fill": 0.9, "top": 0.7, "room_fill": 1.0, "lamp": 2.2, "table_lamp": 2.0,
+                   "sconce": 1.25, "fire_glow": 1.4}
+    CASTS = ("lamp", "table_lamp", "sconce")
+
+    def _lamp(self, name, kind, at, watts, c, size=0.1, aim=None, shadow=True):
+        if getattr(self, "rich", False):
+            watts, shadow = watts * self.LIGHT_SHARE.get(name, 1.0), shadow or name in self.CASTS
+        o = super()._lamp(name, kind, at, watts, c, size, aim, shadow)
+        if getattr(self, "rich", False):
+            for a, v in (("use_shadow_jitter", True), ("shadow_jitter_overblur", 10.0)):  # (soft-edged shadows)
+                if hasattr(o.data, a):
+                    setattr(o.data, a, v)
+        return o
+
+    PLACES = ("mantel", "sideboard", "table", "rug", "sofa", "armchair")
+
+    def _ornaments(self):
+        """What the spec stands on the mantel, the sideboard or the low table: `{"clock": true}` or `{"clock":
+        {"face": image}}`, `{"photo": image, "height": 0.18, "frame": "silver"}`, `{"model": file, "height": 0.3}`, `{"pint": 0.5}` (how
+        full), `{"laptop": true}` or `{"laptop": {"screen": image or video, "logo": image, "open": 108}}`,
+        each with "on" (a place, the mantel unless said), "x" (metres along it from its middle) and "turn"."""
+        import ornaments
+        fx, my, mz = self.mantel_at
+        spots = {"mantel": ((fx, my - 0.03, mz), (1, 0), 0.0),              # (middle of the top, the way x runs, the facing)
+                 "sideboard": ((XR - 0.27, -1.5, 0.88), (0, -1), -90.0),
+                 "table": (self.table_at, (1, 0), 180.0),
+                 "rug": ((fx + 0.55, -0.55, 0.022), (1, 0), 180.0)}       # (on the rug by the hearth, looking at the fire)
+        for name, (at, facing) in getattr(self, "seat_spots", {}).items():  # (on a seat of the sofa or the far armchair)
+            spots[name] = (at, (math.cos(R(facing)), math.sin(R(facing))), facing)
+        for i, it in enumerate(self.ornaments):
+            on = it.get("on", "mantel")
+            if on not in spots:
+                raise ValueError(f'an ornament stands "on" one of {", ".join(spots)} (not {on!r})')
+            (x0, y0, z0), (ax, ay), facing = spots[on]
+            x = float(it.get("x", 0.0))
+            loc = (x0 + ax * x, y0 + ay * x + float(it.get("y", 0.0)), z0)
+            turn = facing + float(it.get("turn", 0.0))
+            if it.get("clock"):
+                cfg = it["clock"] if isinstance(it["clock"], dict) else {}
+                ornaments.clock(self.root, loc, cfg.get("face"), tuple(cfg.get("hands", (10, 9))), float(it.get("height", 0.13)), turn)
+            elif it.get("photo"):
+                ornaments.photo(self.root, loc, it["photo"], float(it.get("height", 0.18)), it.get("frame", "silver"), turn)
+            elif it.get("model"):
+                live = it.get("alive")
+                made = ornaments.model(self.root, loc, it["model"], float(it.get("height", 0.3)), turn, it.get("rough"), live)
+                for lk in (live or {}).get("looks") or []:
+                    f0 = _frame_of(lk["at"])
+                    f1 = None if lk.get("for") is None else f0 + n(float(lk["for"]) * 24)
+                    ornaments.creatures[made.name].look(self._look_at(lk.get("to", "sitter")), f0, f1)
+            elif it.get("pint") is not None and it.get("pint") is not False:
+                ornaments.pint(self.root, loc, 0.5 if it["pint"] is True else float(it["pint"]), float(it.get("height", 0.16)))
+            elif it.get("laptop"):
+                cfg = it["laptop"] if isinstance(it["laptop"], dict) else {}
+                # (on the low table it is turned to whoever sits on the sofa, not to the room as a photo is)
+                mine = float(it.get("turn", 0.0)) + (math.degrees(self.chair.rotation_euler[2]) if on == "table" else facing)
+                ornaments.laptop(self.root, loc, cfg.get("screen"), float(cfg.get("open", 108)), mine, 1.6 * self.glow, cfg.get("logo"))
+            else:
+                raise ValueError(f'ornament {i} is a "clock", a "photo", a "model", a "pint" or a "laptop"')
+
+    def _look_at(self, to):
+        """Where a living ornament looks: "sitter" (the face of whoever is on the sofa), "fire", or a point of
+        the room in its metres."""
+        if to == "sitter":
+            return Vector((self.chair.location.x, self.chair.location.y, self.seat_top + 0.7))
+        if to == "fire":
+            fx, my, _ = self.mantel_at
+            return self.root.matrix_world @ Vector((fx, my, 0.35))
+        if isinstance(to, (list, tuple)) and len(to) == 3:
+            return self.root.matrix_world @ Vector(to)
+        raise ValueError(f'a look is "to" the "sitter", the "fire" or a point [x, y, z] of the room (not {to!r})')
+
+    def _finish(self):
+        """What each thing in the room is made of (surfaces.py), and a render that lets light bounce and gather
+        in corners. Called last, when every material exists."""
+        import surfaces
+        surfaces.dress({
+            "leather": ["leather", "leather_dark"],
+            "wood": [("wood", {"along": "y"}), ("sideboard_door", {"along": "z"})],
+            "planks": ["floor"],
+            "cloth": ["curtain", "cushion", "cushion_red", "blanket", "festive_stocking", "lamp_shade",
+                      "table_lamp_shade", "sconce_shade"],
+            "pile": ["rug", "rug_border"],
+            "plaster": ["wall", "wall2", "panel", "panel_rail", "ceiling", "paint"],
+            "stone": ["stone"], "brick": ["brick"], "metal": ["brass"]})
+        ee = bpy.context.scene.eevee
+        for a, v in (("use_shadows", True), ("shadow_ray_count", 2), ("shadow_step_count", 6), ("fast_gi_quality", 0.5),
+                     ("fast_gi_ray_count", 3), ("fast_gi_step_count", 12)):
+            if hasattr(ee, a):
+                setattr(ee, a, v)
+        fire = D.objects.get("festive_fire_light")
+        if fire is not None:   # (the fire's own light, which wanders: brighter, and it throws the room's shadows)
+            fire.data.use_shadow = True
 
     # ------------------------------------------------------------ the room
     def _panels_x(self, x0, x1, y, z0, z1, m, wide=0.62, gap=0.1):
@@ -295,12 +404,27 @@ class DrawingRoom(Fireside):
         self._books("books_l", x0 + 0.04, mid - 0.02, yc - 0.04, rooms, seed=4)
         self._books("books_r", mid + 0.02, x1 - 0.04, yc - 0.04, rooms, seed=11)
         # a low table on the rug between the sofa and the fire, with a mug and a plate
-        box("low_table", (1.05, 0.52, 0.04), M["wood"], r, (-1.95, -1.3, 0.4), bevel=0.01)
-        for dx in (-0.46, 0.46):
-            for dy in (-0.2, 0.2):
-                box("low_table_leg", (0.04, 0.04, 0.38), M["wood"], r, (-1.95 + dx, -1.3 + dy, 0.19))
-        cyl("mug", 0.04, 0.09, M["paint"], r, (-1.7, -1.25, 0.465), seg=20)
-        cyl("plate", 0.1, 0.012, M["paint"], r, (-2.15, -1.35, 0.426), seg=28)
+        if self.rich:   # (a coffee table a room this size would have: a thick top, a shelf under it, square legs)
+            tw, td, tz = 1.5, 0.8, 0.43
+            box("low_table", (tw, td, 0.05), M["wood"], r, (-1.95, -1.3, tz - 0.025), bevel=0.012)
+            box("low_table_shelf", (tw - 0.16, td - 0.16, 0.025), M["wood"], r, (-1.95, -1.3, 0.14), bevel=0.006)
+            for dx in (-tw / 2 + 0.06, tw / 2 - 0.06):
+                for dy in (-td / 2 + 0.06, td / 2 - 0.06):
+                    box("low_table_leg", (0.07, 0.07, tz - 0.05), M["wood"], r, (-1.95 + dx, -1.3 + dy, (tz - 0.05) / 2), bevel=0.008)
+            self.table_at = (-1.95, -1.3, tz)
+            cyl("mug", 0.04, 0.09, M["paint"], r, (-2.5, -1.45, tz + 0.045), seg=32, smooth=True)
+            for i, (bw, bd, bh, c) in enumerate(((0.3, 0.22, 0.035, 0), (0.27, 0.2, 0.028, 3), (0.24, 0.17, 0.03, 1))):  # (books on the shelf)
+                box("low_table_book", (bw, bd, bh), mat(f"low_table_book{i}", p["book"][c], 0.7), r,
+                    (-2.35, -1.28, 0.1525 + sum(x[2] for x in ((0.3, 0.22, 0.035), (0.27, 0.2, 0.028), (0.24, 0.17, 0.03))[:i]) + bh / 2),
+                    (0, 0, R(7 * i - 5)), bevel=0.003)
+        else:
+            box("low_table", (1.05, 0.52, 0.04), M["wood"], r, (-1.95, -1.3, 0.4), bevel=0.01)
+            for dx in (-0.46, 0.46):
+                for dy in (-0.2, 0.2):
+                    box("low_table_leg", (0.04, 0.04, 0.38), M["wood"], r, (-1.95 + dx, -1.3 + dy, 0.19))
+            self.table_at = (-1.95, -1.3, 0.42)
+            cyl("mug", 0.04, 0.09, M["paint"], r, (-1.7, -1.25, 0.465), seg=20)
+            cyl("plate", 0.1, 0.012, M["paint"], r, (-2.15, -1.35, 0.426), seg=28)
         # a tall clock on the left wall, nearer the fire
         cx, cy = XL + 0.2, -0.9
         box("clock_case", (0.3, 0.42, 1.25), M["wood"], r, (cx, cy, 0.7), bevel=0.012)
@@ -340,7 +464,16 @@ class DrawingRoom(Fireside):
         paper = mat("picture_mount", (0.9, 0.87, 0.8), 0.8)
         for i, (wall_x, s, y, w, h) in enumerate(((XL, 1, -2.75, 0.6, 0.75), (XR, -1, -1.5, 0.8, 1.0))):
             z = 1.95
+            src = self.pictures[3 + i] if 3 + i < len(self.pictures) else None
+            if src:   # (the fourth and fifth of the room's own pictures: as high as the frame was, as wide as they are)
+                import ornaments
+                img = D.images.load(str(src), check_existing=True)
+                w = h * img.size[0] / max(1, img.size[1]) + 0.1
             box("picture", (0.035, w, h), M["brass"], r, (wall_x + s * 0.018, y, z), bevel=0.008)
+            if src:
+                at = empty("wall_picture_at", r, (wall_x + s * 0.038, y, z - (h - 0.1) / 2), (0, 0, R(90 * s)))
+                ornaments._sheet("wall_picture", w - 0.1, h - 0.1, ornaments.picture_mat(f"wall_picture{i}", src, 0.45), at)
+                continue
             box("picture_mount", (0.006, w - 0.07, h - 0.07), paper, r, (wall_x + s * 0.037, y, z))
             box("picture_art", (0.004, w - 0.2, h - 0.22), mat(f"picture_art{i}", books[i % len(books)], 0.8), r, (wall_x + s * 0.042, y, z))
         if not self.open:   # (three over the sofa, on the wall it stands against: the middle one the widest)
@@ -422,8 +555,11 @@ class DrawingRoom(Fireside):
         ch = self.chair = empty("chair", None, (c["at"][0] - math.sin(yaw) * back, c["at"][1] + math.cos(yaw) * back, 0))
         ch.rotation_euler = (0, 0, yaw)
         seat_z = 0.5 + float(c.get("fit", 0.0))
+        self.seat_top = seat_z
         tone = self.p.get("leather", "#5A2E1C")
         hide, dark = mat("leather", tone, 0.42), mat("leather_dark", look.mix(tone, "#000000", 0.22), 0.5)
+        if self.rich:
+            return self._soft_seats(ch, seat_z, hide, dark)
         mid, wide = 0.0, 2.0         # (the sitter has the middle seat)
         box("chair_base", (wide + 0.1, 0.84, seat_z - 0.14), hide, ch, (mid, 0.08, (seat_z - 0.14) / 2 + 0.1), bevel=0.06)
         self.seat = box("seat", (0.6, 0.6, 0.12), dark, ch, (0, 0.04, seat_z - 0.06), bevel=0.05)
@@ -442,6 +578,56 @@ class DrawingRoom(Fireside):
         box("sofa_cushion", (0.42, 0.13, 0.4), M["cushion"], ch, (-0.78, 0.3, seat_z + 0.22), (R(-16), 0, R(-10)), bevel=0.055)
         box("sofa_cushion", (0.4, 0.13, 0.38), mat("cushion_red", self.p["stocking"], 0.8), ch, (0.8, 0.31, seat_z + 0.21), (R(-14), 0, R(9)), bevel=0.055)
         box("sofa_blanket", (0.5, 0.36, 0.07), mat("blanket", "#C9BFA8", 0.9), ch, (0.68, -0.02, seat_z + 0.03), (0, 0, R(6)), bevel=0.03)
+
+    ARMCHAIRS = (((-4.05, -2.0), 118.0), ((1.54, -1.54), -122.0))   # (where, in the room's metres, and the way each faces)
+
+    def _soft_seats(self, ch, seat_z, hide, dark):
+        """The rich finish's sofa: three wide places of cushions with piping, deep arms, scatter cushions and a
+        throw over one arm; and an armchair each side of the rug, turned to the fire (left out with "armchairs":
+        false, and the left one when a chart of presents stands there)."""
+        import surfaces
+        import upholstery
+        M, k = self.m, self.scale
+        made = upholstery.seating(ch, 3, seat_z, hide, dark, M["wood"], u=k, sitter=1)
+        self.seat, self.chair_back = made["seat"], made["back"]
+        sw = made["sw"]
+        red = mat("cushion_red", self.p["stocking"], 0.8)
+        soft = dict(power=3.2, crown=(0.05 * k, 0.05 * k), thin="y")
+        upholstery.cushion("sofa_cushion", (0.4 * k, 0.13 * k, 0.4 * k), M["cushion"], ch, (-sw - 0.12 * k, 0.24, seat_z + 0.23 * k),
+                           (R(-20), R(8), R(-12)), piping=M["cushion"], **soft)
+        upholstery.cushion("sofa_cushion", (0.38 * k, 0.12 * k, 0.38 * k), red, ch, (sw + 0.14 * k, 0.25, seat_z + 0.22 * k),
+                           (R(-18), R(-6), R(10)), piping=red, **soft)
+        throw = surfaces.cloth(mat("blanket", "#C9BFA8", 0.9), weave=1.6)
+        ax = made["x1"] - 0.14 * k
+        # (a blanket folded on the far arm: two layers, the upper one a little askew)
+        upholstery.cushion("sofa_blanket", (0.25 * k, 0.44 * k, 0.03), throw, ch, (ax, 0.0, made["arm"] + 0.008), (0, 0, R(3)), power=5.0, cuts=6)
+        upholstery.cushion("sofa_blanket", (0.24 * k, 0.4 * k, 0.03), throw, ch, (ax - 0.005, 0.01, made["arm"] + 0.036), (0, 0, R(-4)), power=5.0, cuts=6)
+        # (places a thing can be put: the middle of the sofa's free seat to the sitter's left, in the room's metres)
+        yaw = ch.rotation_euler[2]
+
+        def spot(origin, turn, x, y):
+            return ((origin[0] + x * math.cos(turn) - y * math.sin(turn)) / k, (origin[1] + x * math.sin(turn) + y * math.cos(turn)) / k, seat_z / k)
+        self.seat_spots = {"sofa": (spot(ch.location, yaw, sw, 0.0), math.degrees(yaw))}
+        if not getattr(self, "armchairs", True):
+            return
+        for i, ((x, y), facing) in enumerate(self.ARMCHAIRS):
+            if i == 0 and self.chart_cfg:
+                continue
+            at = empty("armchair", None, (x * k, y * k, 0), (0, 0, R(facing)))
+            upholstery.seating(at, 1, seat_z, hide, dark, M["wood"], u=k, name="armchair")
+            if i == 1:
+                self.seat_spots["armchair"] = (spot((x * k, y * k), R(facing), 0.0, -0.02), facing)
+            c = red if i == 0 else M["cushion"]
+            upholstery.cushion("armchair_cushion", (0.36 * k, 0.12 * k, 0.36 * k), c, at, (0.06, 0.26, seat_z + 0.21 * k), (R(-18), R(5), R(7)),
+                               piping=c, **soft)
+
+    def solids(self) -> list:
+        """What a body must not be in, and by how much it may be. The rich finish's seat and back are cushions,
+        which give more under a sitter than a chair's seat does (as lounge.py's sofa)."""
+        out = super().solids()
+        if self.rich and self.seat is not None:
+            out = [(ob, 0.06 if ob in (self.seat, self.chair_back) else give) for ob, give in out]
+        return out
 
     def prop(self, name: str):
         """The room's one thing to hold: a remote control (`{"do": "hold", "prop": "remote"}`), which a `point`
