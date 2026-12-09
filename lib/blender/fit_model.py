@@ -42,9 +42,13 @@ thick sleeve otherwise bends over 14 cm or so, as a hose: the point shows it). O
 "armpit_blend": 0.08 is for an arm modelled against the body (a thick bare arm, a wide sleeve): from that many
 metres under the shoulder joint down to the elbow the weights between arm and body are spread over the skin
 round the join, which otherwise stretches 13x across one edge when the arm comes down. Off unless given.
-"arm_on_chest": 0.25 ends an arm's weight that far in from the shoulder joint across the trunk, in thicknesses
-of the upper sleeve. Without it arms brought down to a lap take the chest with them and a jumper dents (the
-check's skin.dent_deg). Off unless given: the cut stretches the armpit when the arms hang (docs/blender/characters.md).
+"arm_on_chest": 0.25 (the default) ends an arm's weight that far in from the shoulder joint across the trunk, in
+thicknesses of the upper sleeve. Without it (0) arms brought down to a lap take the chest with them and a jumper
+dents (the check's skin.dent_deg, which fails over 8).
+"shoulder_blend": 0.35 (the default) then spreads the change from trunk to arm along the surface of the shoulder,
+from that many sleeve thicknesses in from the joint to 0.45 of the way to the elbow. Without it (0) the cut folds
+in a crease from the top of the shoulder to the armpit and stretches the back of the armpit
+(docs/blender/characters.md).
 "clothes", "join": 0.018 is the width (m) of the blend between the rigid head and the collar under it.
 "face", "brow_tilt": 0.9 tilts a kept painted brow's skin further with the control (0.6 by default) and "iris_in": 0.55
 limits how far a kept painted iris slides toward the nose at a full glance (0.85 of its radius by default);
@@ -748,6 +752,7 @@ def copy_weights(proxy, body, src, reach=0.25, smooth=14, chest=0.0):
         for vi in np.nonzero(w[:, i] > 1e-3)[0]:
             g.add([int(vi)], float(w[vi, i]), "REPLACE")
     print(f"fit: weights copied, {turned} vertices took a facing surface over the nearest one")
+    return thick["upper"]
 
 
 def elbow_band(body, src, band: float) -> dict:
@@ -859,6 +864,76 @@ def armpit_blend(body, src, below: float, rounds: int = 60) -> dict:
                     body.vertex_groups[int(gi)].remove([int(i)])
         W[change] = new[change]
         moved[sd] = int(len(change))
+    return moved
+
+
+def shoulder_blend(body, src, reach: float, thick: float, down: float = 0.45, rounds: int = 3000) -> dict:
+    """The change from trunk to arm, spread along the surface of the shoulder. After "arm_on_chest" an arm's
+    weight ends over a couple of centimetres at the shoulder joint, and an arm brought down to a lap folds
+    there: a crease from the top of the shoulder to the armpit, a pinch above it, and the back of the armpit
+    stretched. Here the weights between `reach` sleeve thicknesses in from the joint and `down` of the way to
+    the elbow are solved again as the smoothest blend that meets the weights round it (each vertex the mean
+    of its neighbours, a near one counting for more, until it settles), so the sleeve bends over its whole cap
+    as a tube does. Along the surface, not through space: the underside of an arm and the flank face each
+    other a centimetre apart and must not share. No further down than 0.45: at 0.6 the underside of a slim
+    sleeve lagged behind an arm raised to point and showed as a dark notch under it, which the stretch check
+    does not see. The head and its join to the collar are left alone. Returns how many places changed on
+    each side."""
+    me = body.data
+    n = len(me.vertices)
+    names = [g.name for g in body.vertex_groups]
+    W = np.zeros((n, len(names)), dtype=np.float64)
+    for v in me.vertices:
+        for g in v.groups:
+            W[v.index, g.group] = g.weight
+    W /= np.maximum(W.sum(axis=1), 1e-9)[:, None]
+    co = np.array([v.co for v in me.vertices], dtype=np.float64)
+    edges = np.array([e.vertices for e in me.edges])
+    # (the mesh is split along the texture's seams: vertices at one place are one point here)
+    _, place = np.unique(np.round(co / 2e-5).astype(np.int64), axis=0, return_inverse=True)
+    place = place.ravel()
+    npl = int(place.max()) + 1
+    at = np.zeros((npl, 3))
+    at[place] = co
+    ed = np.unique(np.sort(place[edges], axis=1), axis=0)
+    ed = ed[ed[:, 0] != ed[:, 1]]
+    near = 1.0 / np.maximum(np.linalg.norm(at[ed[:, 0]] - at[ed[:, 1]], axis=1), 5e-4)
+    P = np.zeros((npl, len(names)))
+    P[place] = W
+    head = np.zeros(npl)
+    if "neck" in names:
+        np.maximum.at(head, place, W[:, names.index("neck")])
+    moved = {}
+    for s, sd in ((1, "L"), (-1, "R")):
+        if "upper." + sd not in names:
+            continue
+        sh, el = (np.array(src[k + sd], dtype=np.float64) for k in ("sh", "el"))
+        axis = el - sh
+        t = (at - sh) @ axis / (axis @ axis)
+        end = sh + down * axis
+        along = np.clip((at - sh) @ (end - sh) / ((end - sh) @ (end - sh)), 0, 1)
+        off = np.linalg.norm(at - (sh + along[:, None] * (end - sh)), axis=1)
+        inward = (sh[0] - at[:, 0]) * s
+        free = (t < down) & (inward < reach * thick) & (off < 1.5 * thick) & (head < 0.01)
+        inner = free[ed[:, 0]] | free[ed[:, 1]]
+        a, b, wt = ed[inner, 0], ed[inner, 1], near[inner]
+        total = np.bincount(a, wt, npl) + np.bincount(b, wt, npl)
+        cols = np.where(P[np.unique(ed[inner])].max(axis=0) > 1e-5)[0]
+        Q = P[:, cols].copy()
+        for _ in range(rounds):
+            new = np.stack([np.bincount(a, wt * Q[b, c], npl) + np.bincount(b, wt * Q[a, c], npl)
+                            for c in range(len(cols))], axis=1)
+            Q[free] = new[free] / total[free, None]
+        P[:, cols] = Q
+        moved[sd] = int(free.sum())
+    new = P[place]
+    new /= np.maximum(new.sum(axis=1), 1e-9)[:, None]
+    for i in np.where(np.abs(new - W).max(axis=1) > 1e-3)[0]:
+        for gi in np.where((new[i] > 1e-4) | (W[i] > 0))[0]:
+            if new[i, gi] > 1e-4:
+                body.vertex_groups[int(gi)].add([int(i)], float(new[i, gi]), "REPLACE")
+            else:
+                body.vertex_groups[int(gi)].remove([int(i)])
     return moved
 
 
@@ -1102,7 +1177,7 @@ def main():
                                            side_from_arm=bool(fit["hands"].get("side_from_arm", False)))
         D.objects.remove(donor)
     proxy, proxy_rig = clay_proxy(src)
-    copy_weights(proxy, body, src, chest=float(fit.get("arm_on_chest", 0.0)))
+    sleeve = copy_weights(proxy, body, src, chest=float(fit.get("arm_on_chest", 0.25)))
     D.objects.remove(proxy)
     D.objects.remove(proxy_rig)
     if fit.get("elbow_band"):
@@ -1113,6 +1188,11 @@ def main():
         for sd, count in armpit_blend(body, src, float(fit["armpit_blend"])).items():
             print(f"fit: arms, {sd} armpit: {count} vertices where the arm runs into the body blend the two "
                   f"from {100 * float(fit['armpit_blend']):.0f} cm under the shoulder down")
+    reach = float(fit.get("shoulder_blend", 0.35))
+    if reach:
+        for sd, count in shoulder_blend(body, src, reach, sleeve).items():
+            print(f"fit: arms, {sd} shoulder: {count} places blend trunk and arm along the surface, from "
+                  f"{100 * reach * sleeve:.1f} cm in from the joint to 0.45 of the upper arm")
     unweighted = skin(body, head_mask(body, fit["clothes"]))
     hem = fit.get("skirt")
     if hem is not None:

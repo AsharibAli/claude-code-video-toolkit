@@ -458,23 +458,49 @@ the order it was found:
   tube round its bone, and in an A-pose the chest's front and back lie inside that tube for a hand's breadth in
   from the armpit. Arms brought down to a lap (70 degrees from the A-pose) took the chest in with them, and so
   do arms that hang at the sides. `"arm_on_chest": 0.25` in a fit ends an arm's pull that share of a sleeve's
-  thickness in from the shoulder joint (off unless given). On the seated test the film's fit read 19 degrees
-  on the new measure and a fit with the cut 4.5; Mara went from 13 to 7.
+  thickness in from the shoulder joint (the default since the second round; 0 for the old behaviour). On the
+  seated test the film's fit read 19 degrees on the new measure and a fit with the cut 4.5; Mara went from 13
+  to 7.
 - **The measure is `skin.dent_deg`**: the trunk's faces between the shoulders, with the trunk's own turn as a
   whole fitted and taken out, and the mean angle their normals have turned from the shape the model was made
-  in. Under 8 looked clean in clay and in the film's light. A count of edges folded over 15 degrees was tried
-  first and stayed at 10 to 12% for every fit, good and bad: a generated mesh is full of short edges that fold
-  a little. Check a new measure against pictures of a good and a bad fit before trusting it.
-- **It is reported and not failed, and the cut is off by default, because the cut tears an armpit.** With the
-  chest held by the spine the fold is a few dozen edges at the back of the armpit. Seated, the author's body
-  reads 4.4 on the stretch check when an arm swings out to point (limit 4.0; the film's fit 3.98). Standing
-  with the arms down, the fixtures read 5.0 to 6.3 and six tests failed, so the default went back to no cut,
-  where every fit reads 12 to 19 degrees of dent and passes the stretch check. Three ways of moving the cut (an
-  angle from the joint, the arm's own inner side, a wider blend) each gave back the dent or more stretch, and
-  more rounds of `armpit_blend` changed nothing. Use the cut for a seated film whose shots you have looked
-  at, with `"armpit_blend": -0.06` and `--force`. The work left is a blend at the armpit that folds without
-  tearing; the 99.9th percentile is 95 edges on this mesh and the two cuffs and the seated hem are 75 of them
-  in every seated shot, so easing those would also give room.
+  in. Under 8 looked clean in clay and in the film's light, and over 8 now fails the check. A model fitted
+  before the cut was the default reads 12 to 19 and fails: fit it again, or render with `--force`. A count of
+  edges folded over 15 degrees was tried first and stayed at 10 to 12% for every fit, good and bad: a
+  generated mesh is full of short edges that fold a little. Check a new measure against pictures of a good and
+  a bad fit before trusting it.
+- **The cut on its own folds the shoulder, and the fix is a blend along the surface (`shoulder_blend`).** With
+  the chest held by the spine, an arm's weight ended over 2 cm at the joint. The first viewer saw it in the
+  after clip before any number did: a dark crease from the top of each shoulder to the armpit, a pinch above
+  it, a ridge by the collar on a point. The stretch check saw the back of the same fold (4.4 seated on a
+  point, 5.0 to 6.3 standing with the arms down). Three ways of moving the cut (an angle from the joint, the
+  arm's own inner side, a wider cut) each gave back the dent or more stretch. What works: solve the weights
+  again between 0.35 of a sleeve's thickness in from the joint and 0.45 of the way to the elbow as the
+  smoothest blend that meets the weights round it, each vertex the mean of its neighbours with a near one
+  counting for more, run until it settles (3000 rounds; the 14 rounds of the first smoothing are nowhere near
+  settled on a mesh this uneven). The sleeve then bends over its whole cap. On the seated test the author's
+  shoulders left the list of most stretched edges altogether (4.51 to 4.19, and what is left is cuffs, the
+  seated hem and fingertips), the dent stayed at 5, and every standing test passes with the cut on.
+- **Size the blend by the body, and look at a raised arm.** Two bodies' meshes were at different scales (a
+  sleeve 16 units thick and one 5), so a reach in metres that cleared one dented the other (9.6 degrees): the
+  reach is in sleeve thicknesses. And at 0.6 of the upper arm the blend took in the underside of a slim,
+  separate sleeve, which then lagged behind an arm raised to point: a dark notch under the arm in the render,
+  with the stretch check reading better than before (3.4). At 0.45 it is clean. Keeping the blend to the
+  outer side of the shoulder lost all of the gain, on both bodies: the fold that tears is underneath.
+- **A sleeve modelled against the body still wants `armpit_blend`.** With the cut and the shoulder blend but
+  without it, the author's thick sleeve showed a slit on the inside of the upper arm near the elbow, where
+  sleeve and flank are one skin. `"armpit_blend": -0.06` beside the defaults closed it. On a slim sleeve it
+  is not needed and raised the dent from 7 to 9.
+- **Split a stretch number by place before working on it.** The 99.9th percentile is 95 edges on this mesh.
+  Counted by where they are (within a hand of a wrist, of a shoulder, below the waist) and by which bones own
+  them, the seated test's list was two thirds cuffs and hem in every fit, and in fits made after the hands
+  work of November a fifth of it was the fingertips of the hand that grips a remote: neighbouring fingers
+  share weight near their tips, and 2 mm edges between them stretch 5 to 9 times when the fingers curl by
+  different amounts. That, not the armpit, is what holds the author's body at 4.19 on this test (the film's
+  older fit has no such edges and reads 4.04 on the same movement). It is not fixed.
+- **Prototype weights on the checked scene, not through a fit.** `check` leaves `scene.blend` with the body,
+  its weights and the animation. A script that opens it, rewrites some vertex groups, measures stretch and
+  dent over the frames and renders two clay stills runs in 8 seconds without stills and a minute with; a fit
+  and a check is two and a half minutes. Twenty variants were tried that way and three were fitted.
 - **Smoothing weights by distance did not help and cost a cuff.** Weights are smoothed by rounds over the
   mesh's edges, which is uneven on a mesh reduced with its seams held. Smoothing by distance instead left the
   chest as dented (the dent was the arm's reach, not the smoothing) and blurred the cuffs (stretch 4.0 to

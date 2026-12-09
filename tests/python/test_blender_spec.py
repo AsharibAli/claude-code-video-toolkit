@@ -1207,9 +1207,10 @@ class BlenderCheckTests(unittest.TestCase):
             self.assertLessEqual(checks['hand_in_body_m'], 0.03)       # the lap hands lie on the legs, not in them
             self.assertLessEqual(checks['through_m'], 0.03)            # and the body is on the sofa, not in it
             self.assertLessEqual(checks['snap_m'], 0.02)
-            # how far arms brought down to a lap pull the chest out of shape is measured (a jumper dented in
-            # dark patches at 19 degrees; "arm_on_chest" in a fit ends the arm's pull at the shoulder)
+            # arms brought down to a lap do not pull the chest out of shape (a jumper dented in dark patches
+            # at 19 degrees before the fit ended an arm's pull at the shoulder)
             self.assertGreater(checks['skin']['dent_deg'], 0.0)
+            self.assertLessEqual(checks['skin']['dent_deg'], 8.0)
             spec['beats'][2]['hand'] = 'left'
             (Path(tmp) / 'spec.json').write_text(json.dumps(spec))
             with self.assertRaises(RuntimeError) as ctx:

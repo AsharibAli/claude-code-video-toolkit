@@ -71,7 +71,7 @@ TYPING_LIMITS = {"rest_m": 0.008, "into_m": -0.004, "finger_travel_m": 0.006}  #
 CARRIED_TILT = 12.0     # a mug in the hand is level to within this (degrees; the tip of a sip is its own part)
 CARRIED_THROUGH = 0.006  # and no deeper than this in a table or a door (m)
 GRIP_OPEN = 0.75  # a hand holding something has its fingertips within this share of a finger's length of it
-SKIN_LIMITS = {"leg_above_hips": 50, "stretch": 4.0}  # a fitted model's weights (character.skin_report)
+SKIN_LIMITS = {"leg_above_hips": 50, "stretch": 4.0, "dent_deg": 8.0}  # a fitted model's weights (character.skin_report)
 BOARD_COVER = 0.10  # the most of a board its presenter may hide from the board camera
 SET_VERBS = {"alert", "work", "done", "open_door", "close_door", "pull_in", "open_lid", "close_lid", "claude_type",
              "claude_turn", "lights"}
@@ -1246,9 +1246,13 @@ def main():
         if skin["stretch"] > SKIN_LIMITS["stretch"]:
             said_skin.append(f'the skin stretches {skin["stretch"]:.1f}x at {(skin["frame"] - 1) / tl.fps:.2f} s: '
                              f'the fit\'s weights pull vertices apart')
-        # (skin["dent_deg"], how far the trunk's clothes are pulled out of shape, is reported and not yet failed:
-        # every fit made before "arm_on_chest" reads 12 to 19, and the cut that brings it under 8 tears an armpit
-        # when the arms hang. See docs/blender/characters.md, the round on "jaggy")
+        # (a fit made before "arm_on_chest" was the default reads 12 to 19 here: see docs/blender/characters.md,
+        # the round on "jaggy")
+        if skin.get("dent_deg", 0.0) > SKIN_LIMITS["dent_deg"]:
+            said_skin.append(f'the arms pull the chest {skin["dent_deg"]:.1f} degrees out of shape at '
+                             f'{(skin["dent_frame"] - 1) / tl.fps:.2f} s (limit {SKIN_LIMITS["dent_deg"]:.0f}), which '
+                             f'shows as dark patches on a jumper: fit the model again (blender_render.py fit), '
+                             f'or render with --force if the model was fitted before December 2026')
         if said_skin:
             checks["passed"] = False
             checks["body_problems"] = checks.get("body_problems", []) + said_skin
