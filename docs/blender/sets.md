@@ -259,6 +259,14 @@ it was) changes three things and no layout, so every camera of an earlier film s
   above is clear: a clear shell over black read as frosted white.
 - `"laptop"` on the table turns to whoever sits on the sofa. `"screen"` is a picture or a clip; `"logo"` is a
   picture with a clear background for the lid, which the toolkit does not ship.
+  Until 10 Dec it stood half a turn out, its screen to the fire: it was seen only in a shot from behind the sofa,
+  where the lid's back and its logo faced the sitter. Look at a thing that has a front from the sitter's side.
+- **Tall things on the table go in the middle of its depth.** A camera on the sitter looks across the table from
+  the fire side, so a glass or an open lid at the sofa's edge stands in the bottom of that frame, cut off.
+  Tilting up to lose them loses the hands and the pet; tilting down shows the lid's back, bright with the fire,
+  over the shins. About 20 cm back from the sofa's edge, with the lid at `"open": 100`, they are in reach and
+  under the frame. A mug is short enough to stay at the edge. Try places on stills of the film's own cameras
+  (a spec of one short `fixed` shot a camera, lights on, through `check`: 30 s a try) before any long render.
 
 ### A sitting pet that is alive
 

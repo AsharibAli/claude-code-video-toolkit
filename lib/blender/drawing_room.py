@@ -190,8 +190,9 @@ class DrawingRoom(Fireside):
                 ornaments.pint(self.root, loc, 0.5 if it["pint"] is True else float(it["pint"]), float(it.get("height", 0.16)))
             elif it.get("laptop"):
                 cfg = it["laptop"] if isinstance(it["laptop"], dict) else {}
-                # (on the low table it is turned to whoever sits on the sofa, not to the room as a photo is)
-                mine = float(it.get("turn", 0.0)) + (math.degrees(self.chair.rotation_euler[2]) if on == "table" else facing)
+                # (on the low table it is turned to whoever sits on the sofa, not to the room as a photo is: the sofa
+                # looks down its own -y, so the keyboard, which a laptop has to its -y, wants half a turn more)
+                mine = float(it.get("turn", 0.0)) + (math.degrees(self.chair.rotation_euler[2]) + 180.0 if on == "table" else facing)
                 ornaments.laptop(self.root, loc, cfg.get("screen"), float(cfg.get("open", 108)), mine, 1.6 * self.glow, cfg.get("logo"))
             else:
                 raise ValueError(f'ornament {i} is a "clock", a "photo", a "model", a "pint" or a "laptop"')
