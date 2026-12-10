@@ -17,9 +17,13 @@ All notable changes to Agent Video Toolkit (claude-code-video-toolkit before v0.
 
 ### Changed
 
+- **Modal endpoints need a proxy token (breaking for existing deployments)**: every web endpoint in `docker/modal-*` was public, so anybody with a deployment's URL could run GPU jobs on its owner's bill (#303, reported by @fazralbs). All ten are now deployed with `requires_proxy_auth=True` and the tools send `MODAL_PROXY_TOKEN_ID` and `MODAL_PROXY_TOKEN_SECRET` from `.env` as Modal's `Modal-Key` and `Modal-Secret` headers. To move an existing setup: pull, create a token at https://modal.com/settings/proxy-auth-tokens, add the two lines to `.env` and deploy again with `uv run tools/modal_setup.py --all` (URLs stay the same). Until an app is deployed again it stays public. The tools no longer send the account token from `MODAL_TOKEN_ID` to an endpoint, which never checked it. `docs/modal-setup.md` has the steps.
+
 - **The Blender doc is split into pages**: `docs/blender.md` had grown past 2,200 lines, more than an agent reads in one go. It is now the entry (what Blender does here, setup, timings, limits and an index), and the method for each kind of work is on its own page in `docs/blender/`: fitted characters, cloth, generated heads and bodies, the painted look, the lecture, sets, idents, and a film over several sessions. No words changed. The skill, `CLAUDE.md` and the tools' messages point at the page that holds what they cite.
 
 ### Fixed
+
+- **The ProPainter Modal app reads a frame rate without `eval()`**: the rate ffprobe reports is parsed as a fraction, and a rate of `0/0` falls back to 30 instead of stopping the job (#303).
 
 - **concept-explainer-short no longer renders silent when every scene MP3 already exists**: `gen_vo.py` returned early without writing `vo_durations.json`, so `build.py` fell back to estimated timings with no audio and no error; it now measures the files. `config.json` and `scenes.json` are read as UTF-8 and console output no longer fails on Windows (#287). By @atabozkurtyunus-ops.
 - **Fitted characters' hands hang clear of the body in every hand shape**: the rig set how far an arm hangs out with the relaxed hand alone and measured against the body's vertices, so a fist or a grip on a broad figure sat up to 4 cm inside a tunic. It now measures every hanging shape, with the hand at the angle it hangs at, against the body's faces. Fitted arms hang one to two degrees wider.

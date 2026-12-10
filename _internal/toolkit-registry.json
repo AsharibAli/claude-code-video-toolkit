@@ -1439,8 +1439,8 @@
       "documentation": "docs/modal-setup.md",
       "setupTool": "tools/modal_setup.py",
       "envVars": [
-        "MODAL_TOKEN_ID",
-        "MODAL_TOKEN_SECRET"
+        "MODAL_PROXY_TOKEN_ID",
+        "MODAL_PROXY_TOKEN_SECRET"
       ],
       "endpoints": {
         "qwen3-tts": {

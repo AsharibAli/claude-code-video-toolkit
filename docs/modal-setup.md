@@ -19,6 +19,32 @@ uv run modal setup         # Opens browser to authenticate, saves token to ~/.mo
 uv run modal app list      # Verify it works
 ```
 
+### Proxy token
+
+Every app in `docker/modal-*` is deployed with `requires_proxy_auth=True`. Modal turns
+away a call to its URL that carries no proxy token, before a container starts, so
+nobody who learns or works out the URL can run jobs on your bill.
+
+1. Open https://modal.com/settings/proxy-auth-tokens and create a token.
+2. Add both halves to `.env`:
+
+```bash
+MODAL_PROXY_TOKEN_ID=wk-...
+MODAL_PROXY_TOKEN_SECRET=...
+```
+
+This is a different token from the one `modal setup` saved in `~/.modal.toml`: it opens
+web endpoints and nothing else. One token serves every app in the workspace. The tools
+send it as the `Modal-Key` and `Modal-Secret` headers, and `modal_setup.py` warns when
+it is missing. On a workspace with access control turned on, make the token for the
+environment the apps are deployed in.
+
+**Deployed before this was added?** The apps in your workspace are still public. Pull,
+create the token, then deploy again (`uv run tools/modal_setup.py --all`, plus `ltx2` if
+you use it). The URLs stay the same. A tool that answers "This Modal endpoint needs a
+proxy token" has the new app and no token; an app that still answers without one has not
+been deployed again.
+
 ### Windows prerequisites
 
 Two Windows-specific issues will otherwise make the commands in this guide fail in ways
@@ -215,6 +241,8 @@ MODAL_SOULX_ENDPOINT_URL=https://yourname--video-toolkit-soulx-...modal.run
 MODAL_DEWATERMARK_ENDPOINT_URL=https://yourname--video-toolkit-dewatermark-...modal.run
 MODAL_LTX2_ENDPOINT_URL=https://yourname--video-toolkit-ltx2-...modal.run
 ```
+
+A deploy by hand needs the [proxy token](#proxy-token) in `.env` as well.
 
 When an endpoint label exceeds Modal's length limit, Modal truncates it and appends a
 hash — `dewatermark` typically becomes `...-dewatermark-de-3e6418.modal.run`. Copy the
