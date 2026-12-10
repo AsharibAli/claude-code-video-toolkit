@@ -47,7 +47,7 @@ is required. Reruns overwrite outputs via temporary files and `os.replace`; `--d
   edges. `--logo-corner` moves it where the footage itself already shows something in that corner.
   It goes on last, over `--overlay` as well. Unlike `--overlay` it fades in and out, and it does
   not have to stand for the whole video: `--logo-window 0-48`, repeatable, says when it is on
-  screen. Those times are in the finished cut-down, not in the source, so a window still means
+  screen. Windows that overlap or touch count as one. Those times are in the finished cut-down, not in the source, so a window still means
   what it says after `--segment` has joined several ranges. Take the mark down before the video's
   own sign-off, where a second one would sit on top of the first.
 

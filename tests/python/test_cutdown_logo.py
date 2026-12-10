@@ -43,7 +43,16 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(logo_windows([], 42.0), [(0.0, 42.0)])
 
     def test_windows_are_ordered_and_clipped_to_the_length(self):
-        self.assertEqual(logo_windows([(8.0, None), (1.0, 50.0)], 10.0), [(1.0, 10.0), (8.0, 10.0)])
+        self.assertEqual(logo_windows([(8.0, None), (1.0, 4.0)], 10.0), [(1.0, 4.0), (8.0, 10.0)])
+
+    def test_windows_that_overlap_or_touch_become_one(self):
+        self.assertEqual(logo_windows([(8.0, None), (1.0, 50.0)], 10.0), [(1.0, 10.0)])
+        self.assertEqual(logo_windows([(8.0, None), (1.0, 10.0)], 20.0), [(1.0, 20.0)])
+        self.assertEqual(logo_windows([(2.0, 3.0), (1.0, 9.0), (9.0, 12.0), (15.0, 16.0)], 20.0),
+                         [(1.0, 12.0), (15.0, 16.0)])
+
+    def test_windows_that_all_start_past_the_end_leave_nothing(self):
+        self.assertEqual(logo_windows([(20.0, 30.0), (12.0, None)], 10.0), [])
 
     def test_a_window_past_the_end_is_dropped(self):
         self.assertEqual(logo_windows([(1.0, 4.0), (20.0, 30.0)], 10.0), [(1.0, 4.0)])
@@ -91,6 +100,25 @@ class CommandTests(unittest.TestCase):
         graph = command[command.index('-filter_complex') + 1]
         self.assertIn('fade=t=in:st=0.000', graph)
         self.assertNotIn('fade=t=out', graph)
+
+    def test_overlapping_windows_lay_the_logo_down_once(self):
+        plan = self.plan(['-i', str(self.video), '-f', '1:1', '--logo', str(self.logo),
+                          '--logo-window', '1-4', '--logo-window', '3-'])
+        self.assertEqual(plan['outputs'][0]['logo']['windows'], [[1.0, 6.0]])
+        command = plan['outputs'][0]['command']
+        graph = command[command.index('-filter_complex') + 1]
+        self.assertEqual(graph.count("enable='between(t,"), 1)
+        self.assertIn("enable='between(t,1.000,6.000)'", graph)
+        self.assertEqual(graph.count('fade=t=in'), 1)
+        self.assertEqual(plan['warnings'], [])
+
+    def test_a_logo_that_is_never_shown_is_warned_about(self):
+        plan = self.plan(['-i', str(self.video), '-f', '1:1', '--logo', str(self.logo),
+                          '--logo-window', '20-30'])
+        self.assertEqual(plan['outputs'][0]['logo']['windows'], [])
+        self.assertEqual(len(plan['warnings']), 1)
+        self.assertIn('never shown', plan['warnings'][0])
+        self.assertIn('6.0s', plan['warnings'][0])
 
     def test_a_window_without_a_logo_and_a_logo_that_is_not_there_are_refused(self):
         with self.assertRaises(SystemExit):

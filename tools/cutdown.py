@@ -155,12 +155,23 @@ def parse_window(value: str) -> tuple[float, float | None]:
 
 
 def logo_windows(windows, total: float) -> list[tuple[float, float]]:
-    """The ranges of the finished cut-down the logo is on screen, clipped to its length."""
+    """The ranges of the finished cut-down the logo is on screen, clipped to its length.
+
+    Windows that overlap or touch become one, so the logo is laid down once at any moment
+    and does not fade out and straight back in. A list of windows that all start past the
+    end comes back empty.
+    """
     if not windows:
         return [(0.0, total)]
-    kept = [(start, total if end is None else min(end, total))
-            for start, end in windows if start < total]
-    return sorted(kept)
+    kept = sorted((start, total if end is None else min(end, total))
+                  for start, end in windows if start < total)
+    merged: list[tuple[float, float]] = []
+    for start, end in kept:
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
 
 
 def parse_focus(value: str) -> float:
@@ -589,6 +600,11 @@ def main(argv=None) -> int:
                     f"{duration:.1f}s is over the {args.platform} limit of {limit}s; it will "
                     f"post as a regular video. Cut it down with --start/--end or --segment"
                 )
+        if args.logo and not logo_windows(args.logo_window, duration):
+            warnings.append(
+                f"the logo is never shown: every --logo-window starts after the "
+                f"{duration:.1f}s the cut-down runs"
+            )
         width, height = FORMATS[fmt]
         result = {"format": fmt, "output": str(out), "width": width, "height": height,
                   "duration": round(duration, 3), "mode": args.mode, "segments": len(segments)}
