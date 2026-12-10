@@ -53,7 +53,9 @@ uv run tools/captions.py narration.mp3 --vtt --cue-style reading --language de -
 - **A minimum time on screen.** Every cue gets `--min-duration 1.0` seconds, taken from the
   silence that follows it, and then holds another 0.9 seconds of that silence. A cue is never
   stretched onto the next one, so a cue whose successor starts straight away stays short.
-- **No cue longer than 7 seconds**, even when the speaker pauses for a minute afterwards.
+- **No cue held past 7 seconds**, even when the speaker pauses for a minute afterwards. The
+  limit is on the hold and never on the speech: a cue whose words take longer than that to say
+  stays up until the last of them.
 - **`--language` adds that language's bind words.** A line should not end on a word the eye
   reads with the next one (`against the | baseline`), so `en` and `de` ship a list of the words
   that bind. Without `--language` the break falls on punctuation and balance alone, which is

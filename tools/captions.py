@@ -256,6 +256,10 @@ def _wrap_lines(texts: list[str], max_line: int, max_lines: int,
     text = ' '.join(texts)
     if len(text) <= max_line or len(texts) < 2:
         return [text]
+    # Each break takes one space with it, so this is the most the lines can hold. Checked
+    # before the search, which tries every set of breaks and is slow on a long run.
+    if len(text) > max_line * max_lines + max_lines - 1:
+        return None
     for count in range(2, max_lines + 1):
         best, best_score = None, None
         for cuts in itertools.combinations(range(1, len(texts)), count - 1):
@@ -283,7 +287,7 @@ def _split_run(words: list[dict], max_line: int, max_lines: int,
     texts = [word['text'] for word in words]
     if len(words) < 2 or _wrap_lines(texts, max_line, max_lines, bind_words, before_noun):
         return [words]
-    budget = max_line * max_lines
+    budget = max_line * max_lines + max_lines - 1
     best, best_score = None, None
     for index in range(1, len(words)):
         left, right = texts[:index], texts[index:]
@@ -326,18 +330,21 @@ def _reading_times(cues: list[list[dict]], min_duration: float, hold: float,
 
     A cue is stretched into the gap after it and never onto the next one, so the words a
     sentence ends on stay readable instead of flashing past while the speaker breathes.
+    `max_duration` limits that stretch and never the speech: a cue whose words take longer
+    to say stays up until the last of them.
     """
     times = [[cue[0]['startMs'], cue[-1]['endMs']] for cue in cues]
     minimum, holding, longest = (round(v * 1000) for v in (min_duration, hold, max_duration))
     for index, pair in enumerate(times):
         start, end = pair
+        spoken = end
         following = times[index + 1][0] - CUE_GAP_MS if index + 1 < len(times) else None
         if end - start < minimum:
             ceiling = following if following is not None else start + minimum
             end = min(max(end, start + minimum), max(ceiling, end))
         ceiling = following if following is not None else end + holding
         end = max(end, min(ceiling, end + holding))
-        pair[1] = max(start + 1, min(end, start + longest))
+        pair[1] = max(start + 1, min(end, max(start + longest, spoken)))
     return times
 
 

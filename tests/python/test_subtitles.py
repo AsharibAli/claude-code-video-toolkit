@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -159,12 +160,37 @@ class ReadingCueTests(unittest.TestCase):
         ends_short = int(spans(export_subtitles(words, style='reading'))[1][-12:].replace(':', '').replace(',', ''))
         self.assertLessEqual(ends_short, starts_next)
 
-    def test_a_cue_is_capped_at_the_longest_allowed_time(self):
-        words = timed('One two three four five six.', each=2000)
+    def test_the_longest_allowed_time_limits_the_hold(self):
+        # 6.6 seconds of speech and 0.9 of hold would make 7.5
+        words = timed('One two three four five six.', each=1100)
         self.assertEqual(spans(export_subtitles(words, style='reading'))[0],
                          '00:00:00,000 --> 00:00:07,000')
+        short = timed('One two three.', each=1000)
+        self.assertEqual(spans(export_subtitles(short, style='reading', max_duration=3.5))[0],
+                         '00:00:00,000 --> 00:00:03,500')
+
+    def test_the_longest_allowed_time_never_cuts_speech(self):
+        # 12 seconds of speech: the cue stays until the last word ends, and gets no hold
+        words = timed('One two three four five six.', each=2000)
+        self.assertEqual(spans(export_subtitles(words, style='reading'))[0],
+                         '00:00:00,000 --> 00:00:12,000')
         self.assertEqual(spans(export_subtitles(words, style='reading', max_duration=4))[0],
-                         '00:00:00,000 --> 00:00:04,000')
+                         '00:00:00,000 --> 00:00:12,000')
+
+    def test_a_long_run_without_a_break_is_cut_quickly(self):
+        # no punctuation and no pause, as from a recogniser that gives neither
+        words = timed(' '.join(['word'] * 600))
+        started = time.perf_counter()
+        srt = export_subtitles(words, style='reading', max_lines=4)
+        self.assertLess(time.perf_counter() - started, 5)
+        self.assertTrue(all(len(cue) <= 4 and max(map(len, cue)) <= 42 for cue in cues(srt)))
+        self.assertEqual(' '.join(line for cue in cues(srt) for line in cue).split(), ['word'] * 600)
+
+    def test_lines_that_fill_the_budget_exactly_still_wrap(self):
+        # 21 characters on two lines of 10: the break takes the space with it
+        words = timed('aaaaaaaaaa bbbbbbbbbb')
+        self.assertEqual(cues(export_subtitles(words, style='reading', max_line=10)),
+                         [['aaaaaaaaaa', 'bbbbbbbbbb']])
 
     def test_bind_words_keep_a_line_from_ending_on_a_function_word(self):
         english = timed('Every render is checked against the baseline before it is published.')
