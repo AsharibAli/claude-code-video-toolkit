@@ -347,6 +347,9 @@ so a fix renders one shot again, and ffmpeg joins them with the voice and the so
   `checks.json` as it starts and writes it again at the end, so a render that is stopped has none, and the next
   one must check again. For a long unattended run, leave `--skip-check` off and pass `--force`: the check costs
   one more build and the run cannot stop on a missing file.
+- **Time a film on its widest shot, not one close shot.** One close shot of the rich room drew at 3.5 s a frame;
+  the whole film averaged about 5, with the wide shots of the carol the slowest, and each spec's check and build
+  added half an hour. The estimate of the room spec was out by an hour and a half.
 - **A point's aim wants `out` of 0 or more.** An aim behind the board's wall gave a camera that looked the wrong
   way.
 
