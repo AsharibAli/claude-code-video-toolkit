@@ -166,6 +166,9 @@ With a phrase, skip Step 3. Still check the generated text (Step 6) before repor
 - **Ideogram 4.5** (`--model 4.5`) can't take `1280x720`, because its sides must be
   multiples of 32. Use `--resolution 2560x1440`, then downscale with
   `ffmpeg -i in.png -vf scale=1280:720 out.png`. Stay on Ideogram 4 unless the user asks.
+- **Ideogram 4.6** (`--model 4.6`) has the same multiples of 32 rule, so it goes the same
+  way: `2560x1440`, then scale down. Offer it when the hook has small or fiddly text (a
+  command, a path, a number with a point) that Ideogram 4 gets wrong.
 - Custom thumbnails on YouTube need a channel with a verified phone number. `/publish`
   reports it if the thumbnail was not set.
 

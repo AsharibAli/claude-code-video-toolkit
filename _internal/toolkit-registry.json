@@ -849,7 +849,7 @@
       "usage": "uv run tools/ideogram4.py --json caption.json --output title.png",
       "status": "beta",
       "category": "image-generation",
-      "backend": "ideogram-4 hosted v4 API (default); ideogram-4-5 hosted v2 API (--model 4.5 opt-in)",
+      "backend": "ideogram-4 hosted v4 API (default); ideogram-4-5 and ideogram-4-6 hosted v2 API (--model 4.5 or 4.6, opt-in)",
       "requires": "IDEOGRAM_API_KEY (developer.ideogram.ai)",
       "options": {
         "modes": [
@@ -858,7 +858,8 @@
         ],
         "model": [
           "4 (default)",
-          "4.5 (opt-in, v2 API; use with --json)"
+          "4.5 (opt-in, v2 API; use with --json)",
+          "4.6 (opt-in, v2 API; any size in multiples of 32 up to 4K, FLASH is a draft tier at $0.008)"
         ],
         "rendering_speed": [
           "FLASH",
