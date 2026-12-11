@@ -31,6 +31,12 @@ where Ideogram 4 kept the slash in one of three. What differs from 4.5:
     layout: its one render got the small text wrong.
 Ideogram 4 stays the default for the same reason as with 4.5: no exact 1280x720.
 
+Editing (--edit IMAGE --prompt "instruction") sends an image and an instruction to 4.6's
+Precise Edit (POST /v2/image/precise-edit/ideogram-4-6) and saves the same picture with
+that one thing changed, at the image's own size. --reference adds images to look at
+("the mug from image 2"), --mask limits the change to a region (black = edit, white =
+keep). $0.03, $0.06 or $0.22 an edit by --speed for an image up to 2048x2048 pixels.
+
 Two prompt modes (mutually exclusive, mirroring the API's text_prompt vs json_prompt):
   --json    Post a structured JSON caption as json_prompt (recommended for text/layout);
             with --model 4.5 it goes in `prompt`. Claude authors the caption via the
@@ -61,6 +67,11 @@ Examples:
   uv run tools/ideogram4.py --model 4.6 --json caption.json --resolution 2560x1440 --output thumb.png
   uv run tools/ideogram4.py --model 4.6 --json caption.json --resolution auto_4k --output plate.png
   uv run tools/ideogram4.py --model 4.6 --speed FLASH --json caption.json --output draft.png
+
+  # Edit an image by an instruction (Ideogram 4.6 Precise Edit)
+  uv run tools/ideogram4.py --edit thumb.png --prompt "Change the tag to read v1.0. Keep everything else." --output thumb-v1.png
+  uv run tools/ideogram4.py --edit desk.png --reference mug.png --prompt "Replace the mug with the mug from image 2." --output desk-2.png
+  uv run tools/ideogram4.py --edit room.png --mask mask.png --prompt "Change the sofa to deep green velvet." --output room-2.png
 """
 from __future__ import annotations
 
@@ -112,6 +123,16 @@ SPEED_TO_QUALITY_46 = {"FLASH": "very_low", "TURBO": "low", "DEFAULT": "medium",
 QUALITY_COST_46 = {"very_low": (0.008, None), "low": (0.03, 0.06), "medium": (0.06, 0.12),
                    "high": (0.10, 0.20)}
 SIZE_WORDS_46 = ("auto", "auto_2k", "auto_4k")
+# Precise Edit on 4.6 (--edit): one image and an instruction, the output the size of the image.
+API_URL_EDIT_46 = "https://api.ideogram.ai/v2/image/precise-edit/ideogram-4-6"
+# Per edit by quality (USD), for an image up to 2048x2048 pixels and a larger one (same
+# source and date). very_low costs the same at any size and returns at most 2K.
+EDIT_COST_46 = {"very_low": (0.008, 0.008), "low": (0.03, 0.06), "medium": (0.06, 0.20),
+                "high": (0.22, 0.60)}
+EDIT_MAX_BYTES = 50 * 1024 * 1024
+EDIT_MAX_REFERENCES = 4
+EDIT_MAX_REFERENCES_MASKED = 3
+EDIT_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 PIXELS_2K = 2048 * 2048
 PIXELS_4K = 4096 * 4096
 
@@ -368,6 +389,104 @@ def build_fields_45(
     return fields
 
 
+def image_size(path: str) -> tuple[int, int]:
+    """Width and height of an image file."""
+    from PIL import Image
+    with Image.open(path) as im:
+        return im.size
+
+
+def edit_errors(image: str, references: list[str], mask: Optional[str]) -> list[str]:
+    """What is wrong with the files of an edit, by Ideogram's documented rules. Empty when fine."""
+    problems = []
+    for label, path in [("--edit", image), *(("--reference", r) for r in references),
+                        *([("--mask", mask)] if mask else [])]:
+        f = Path(path)
+        if not f.is_file():
+            problems.append(f"{label} {path}: no such file")
+        elif f.suffix.lower() not in EDIT_TYPES:
+            problems.append(f"{label} {path}: must be a PNG, JPEG or WebP")
+        elif f.stat().st_size > EDIT_MAX_BYTES:
+            problems.append(f"{label} {path}: over 50 MB")
+    most = EDIT_MAX_REFERENCES_MASKED if mask else EDIT_MAX_REFERENCES
+    if len(references) > most:
+        problems.append(f"at most {most} --reference images{' with a mask' if mask else ''} (got {len(references)})")
+    if problems:
+        return problems
+    width, height = image_size(image)
+    if max(width, height) > 8192:
+        problems.append(f"--edit {image}: {width}x{height}, a side is over 8192px")
+    if mask:
+        from PIL import Image
+        with Image.open(mask) as im:
+            if im.size != (width, height):
+                problems.append(f"--mask is {im.size[0]}x{im.size[1]} and the image {width}x{height}: "
+                                f"they must be the same size")
+            low, high = im.convert("L").getextrema()
+            if low > 127 or high < 128:
+                problems.append("--mask must have both black (the part to edit) and white (the part to keep)")
+    return problems
+
+
+def edit_cost_46(quality: str, width: int, height: int) -> float:
+    """List price of one 4.6 edit of an image this size."""
+    base, large = EDIT_COST_46[quality]
+    return large if width * height > PIXELS_2K else base
+
+
+def edit(
+    api_key: str,
+    *,
+    image: str,
+    instruction: str,
+    output_path: str,
+    references: Optional[list[str]] = None,
+    mask: Optional[str] = None,
+    rendering_speed: str = "DEFAULT",
+    copyright_detection: bool = False,
+    timeout: int = 300,
+) -> Optional[str]:
+    """Edit `image` by an instruction with Ideogram 4.6 Precise Edit, and download the result.
+
+    The output is the size of the image. `references` are looked at and never edited
+    (name them in the instruction as "image 2", "image 3"). In a `mask`, black is the part
+    to edit and white the part to keep. Returns the output path, or None on failure.
+    """
+    references = references or []
+    problems = edit_errors(image, references, mask)
+    if problems:
+        for problem in problems:
+            log(problem, "error")
+        return None
+
+    quality = SPEED_TO_QUALITY_46[rendering_speed]
+    width, height = image_size(image)
+    rate = edit_cost_46(quality, width, height)
+
+    def part(path: str) -> tuple:
+        f = Path(path)
+        return (f.name, f.read_bytes(), EDIT_TYPES[f.suffix.lower()])
+
+    # A list, not a dict: reference_images repeats.
+    fields: list[tuple] = [("prompt", (None, instruction)), ("quality", (None, quality)),
+                           ("image", part(image))]
+    fields += [("reference_images", part(r)) for r in references]
+    if mask:
+        fields.append(("mask", part(mask)))
+    if copyright_detection:
+        fields.append(("enable_copyright_detection", (None, "true")))
+
+    log(f"edit: {instruction}", "info")
+    log(f"Image: {image} ({width}x{height})"
+        f"{'  References: ' + str(len(references)) if references else ''}{'  Mask: ' + mask if mask else ''}", "dim")
+    note = ""
+    if quality == "very_low" and width * height > PIXELS_2K:
+        note = "; very_low returns at most 2K, so this image comes back smaller"
+    log(f"Quality: {quality} (from --speed {rendering_speed}, ~${rate:.3g}/edit{note})", "dim")
+    return send(API_URL_EDIT_46, api_key, fields, output_path=output_path, timeout=timeout,
+                model="4.6", rate=rate, unit="edits")
+
+
 def generate(
     api_key: str,
     *,
@@ -403,6 +522,18 @@ def generate(
         copyright_detection=copyright_detection,
     )
 
+    if model == "4.6":
+        rate = cost_46(SPEED_TO_QUALITY_46[rendering_speed], resolution)
+    elif model == "4.5":
+        rate = QUALITY_COST_45[SPEED_TO_QUALITY_45[rendering_speed]]
+    else:
+        rate = SPEED_COST.get(rendering_speed)
+    return send(api_url, api_key, fields, output_path=output_path, timeout=timeout, model=model, rate=rate)
+
+
+def send(api_url: str, api_key: str, fields, *, output_path: str, timeout: int, model: str,
+         rate: Optional[float], unit: str = "images") -> Optional[str]:
+    """Post multipart `fields` to an Ideogram endpoint, record the spend and save the images."""
     try:
         response = requests.post(
             api_url,
@@ -433,13 +564,7 @@ def generate(
         log(f"No image URL in response: {json.dumps(result)[:500]}", "error")
         return None
 
-    if model == "4.6":
-        rate = cost_46(SPEED_TO_QUALITY_46[rendering_speed], resolution)
-    elif model == "4.5":
-        rate = QUALITY_COST_45[SPEED_TO_QUALITY_45[rendering_speed]]
-    else:
-        rate = SPEED_COST.get(rendering_speed)
-    record_spend("ideogram4.py", "ideogram", "images", len(urls), model=model,
+    record_spend("ideogram4.py", "ideogram", unit, len(urls), model=model,
                  cost_usd=len(urls) * rate if rate is not None else None)
 
     # Download. If multiple images came back, suffix _2, _3, ...
@@ -475,7 +600,7 @@ def generate(
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Ideogram 4 text-to-image (hosted v4 API) — best-in-class in-image text.",
+        description="Ideogram text-to-image with legible in-image text, and image editing by instruction (--edit).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -500,6 +625,15 @@ size in multiples of 32 up to 4096x4096 pixels in total ('auto_4k' for a 4K rend
         """,
     )
 
+    parser.add_argument("--edit", metavar="IMAGE",
+                        help="Edit this image by the instruction in --prompt (Ideogram 4.6 Precise Edit). "
+                             "The output is the size of the image")
+    parser.add_argument("--reference", metavar="IMAGE", action="append", default=[],
+                        help="With --edit: an image to look at, never edited; repeat for up to 4 (3 with "
+                             "--mask). Name them in the instruction as 'image 2', 'image 3'")
+    parser.add_argument("--mask", metavar="IMAGE",
+                        help="With --edit: black where the edit may happen, white where the image is kept; "
+                             "the same size as the image")
     prompt_group = parser.add_mutually_exclusive_group(required=True)
     prompt_group.add_argument(
         "--json", dest="json_src", metavar="FILE",
@@ -532,6 +666,19 @@ size in multiples of 32 up to 4096x4096 pixels in total ('auto_4k' for a 4K rend
 
     args = parser.parse_args()
 
+    if args.edit:
+        if args.model not in (DEFAULT_MODEL, "4.6"):
+            parser.error("--edit runs on Ideogram 4.6; leave --model out or pass --model 4.6")
+        args.model = "4.6"
+        if args.prompt is None:
+            parser.error("--edit takes its instruction from --prompt, e.g. --prompt \"Remove the mug\"")
+        if args.resolution:
+            parser.error("--edit returns the size of the image, so it takes no --resolution")
+        if args.brand:
+            parser.error("--brand fills a JSON caption's palette and has nothing to fill in an edit; "
+                         "name the colours in the instruction")
+    elif args.reference or args.mask:
+        parser.error("--reference and --mask go with --edit")
     if args.model == "4.5" and args.resolution:
         size_err = size_error_45(args.resolution)
         if size_err:
@@ -565,6 +712,16 @@ size in multiples of 32 up to 4096x4096 pixels in total ('auto_4k' for a 4K rend
         text_prompt = args.prompt
         if args.brand:
             log("--brand only applies in --json mode (no palette field in plain text). Ignoring.", "warn")
+
+    if args.edit:
+        print(file=sys.stderr)
+        log("Ideogram 4.6 Precise Edit (hosted v2 API)", "info")
+        result = edit(api_key, image=args.edit, instruction=args.prompt, output_path=args.output,
+                      references=args.reference, mask=args.mask, rendering_speed=args.speed,
+                      copyright_detection=args.copyright_detection, timeout=args.timeout)
+        if args.json_out:
+            print(json.dumps({"success": result is not None, "output": result}))
+        sys.exit(0 if result else 1)
 
     print(file=sys.stderr)
     if args.model == "4.6":

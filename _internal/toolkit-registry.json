@@ -859,7 +859,8 @@
         "model": [
           "4 (default)",
           "4.5 (opt-in, v2 API; use with --json)",
-          "4.6 (opt-in, v2 API; any size in multiples of 32 up to 4K, FLASH is a draft tier at $0.008)"
+          "4.6 (opt-in, v2 API; any size in multiples of 32 up to 4K, FLASH is a draft tier at $0.008)",
+          "--edit IMAGE --prompt \"instruction\" [--reference IMAGE ...] [--mask IMAGE] (4.6 Precise Edit: one thing changed, the rest kept, $0.03 to $0.22 an edit at 2K)"
         ],
         "rendering_speed": [
           "FLASH",
