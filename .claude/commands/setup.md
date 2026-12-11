@@ -176,6 +176,7 @@ Setup flow:
    → Creates ~/.modal.toml with credentials
 3. Verify: uv run modal app list
 4. Proxy token: the user creates one at https://modal.com/settings/proxy-auth-tokens
+   (with the environment the apps are in, usually main, turned on for it)
    and puts MODAL_PROXY_TOKEN_ID and MODAL_PROXY_TOKEN_SECRET in .env
 ```
 

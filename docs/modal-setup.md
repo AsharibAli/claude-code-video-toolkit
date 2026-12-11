@@ -26,7 +26,10 @@ away a call to its URL that carries no proxy token, before a container starts, s
 nobody who learns or works out the URL can run jobs on your bill.
 
 1. Open https://modal.com/settings/proxy-auth-tokens and create a token.
-2. Add both halves to `.env`:
+2. Turn on the environment your apps are deployed in for that token (`main` unless you
+   chose another). A new token can come with no environment turned on, and Modal then
+   answers `invalid credentials` to a token that is otherwise correct (seen 2026-12-11).
+3. Add both halves to `.env`:
 
 ```bash
 MODAL_PROXY_TOKEN_ID=wk-...
@@ -34,10 +37,9 @@ MODAL_PROXY_TOKEN_SECRET=...
 ```
 
 This is a different token from the one `modal setup` saved in `~/.modal.toml`: it opens
-web endpoints and nothing else. One token serves every app in the workspace. The tools
+web endpoints and nothing else. One token serves every app in an environment it is turned on for. The tools
 send it as the `Modal-Key` and `Modal-Secret` headers, and `modal_setup.py` warns when
-it is missing. On a workspace with access control turned on, make the token for the
-environment the apps are deployed in.
+it is missing.
 
 **Deployed before this was added?** The apps in your workspace are still public. Pull,
 create the token, then deploy again (`uv run tools/modal_setup.py --all`, plus `ltx2` if

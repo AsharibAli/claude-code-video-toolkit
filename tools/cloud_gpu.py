@@ -504,7 +504,8 @@ def modal_auth_help(have_token: bool) -> str:
     if have_token:
         return (f"Modal refused the proxy token in {MODAL_PROXY_ID_VAR} and "
                 f"{MODAL_PROXY_SECRET_VAR}. Check both against {MODAL_PROXY_TOKENS_URL} "
-                f"(the token must belong to the workspace the app is deployed in).")
+                f"(same workspace as the app, and the app's environment, usually main, "
+                f"turned on for the token).")
     return (f"This Modal endpoint needs a proxy token. Create one at "
             f"{MODAL_PROXY_TOKENS_URL} and add {MODAL_PROXY_ID_VAR} and "
             f"{MODAL_PROXY_SECRET_VAR} to .env (docs/modal-setup.md).")
