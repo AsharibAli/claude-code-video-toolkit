@@ -73,6 +73,39 @@ uv run tools/ideogram4.py --json caption.json --brand digital-samba --output cta
 uv run tools/ideogram4.py --json caption.json --speed QUALITY --resolution 2048x2048 --output slide.png
 ```
 
+## Ideogram 4.6 (opt-in)
+
+`--model 4.6` sends the same flags to Ideogram 4.6, the newest hosted model
+(`POST /v2/image/generate/ideogram-4-6`, the same fields as 4.5). Reach for it when:
+
+- **The text is small or fiddly** (a command line, a path, a version number). Run live on
+  2026-12-11, one caption with `$ uv run tools/modal_setup.py --all` in small monospace: 4.6
+  kept the slash in four renders of four at low, medium and 4K; Ideogram 4 kept it in one
+  of three and 4.5 in none of one, both writing `tools_modal_setup.py`. A small sample, so
+  still read every character of a render before using it.
+- **You need a size 4 and 4.5 do not have.** Any WIDTHxHEIGHT with both sides multiples of
+  32, at least 256px and at most 8192px, up to 4096x4096 pixels in total, aspect ratio at
+  most 6:1. Or `auto` (2K), `auto_2k`, `auto_4k`.
+- **You want drafts.** `--speed FLASH` is `very_low`: $0.008 an image, up to 2K. Use it to
+  judge layout and colour, not text: its render got the small text wrong.
+
+```bash
+uv run tools/ideogram4.py --model 4.6 --json caption.json --resolution 2560x1440 --output thumb.png
+uv run tools/ideogram4.py --model 4.6 --speed FLASH --json caption.json --output draft.png
+```
+
+| `--speed` | 4.6 `quality` | 1K or 2K | Over 2048x2048 (4K) |
+|-----------|---------------|----------|---------------------|
+| FLASH | `very_low` | $0.008 | not offered |
+| TURBO | `low` | $0.03 | $0.06 |
+| DEFAULT (the default) | `medium` | $0.06 | $0.12 |
+| QUALITY | `high` | $0.10 | $0.20 |
+
+(Ideogram's list prices for text-to-image, read 2026-12-11.) Ideogram 4 stays the default
+because 4.6 sizes are multiples of 32 too, so `/thumbnail` still gets its exact 1280x720
+from 4. For a thumbnail on 4.6, render `2560x1440` and scale it down. 4.6 also edits images
+from an instruction (Precise Edit); the tool does not send images yet.
+
 ## Ideogram 4.5 (opt-in)
 
 `--model 4.5` sends the same flags to Ideogram 4.5 on the v2 API

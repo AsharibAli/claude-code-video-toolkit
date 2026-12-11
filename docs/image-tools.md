@@ -72,6 +72,11 @@ format, Claude authors the caption as the "magic prompt" expander; needs `IDEOGR
 tiers). 4.5 has been run live: JSON captions render near-perfect text, plain prompts add
 garbled filler text, so always use JSON. 4.0 stays the default because 4.5 sizes must be
 multiples of 32, which rules out 1280x720 (`/thumbnail` relies on 4.0 for that exact size).
+`--model 4.6` opts into Ideogram 4.6, the newest: any size in multiples of 32 up to
+4096x4096 pixels in total (`--resolution auto_4k`), a draft tier at $0.008 an image
+(`--speed FLASH`), and the steadiest small text of the three (2026-12-11: a path with a
+slash in small monospace came out right in four renders of four, against one of three on
+4.0). The `ideogram4` skill has when to pick it and what each tier costs.
 
 ## AI Image Editing
 
