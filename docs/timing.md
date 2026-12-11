@@ -5,8 +5,9 @@ How long scenes run, how to budget words, and how to keep picture and narration 
 ## Timing Sync (after voiceover)
 
 ```bash
-uv run tools/sync_timing.py                          # Dry run comparison
-uv run tools/sync_timing.py --apply                  # Update config (1s default padding)
+uv run tools/sync_timing.py --project projects/my-video           # Dry run comparison, from the toolkit root
+uv run tools/sync_timing.py --project projects/my-video --apply   # Update config (1s default padding)
+uv run tools/sync_timing.py --apply                  # The same from inside the project folder
 uv run tools/sync_timing.py --apply --padding 1.5    # Custom padding
 uv run tools/sync_timing.py --voiceover-json vo.json # Use voiceover.py output
 uv run tools/sync_timing.py --json                   # Machine-readable output

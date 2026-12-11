@@ -71,6 +71,47 @@ team"). The `.txt` is also the caption text, so prefer a rewording to a respelli
 copy the MP3s to a folder without their `.txt` and run `captions.py` there: the raw transcript shows letters as
 "OP-IS" or "OPS".
 
+**A high voice needs its own pitch range.** `measure`, `expand` and `pick_takes.py` look for pitch between 60 and
+350 Hz by default, which suits a low voice. For a voice whose median is over about 160 Hz (the `medHz` column) pass
+`--floor 100 --ceiling 500` to all three. With the default range a calm reference at 178 Hz measured 5.2 st
+("theatrical") where the right range gives 2.5 st, so the label was wrong and the picker's choice by pitch meant
+little.
+
+**What preparing a reference bought, measured (how-to episode 6, a clone narrating a whole episode).** Nine takes
+of the same three sentences from each clip. Pace is words over the spoken span, first sound to last:
+
+| Reference | Clone pace, mean (range) | Clone pitch sd |
+|---|---|---|
+| Raw, 18.5 s, 2.5 st | 224 wpm (204 to 248) | 2.5 st |
+| `expand --tempo 0.8 --pitch 1.5`, default range | 192 wpm (174 to 223) | 2.8 st |
+| The same with `--floor 100 --ceiling 500` | 191 wpm (176 to 203) | 2.7 st |
+
+So the clip sets the middle, and takes still spread 30 to 50 wpm around it. A clone reads faster than its
+reference: this one reads at about 95 wpm (it is full of initials and pauses) and the clone still came out at 190.
+
+- **Measure pace over the spoken span, not the file.** A generated line carries up to a second of silence before
+  the first word or after the last. Counted as speech, it made these takes read 20 to 25 wpm slower than they
+  are (200 and 171 in place of 224 and 192), and the calmest-looking take was often the one with the most
+  silence. `pick_takes.py` measures the span. The `wpm` that `voiceover.py` and `qwen3_tts.py` print, and their
+  `--max-wpm` clamp, still use the file's length: read them as a floor.
+- **Set the ceiling where the voice can reach it.** From 190 wpm, a 150 ceiling means slowing every line by a
+  fifth, which smears. This episode used `--pace-min 140 --pace-max 170 --max-wpm 165 --min-tempo 0.85`: 16 of
+  24 lines were slowed, six of them by more than a tenth, and three stayed over (171 to 180). For a slower
+  narrator, slow the reference further and clone again; do not stretch the output more.
+- **More takes stop helping after four.** Eight and twelve takes of the fastest lines found nothing slower.
+- **A line that rushes on every take is the sentence, not the luck.** Two short sentences in one file, or a line
+  ending on a throwaway clause ("for you to listen to"), read fastest on every take. Reword it as one sentence
+  with a real ending and voice it again.
+- Cut the silence before levelling: ffmpeg's `silenceremove` did not catch it, so cut each file by where its
+  level first and last passes about -42 dB, keeping 0.1 s before and 0.25 s after.
+- Check the words with a raw transcript, as below. Names are often fine as written: "Qwen three" and "ElevenLabs"
+  needed no respelling. A transcript can also catch a soft word ("our" heard as "her").
+
+**Where a reference goes.** For cloning, the recording is uploaded so the endpoint can fetch it. With R2 set up it
+goes to your own bucket and is deleted after the call. Without R2 the tools fall back to a public temporary file
+host, and `qwen3_tts.py` warns when that happens. Set up R2 before cloning a voice you would not post in public,
+and clone only a voice whose owner has agreed.
+
 Lugh's expressive reference lives at `assets/voices/lugh-ref-expressive.wav`. Measured on release 650: the raw
 clip gave clones at 1.7-2.1 st sd and 180-215 wpm; the expanded clip gave 3-4 st at 145-165 wpm with no stretch.
 Short closing sentences still rush; take selection handles most of it.

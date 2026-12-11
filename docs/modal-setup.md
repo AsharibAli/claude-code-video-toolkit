@@ -130,6 +130,10 @@ uv run modal deploy docker/modal-soulx/app.py
 uv run modal deploy docker/modal-ltx2/app.py
 ```
 
+**A deploy with no changes takes seconds.** Modal keeps each built image, so running `--all` again prints
+`Deployment skipped: no changes detected!` for every app (eight apps in about 40 s on 2026-11-25). Only the first
+deploy, or one after an app file changed, builds an image, and that takes minutes: 9 to 15 for the largest.
+
 **Deploy them one at a time.** Modal rate-limits `AppCreate`; launching several
 `modal deploy` calls in parallel makes most of them fail with
 `App create rate limit exceeded`. Image builds happen server-side, so serial
@@ -316,6 +320,12 @@ uv run tools/dewatermark.py --input video.mp4 --region 1080,660,195,40 --output 
 | `soulx` | SoulX-FlashHead 1.3B Pro + Lite | Talking head video, aspect-preserving (`--model lite` for drafts) | Pro ~$0.0024 / Lite ~$0.0004 per second of output |
 | `dewatermark` | ProPainter | AI video inpainting | ~$0.05-0.50 |
 
+Licences differ, so check the one you rely on before commercial work. Read on 2026-11-25: Qwen3-TTS, FLUX.2
+klein 4B, Qwen-Image-Edit-2511 and SoulX-FlashHead Pro are Apache-2.0; Real-ESRGAN is BSD 3-Clause; ACE-Step 1.5
+is MIT; SadTalker is Apache 2.0 with third-party parts excepted; SoulX's Lite variant uses a VAE under RAIL-M;
+LTX-2.3 is under the LTX-2 Community License. **ProPainter is under the S-Lab License 1.0, which allows
+non-commercial use only**, so `dewatermark` is for personal and research work unless you have the authors' leave.
+
 Most apps use A10G GPUs (24GB VRAM). The exceptions: `flux2` moves to an L40S (48GB)
 when deployed with klein-9B, which is ~35GB resident in bf16; `image_edit` and `ltx2` run
 on an A100-80GB.
@@ -355,7 +365,13 @@ First request after idle triggers a cold start while Modal loads the model:
 | `soulx` | ~15s + ~600s first-call torch.compile | 6.4-7.9x realtime |
 | `dewatermark` | ~60-70s | varies by video length |
 
-After 60 seconds of no requests, containers scale back to zero. No charges while idle.
+After 60 seconds of no requests, containers scale back to zero. No charges while idle. `soulx` is the exception:
+it holds its container for 10 minutes (`scaledown_window=600`), because its first call compiles the model, and
+those minutes are billed. A six second talking head made on its own cost $0.39 on the bill on 2026-11-25 where
+the tool's line said $0.23.
+
+A cold start varies from day to day. The same Qwen3-TTS line that took 45 s on 2026-11-16 took 119 s on
+2026-11-25, and 11 s when called again straight after. Time the second call if you want to know a tool's speed.
 
 That last minute is billed, and so is a cold start, so what a clip or an image costs depends on how many you make
 in a run. A tool's `Est. cost` line counts the seconds of its own call and nothing else. Measured on 2026-11-16
@@ -378,6 +394,9 @@ uv run modal billing report --for today --json
 
 # View container logs
 uv run modal app logs video-toolkit-upscale
+
+# Remove an app you no longer want (it stops for good; deploy it again to bring it back)
+uv run modal app stop video-toolkit-upscale
 
 # Which apps are deployed, and does .env agree?
 uv run tools/modal_setup.py --list

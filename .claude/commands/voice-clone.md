@@ -8,18 +8,28 @@ Guided workflow to set up Qwen3-TTS voice cloning for a brand. Records or import
 
 ## Step 1: Check Dependencies
 
-Verify the environment is ready:
+Qwen3-TTS runs on your own cloud GPU: Modal by default, RunPod with `--cloud runpod`. Check `.env` for the one
+in use (Grep for the key names, never print the values):
 
 ```
-1. Check .env for RUNPOD_API_KEY
+Modal (the default):
+1. MODAL_QWEN3_TTS_ENDPOINT_URL
+   - If missing: run `uv run tools/modal_setup.py qwen3_tts` (or `/setup`)
+
+RunPod (only if the user chose it, or Modal is not set up and RunPod is):
+1. RUNPOD_API_KEY
    - If missing: "Add `RUNPOD_API_KEY=your_key` to `.env`"
-2. Check .env for RUNPOD_QWEN3_TTS_ENDPOINT_ID
-   - If missing and API key exists: offer to run `uv run tools/qwen3_tts.py --setup`
-   - If API key also missing: guide user to add it first
-3. Only proceed once both are confirmed
+2. RUNPOD_QWEN3_TTS_ENDPOINT_ID
+   - If missing: offer to run `uv run tools/qwen3_tts.py --setup --cloud runpod`
 ```
 
-Use Grep to check `.env` for both keys. If the endpoint is missing but the API key exists, offer to run setup automatically.
+Only proceed once one of the two is confirmed. On RunPod, add `--cloud runpod` to every command below.
+
+**Where the recording goes.** With R2 set up (`/setup`), the recording is uploaded to your own bucket, fetched by
+your own endpoint and deleted after the call. Without R2 the tools fall back to a public temporary file host
+(a link anyone can fetch for a day or more), and `qwen3_tts.py` prints a warning. Check `.env` for the R2 keys
+here and tell the user which of the two will happen before any recording is sent. Clone only a voice whose owner
+has agreed.
 
 ## Step 2: Choose Brand
 
@@ -130,20 +140,17 @@ If the user wants to retry, go back to Step 3.
 
 ## Step 6: Save to Brand
 
-Before saving, ask about a default voice tone for this brand:
+A cloned voice takes its tone from the recording: `tone` and `instruct` are ignored when a clone is used
+(`voiceover.py` says so when both are given). So do not ask about a tone for the clone. Ask only if the brand
+also wants a default tone for the built-in speakers, and save it in `tone` (a preset) or `instruct` (raw text):
 
 ```
-Would you like to set a default tone for this brand's Qwen3-TTS voice?
+The clone's tone comes from your recording. Do you also want a default tone
+for this brand's built-in voices (used when no clone is)?
 
-  1. Neutral (no instruction)
-  2. Warm — friendly, conversational
-  3. Professional — clear, measured
-  4. Tutorial — patient, step-by-step
-  5. Custom instruction (type your own)
-  6. Skip — no default tone
+  1. No (recommended)
+  2. Warm, professional, tutorial, or your own instruction
 ```
-
-If a tone is selected, save it in the `tone` field. If a custom instruction is provided, save it in the `instruct` field instead.
 
 Update `brands/{name}/voice.json` to add/update the `qwen3` section (including clone and tone):
 
@@ -166,7 +173,7 @@ Update `brands/{name}/voice.json` to add/update the `qwen3` section (including c
 
 Important:
 - `refAudio` path is **relative to the brand directory**
-- `tone` is a named preset (e.g., "warm", "professional"). `instruct` is raw text override. `instruct` takes precedence over `tone`.
+- `tone` is a named preset (e.g., "warm", "professional"). `instruct` is raw text override. `instruct` takes precedence over `tone`. Neither changes a cloned voice.
 - Preserve all existing fields in voice.json (ElevenLabs config, etc.)
 - If no `qwen3` section exists yet, create one with sensible defaults
 - If `qwen3` exists but no `clone`, add just the `clone` sub-object

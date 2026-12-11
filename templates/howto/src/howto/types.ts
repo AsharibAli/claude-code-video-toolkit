@@ -74,8 +74,11 @@ export type BarsProps = {
   title?: { text: Lines; at: number };
   /** A bar grows on `at` (the month's word) and shows its value on `valueAt` (the amount's word) */
   bars: { label: string; value: number; at: number; valueAt?: number; sub?: { text: string; at: number } }[];
-  /** A line across the chart (a limit, a free allowance) */
-  limit?: { value: number; label: string; at: number };
+  /**
+   * A line across the chart (a limit, a free allowance). Its label sits over the line's right end; `side: 'left'`
+   * moves it when a bar's value lands under it there
+   */
+  limit?: { value: number; label: string; at: number; side?: 'left' | 'right' };
   format: (n: number) => string;
   note?: string;
   /** Last line, after the bars: what they add up to */
@@ -156,6 +159,35 @@ export type ScreenProps = {
   note?: string | { text: string; until: number };
 };
 
+/**
+ * A clip playing large on the field: a finished video, a recording, the thing the episode made. It is muted. To
+ * hear it, make its sound a narration file (README, "A narration file does not have to be the narrator") and
+ * `sync` the picture to one of that file's words.
+ */
+export type WatchProps = {
+  /** The clip, from public/ */
+  video?: string;
+  /** A still in the clip's place (a screenshot of a tool), pushed in slowly so the window is never a frozen frame */
+  image?: string;
+  /** Frame the window opens on (default 0); the clip starts playing then, unless `sync` says otherwise */
+  at?: number;
+  /**
+   * Picture and sound together: the clip's moment `clip` (seconds into it) is on screen at frame `at` (a cue for a
+   * word of its own sound). The clip waits on its first frame until its start comes.
+   */
+  sync?: { at: number; clip: number };
+  /** Seconds into the clip to start from, without `sync` */
+  from?: number;
+  /** Play it again when it ends, after this many seconds of the clip. Without it the last frame is held */
+  loop?: number;
+  title?: Said;
+  /** Lines beside the window (under it in a Short), each landing on its words; the newest holds the accent */
+  lines?: { text: string; at: number }[];
+  /** Width over height of the clip (default 16 / 9) */
+  aspect?: number;
+  note?: string;
+};
+
 export type Kinds = {
   ledger: LedgerProps;
   figure: FigureProps;
@@ -165,6 +197,7 @@ export type Kinds = {
   command: CommandProps;
   split: SplitProps;
   screen: ScreenProps;
+  watch: WatchProps;
 };
 
 export type SceneSpec = {
@@ -210,7 +243,8 @@ export type Episode = {
   chapters: Chapter[];
   scenes: SceneSpec[];
   next: Lines;
-  link: string;
+  /** Under the track on the close, and over a Short's end. Leave it out and neither shows a link */
+  link?: string;
   /**
    * Before the opening: a question typed at a prompt and one scene that answers it, the most interesting thing
    * the episode has to say. The brand's ident and the title come after it. Its narration is scene id `hook`.

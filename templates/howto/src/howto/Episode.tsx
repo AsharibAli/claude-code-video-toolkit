@@ -22,6 +22,7 @@ import type { Cue, Episode } from './types';
 loadFonts();
 
 const STAGE = '#05070c'; // behind an ident clip while it loads
+const STAGE_LIGHT = '#ffffff'; // the same for an ident drawn on a light ground
 
 const cueFor = (ep: Episode, id: string): Cue => {
   const ps = phrasesOf(ep, id);
@@ -146,7 +147,13 @@ export const EpisodeVideo: React.FC<{ short?: number; episode?: string }> = ({ s
               : s.kind === 'card' && ep.chapters[s.chapter].ask
                 ? 'work' // a question is typed in the terminal's field, whatever field answers it
                 : ep.chapters[s.kind === 'card' ? s.chapter : s.spec.chapter].field;
-        const f = s.kind === 'ident' ? { ...FIELDS.work, ground: STAGE } : FIELDS[fieldName];
+        // what is laid over an ident takes the ink that reads on the clip's own ground
+        const f =
+          s.kind === 'ident'
+            ? s.light
+              ? { ...FIELDS.explain, ground: STAGE_LIGHT }
+              : { ...FIELDS.work, ground: STAGE }
+            : FIELDS[fieldName];
         let body: React.ReactNode = null;
 
         if (s.kind === 'ident') {
@@ -160,9 +167,11 @@ export const EpisodeVideo: React.FC<{ short?: number; episode?: string }> = ({ s
                     <br />
                     {ep.title.join(' ')}
                   </Rise>
-                  <Rise at={6} style={{ ...note(L, f), color: f.ink, marginTop: 28, whiteSpace: 'nowrap' }}>
-                    {ep.link}
-                  </Rise>
+                  {ep.link && (
+                    <Rise at={6} style={{ ...note(L, f), color: f.ink, marginTop: 28, whiteSpace: 'nowrap' }}>
+                      {ep.link}
+                    </Rise>
+                  )}
                 </div>
               )}
             </>

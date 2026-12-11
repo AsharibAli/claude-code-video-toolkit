@@ -7,7 +7,7 @@ What `qc.py` checks in a project and in a render, and how to place a sound effec
 ```bash
 uv run tools/qc.py --project projects/my-video                       # assets, timing, pacing, loudness
 uv run tools/qc.py --project projects/my-video --render projects/my-video/out/video.mp4
-uv run tools/qc.py --project projects/my-video --fix                 # normalise scene VO loudness
+uv run tools/qc.py --project projects/my-video --fix                 # normalise scene VO loudness (a line under 3 s gets one gain)
 uv run tools/qc.py --render projects/my-video/out/video.mp4 --fix    # writes video.loudnorm.mp4
 ```
 

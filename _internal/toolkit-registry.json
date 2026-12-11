@@ -1071,7 +1071,7 @@
     },
     "pick_takes": {
       "path": "tools/pick_takes.py",
-      "description": "Choose the best take per phrase from several voiceover runs: score = pitch spread minus a pace penalty outside 140-170 wpm; copies winners (+ .txt) to the output, slows only a winner over --max-wpm, never below --min-tempo; --json writes takes.json with every candidate",
+      "description": "Choose the best take per phrase from several voiceover runs: score = pitch spread minus a pace penalty outside 140-170 wpm (pace over the spoken span, not the file's length); copies winners (+ .txt) to the output, slows only a winner over --max-wpm, never below --min-tempo; --json writes takes.json with every candidate",
       "usage": "uv run tools/pick_takes.py --takes-dir public/audio/takes --output public/audio/scenes [--json]",
       "status": "beta",
       "category": "project",
@@ -1079,10 +1079,11 @@
       "options": {
         "pace-min/pace-max": "comfortable band, default 140-170 wpm",
         "max-wpm": "stretch a winner above this (default 170)",
-        "min-tempo": "stretch floor (default 0.9)"
+        "min-tempo": "stretch floor (default 0.9)",
+        "floor/ceiling": "pitch range in Hz, default 60-350 for a low voice; 100 and 500 for a voice whose median is over about 160 Hz"
       },
       "created": "2026-10-28",
-      "updated": "2026-10-28"
+      "updated": "2026-11-30"
     },
     "pick_music": {
       "path": "tools/pick_music.py",
@@ -1592,7 +1593,7 @@
     },
     "howto": {
       "path": "templates/howto/",
-      "description": "How-to and tutorial episodes about a tool: one mark (a terminal prompt whose chevron fills into play and whose caret becomes the playhead) carries the opening, the chapter cards and the close; scenes are ledgers, figures, bars, statements, agent CLI sessions, commands, a who-does-what split with counts and product screens (a project's own rebuilt screen kit in a Stage, cursor and camera on cues, cropped to follow the cursor in a Short), each landing on its narration word via cue(); a series can keep several episodes in one project; colour by act, every figure from a facts file; a 9:16 Short per chapter with captions; YouTube chapters from the timeline (scripts/chapters.py). Plays a brand's own mark and ident when it has them (brands/<name>/assets/mark.svg and brands/<name>/ident/, read by scripts/ident.py) and its own 2D mark when not. Ships as Getting started 1, What it costs",
+      "description": "How-to and tutorial episodes about a tool: one mark (a terminal prompt whose chevron fills into play and whose caret becomes the playhead) carries the opening, the chapter cards and the close; scenes are ledgers, figures, bars, statements, agent CLI sessions, commands, a who-does-what split with counts, a watch scene (a clip or screenshot playing large, in step with its own sound) and product screens (a project's own rebuilt screen kit in a Stage, cursor and camera on cues, cropped to follow the cursor in a Short), each landing on its narration word via cue(); a series can keep several episodes in one project; colour by act, every figure from a facts file; a 9:16 Short per chapter with captions; YouTube chapters from the timeline (scripts/chapters.py). Plays a brand's own mark and ident when it has them (brands/<name>/assets/mark.svg and brands/<name>/ident/, read by scripts/ident.py) and its own 2D mark when not. Ships as Getting started 1, What it costs",
       "status": "beta",
       "created": "2026-11-15",
       "skill": "video-design",
@@ -1995,7 +1996,7 @@
     },
     "manim-ident": {
       "path": "examples/manim-ident/",
-      "description": "Two idents drawn by Manim from a brand's mark.svg (optional: needs Manim), each saying what the toolkit does and ending on the flat mark: /video typed at a caret and folded into the mark, and script to voice to picture to video as one chain of morphs. Sound (key clicks, whooshes, all CC0) is placed from the events the scene writes, each click within a millisecond of its letter",
+      "description": "Two idents drawn by Manim from a brand's mark.svg (optional: needs Manim), each saying what the toolkit does and ending on the flat mark: /video typed at a caret and folded into the mark, and script to voice to picture to video as one chain of morphs. Sound (key clicks, whooshes, all CC0) is placed from the events the scene writes, each click within a millisecond of its letter. build.py renders an open and a close in 16:9 and 9:16 and adds them to a brand's ident slot",
       "stack": "manim",
       "complexity": "intermediate",
       "created": "2026-11-23"
