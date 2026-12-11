@@ -132,7 +132,7 @@ class MusicGen:
         print(status)
         print(f"DiT model loaded in {time.time() - t0:.1f}s")
 
-    @modal.fastapi_endpoint(method="POST")
+    @modal.fastapi_endpoint(method="POST", requires_proxy_auth=True)
     def generate(self, request: dict) -> dict:
         import base64
         import os

@@ -19,6 +19,7 @@ uv sync --extra modal && uv run modal setup
 uv run tools/modal_setup.py upscale image_edit         # or --all (everything but ltx2)
 uv run tools/modal_setup.py --list                     # deployed? .env in sync?
 uv run tools/modal_setup.py --sync-env                 # deployed by hand? fill .env
+# The endpoints need a proxy token in .env (MODAL_PROXY_TOKEN_ID, MODAL_PROXY_TOKEN_SECRET)
 # See docs/modal-setup.md for full guide
 ```
 

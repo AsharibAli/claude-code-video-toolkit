@@ -133,7 +133,7 @@ class SadTalkerGen:
         ckpt = Path("/app/SadTalker/checkpoints")
         print(f"Checkpoints: {[f.name for f in ckpt.iterdir()][:6]}")
 
-    @modal.fastapi_endpoint(method="POST")
+    @modal.fastapi_endpoint(method="POST", requires_proxy_auth=True)
     def generate(self, request: dict) -> dict:
         import base64
         import shutil
