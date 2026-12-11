@@ -1,4 +1,4 @@
-"""ideogram4.py --model 4.6: its sizes, its tiers and what a render costs.
+"""ideogram4.py --model 4.6 and --edit: sizes, tiers, what a render or an edit costs, what is sent.
 
     uv run python -m unittest tests/python/test_ideogram46.py -v
 
@@ -88,6 +88,102 @@ class RequestTest(unittest.TestCase):
         self.assertEqual(call.kwargs["files"]["size"][1], "auto_4k")
         self.assertEqual(call.kwargs["files"]["quality"][1], "high")
         self.assertEqual(spend.kwargs["cost_usd"], 0.20)
+
+
+class EditTest(unittest.TestCase):
+    def setUp(self):
+        from PIL import Image, ImageDraw
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        d = Path(self.tmp.name)
+        self.image, self.big, self.ref = str(d / "a.png"), str(d / "big.png"), str(d / "ref.jpg")
+        Image.new("RGB", (640, 384), "navy").save(self.image)
+        Image.new("RGB", (2560, 2048), "navy").save(self.big)
+        Image.new("RGB", (64, 64), "red").save(self.ref)
+        self.mask, self.white, self.small = str(d / "m.png"), str(d / "white.png"), str(d / "small.png")
+        m = Image.new("L", (640, 384), 255)
+        ImageDraw.Draw(m).rectangle([10, 10, 100, 100], fill=0)
+        m.save(self.mask)
+        Image.new("L", (640, 384), 255).save(self.white)
+        Image.new("L", (320, 192), 0).save(self.small)
+        self.out = str(d / "out.png")
+
+    def run_edit(self, **kwargs):
+        class Reply:
+            status_code = 200
+            content = b"png"
+
+            def json(self):
+                return {"data": [{"url": "https://example.invalid/a.png"}]}
+
+            def raise_for_status(self):
+                pass
+
+        with mock.patch.object(ig.requests, "post", return_value=Reply()) as post, \
+                mock.patch.object(ig.requests, "get", return_value=Reply()), \
+                mock.patch.object(ig, "record_spend") as spend, \
+                mock.patch.object(ig.sys, "platform", "linux"):
+            out = ig.edit("key", output_path=self.out, **kwargs)
+        return out, post, spend
+
+    def test_an_edit_sends_the_image_and_the_instruction_to_precise_edit(self):
+        out, post, spend = self.run_edit(image=self.image, instruction="Remove the mug")
+        self.assertEqual(out, self.out)
+        self.assertEqual(post.call_args.args[0], ig.API_URL_EDIT_46)
+        fields = post.call_args.kwargs["files"]
+        names = [name for name, _ in fields]
+        self.assertEqual(names, ["prompt", "quality", "image"])
+        self.assertEqual(dict(fields)["prompt"][1], "Remove the mug")
+        self.assertEqual(dict(fields)["quality"][1], "medium")
+        self.assertEqual(dict(fields)["image"][2], "image/png")
+        self.assertEqual(spend.call_args.args[2], "edits")
+        self.assertEqual(spend.call_args.kwargs["cost_usd"], 0.06)
+
+    def test_references_repeat_and_a_mask_goes_with_them(self):
+        _, post, _ = self.run_edit(image=self.image, instruction="x", references=[self.ref, self.ref],
+                                   mask=self.mask, rendering_speed="QUALITY")
+        names = [name for name, _ in post.call_args.kwargs["files"]]
+        self.assertEqual(names, ["prompt", "quality", "image", "reference_images", "reference_images", "mask"])
+        self.assertEqual(post.call_args.kwargs["files"][3][1][2], "image/jpeg")
+
+    def test_an_image_over_2048x2048_pixels_costs_the_larger_price_except_as_a_draft(self):
+        _, _, spend = self.run_edit(image=self.big, instruction="x")
+        self.assertEqual(spend.call_args.kwargs["cost_usd"], 0.20)
+        _, _, spend = self.run_edit(image=self.big, instruction="x", rendering_speed="FLASH")
+        self.assertEqual(spend.call_args.kwargs["cost_usd"], 0.008)
+
+    def test_nothing_is_sent_when_a_file_breaks_the_rules(self):
+        cases = [
+            (dict(image=str(Path(self.tmp.name) / "none.png")), "no such file"),
+            (dict(image=self.image, references=[self.ref] * 5), "at most 4"),
+            (dict(image=self.image, references=[self.ref] * 4, mask=self.mask), "at most 3"),
+            (dict(image=self.image, mask=self.white), "both black"),
+            (dict(image=self.image, mask=self.small), "same size"),
+        ]
+        for kwargs, expected in cases:
+            refs, mask = kwargs.get("references", []), kwargs.get("mask")
+            self.assertTrue(any(expected in p for p in ig.edit_errors(kwargs["image"], refs, mask)), expected)
+            out, post, spend = self.run_edit(instruction="x", **kwargs)
+            self.assertIsNone(out)
+            post.assert_not_called()
+            spend.assert_not_called()
+
+
+class EditArgumentsTest(unittest.TestCase):
+    def parse(self, *argv):
+        with mock.patch.object(sys, "argv", ["ideogram4.py", *argv]), \
+                mock.patch.object(sys, "stderr"), self.assertRaises(SystemExit) as stop:
+            ig.main()
+        return stop.exception.code
+
+    def test_an_edit_needs_a_plain_instruction_and_takes_no_size_or_older_model(self):
+        self.assertEqual(self.parse("--edit", "a.png", "--json", "c.json", "--output", "o.png"), 2)
+        self.assertEqual(self.parse("--edit", "a.png", "--prompt", "x", "--resolution", "auto", "--output", "o.png"), 2)
+        self.assertEqual(self.parse("--edit", "a.png", "--prompt", "x", "--model", "4.5", "--output", "o.png"), 2)
+
+    def test_a_mask_or_a_reference_without_an_edit_is_refused(self):
+        self.assertEqual(self.parse("--mask", "m.png", "--prompt", "x", "--output", "o.png"), 2)
+        self.assertEqual(self.parse("--reference", "r.png", "--prompt", "x", "--output", "o.png"), 2)
 
 
 if __name__ == "__main__":

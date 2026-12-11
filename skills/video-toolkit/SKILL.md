@@ -339,7 +339,7 @@ to use.
 
 | Need | Use | Not |
 |---|---|---|
-| Legible text in an image (title card, thumbnail, quote card) | `ideogram4.py --json caption.json` (`--model 4.6` for small or fiddly text, sizes up to 4K, and `--speed FLASH` drafts at under a cent) | FLUX or LTX (both garble text) |
+| Legible text in an image (title card, thumbnail, quote card) | `ideogram4.py --json caption.json` (`--model 4.6` for small or fiddly text, sizes up to 4K, and `--speed FLASH` drafts at under a cent; `--edit image.png --prompt "..."` changes one thing in an existing image, text included) | FLUX or LTX (both garble text) |
 | Text-free background for an overlay | `flux2.py --preset title-bg` | |
 | Motion b-roll, animate a still | `ltx2.py` (`--input` for image-to-video) | |
 | Voiceover | `voiceover.py --provider qwen3 --cloud modal --max-wpm 165` (free, self-hosted), `--provider elevenlabs`, or `--provider 60db` (`sixtydb_tts.py` standalone) | |
