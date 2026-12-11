@@ -10,7 +10,7 @@ Install `uv`, FFmpeg and OpenCode, then clone the toolkit. Generate `opencode.js
 uv run scripts/setup_agent.py --agent opencode --target /path/to/workdir
 ```
 
-This writes `opencode.json` with the real local checkout path (using forward slashes on macOS, Linux and Windows) and reports local prerequisites without installing anything. If `opencode.json` already exists and differs, the script prints the planned diff and stops until you re-run with `--force`. Add `--allow-submit` to also allow submit, cancel and resume MCP tools, `--dry-run` to preview, or `--print` to output pure JSON.
+This writes `opencode.json` with the real local checkout path (using forward slashes on macOS, Linux and Windows) and reports local prerequisites without installing anything. If `opencode.json` already exists and differs, the script prints the planned diff and stops until you re-run with `--force`. Into an existing file it adds only the `toolkit` server and its three tool permissions, and leaves your own permission rules as they are; `--reset --force` takes them out again. Add `--allow-submit` to also allow submit, cancel and resume MCP tools, `--dry-run` to preview, or `--print` to output pure JSON.
 
 If you prefer to create `opencode.json` manually, replace `/path/to/agent-video-toolkit` with the absolute path to your checkout:
 
@@ -38,7 +38,7 @@ If you prefer to create `opencode.json` manually, replace `/path/to/agent-video-
 
 This configuration allows OpenCode to estimate costs and inspect jobs while you control submissions from the CLI. For other OpenCode versions, follow the [MCP configuration for your release](https://opencode.ai/docs/mcp-servers/).
 
-Run `opencode mcp list` from the directory containing `opencode.json` and check that `toolkit` is connected. Start OpenCode in that directory and select a model that supports tool calls. The hosted model used here was `opencode/deepseek-v4.1-flash-free`. Use `opencode models` to check availability.
+Run `opencode mcp list` from the directory containing `opencode.json` and check that `toolkit` is connected. In a folder OpenCode has not seen before, it can report no servers for the first few seconds (seen on OpenCode 2.4.1); wait a moment and run it again. Start OpenCode in that directory and select a model that supports tool calls. The hosted model used here was `opencode/deepseek-v4.1-flash-free`. Use `opencode models` to check availability.
 
 ## Estimate and render
 

@@ -12,7 +12,7 @@ Examples:
   uv run scripts/setup_agent.py --agent opencode --print
   uv run scripts/setup_agent.py --agent mcp
   uv run scripts/setup_agent.py --agent mcp --target ~/.cursor/mcp.json --force
-  uv run scripts/setup_agent.py --agent opencode --target ../my-video-workdir --reset
+  uv run scripts/setup_agent.py --agent opencode --target ../my-video-workdir --reset --force
 """
 
 from __future__ import annotations
@@ -80,7 +80,7 @@ Examples:
   uv run scripts/setup_agent.py --agent opencode --print
   uv run scripts/setup_agent.py --agent mcp
   uv run scripts/setup_agent.py --agent mcp --target /path/to/mcp.json --force
-  uv run scripts/setup_agent.py --agent opencode --target ../video-workdir --reset
+  uv run scripts/setup_agent.py --agent opencode --target ../video-workdir --reset --force
 """
 
 
@@ -122,11 +122,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Detect installed coding agents and report local prerequisites without changing files.",
     )
     parser.add_argument(
-        "--check-only",
-        action="store_true",
-        help="Alias for --detect: report local prerequisites and installed agents only.",
-    )
-    parser.add_argument(
         "--repo-root",
         type=Path,
         default=None,
@@ -151,7 +146,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Merge updates into an existing config file after showing the diff.",
+        help="Write changes to an existing config file (a merge, or with --reset a removal) after showing the diff.",
     )
     parser.add_argument(
         "--dry-run",
@@ -161,7 +156,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--reset",
         action="store_true",
-        help="Remove toolkit entries from an existing opencode.json or MCP config file.",
+        help="Remove toolkit entries from an existing opencode.json or MCP config file (shows the diff; --force applies it).",
     )
     parser.add_argument(
         "--print",
@@ -375,10 +370,12 @@ def _merge_opencode_config(
         permission = {}
     elif not isinstance(permission, dict):
         raise SetupError("Existing opencode.json has a non-object 'permission' field.", exit_code=1)
+    # Only the toolkit's own tool rules go into a file the user already has. The base
+    # rules ("*": "deny" and the rest) would change their policy for every tool, and
+    # OpenCode applies the last matching rule, so a deny added after their allows wins.
     for key, value in desired["permission"].items():
-        if key in OPENCODE_BASE_PERMISSIONS and key in permission:
-            continue
-        permission[key] = value
+        if key not in OPENCODE_BASE_PERMISSIONS:
+            permission[key] = value
     if not allow_submit:
         for tool in OPENCODE_SUBMIT_TOOLS:
             permission.pop(f"{server_name}_{tool}", None)
@@ -513,6 +510,52 @@ def _write_or_preview_config(
     return result
 
 
+def _reset_or_preview_config(
+    *,
+    agent: str,
+    config_path: Path,
+    reset_fn,
+    force: bool,
+    dry_run: bool,
+    server_name: str,
+) -> dict[str, Any]:
+    """Remove the toolkit entries, held to the same rule as a write: show the diff,
+    and change or delete the file only with --force."""
+    result: dict[str, Any] = {
+        "agent": agent,
+        "action": "reset",
+        "dry_run": dry_run,
+        "path": str(config_path),
+        "server_name": server_name,
+    }
+    if not config_path.exists():
+        return {**result, "status": "missing"}
+    existing_text, existing = _read_json_object(config_path)
+    remaining, changed = reset_fn(existing)
+    if not changed:
+        return {**result, "status": "nothing_to_remove"}
+    after_text = "" if remaining is None else _format_json(remaining)
+    diff_text = _unified_diff(config_path, existing_text, after_text)
+    if not force and not dry_run:
+        what = "delete" if remaining is None else "change"
+        raise SetupError(
+            f"Removing the toolkit entries would {what} {config_path}.",
+            exit_code=1,
+            hint=f"Review the planned changes above, then re-run with --reset --force to {what} {config_path}.",
+            preview=diff_text,
+        )
+    if not dry_run:
+        if remaining is None:
+            config_path.unlink()
+        else:
+            _atomic_write_text(config_path, after_text)
+    if dry_run:
+        status = "would_remove" if remaining is None else "would_update"
+    else:
+        status = "removed" if remaining is None else "updated"
+    return {**result, "status": status, "diff": diff_text}
+
+
 def setup_opencode(
     repo_root: Path,
     *,
@@ -543,46 +586,14 @@ def setup_opencode(
     config_path = resolve_opencode_path(target, repo_root)
 
     if reset:
-        if not config_path.exists():
-            return {
-                "agent": "opencode",
-                "action": "reset",
-                "dry_run": dry_run,
-                "status": "missing",
-                "path": str(config_path),
-                "server_name": server_name,
-            }
-        existing_text, existing = _read_json_object(config_path)
-        remaining, changed = _reset_opencode_config(existing, server_name)
-        if not changed:
-            return {
-                "agent": "opencode",
-                "action": "reset",
-                "dry_run": dry_run,
-                "status": "nothing_to_remove",
-                "path": str(config_path),
-                "server_name": server_name,
-            }
-        after_text = "" if remaining is None else _format_json(remaining)
-        diff_text = _unified_diff(config_path, existing_text, after_text)
-        if not dry_run:
-            if remaining is None:
-                config_path.unlink()
-            else:
-                _atomic_write_text(config_path, after_text)
-        return {
-            "agent": "opencode",
-            "action": "reset",
-            "dry_run": dry_run,
-            "status": (
-                ("would_remove" if remaining is None else "would_update")
-                if dry_run
-                else ("removed" if remaining is None else "updated")
-            ),
-            "path": str(config_path),
-            "server_name": server_name,
-            "diff": diff_text,
-        }
+        return _reset_or_preview_config(
+            agent="opencode",
+            config_path=config_path,
+            reset_fn=lambda existing: _reset_opencode_config(existing, server_name),
+            force=force,
+            dry_run=dry_run,
+            server_name=server_name,
+        )
 
     return _write_or_preview_config(
         agent="opencode",
@@ -627,7 +638,7 @@ def setup_mcp(
         raise SetupError(
             "--reset with --agent mcp requires --target <path-to-mcp-config.json>.",
             exit_code=2,
-            hint="uv run scripts/setup_agent.py --agent mcp --target ~/.cursor/mcp.json --reset",
+            hint="uv run scripts/setup_agent.py --agent mcp --target ~/.cursor/mcp.json --reset --force",
         )
 
     config_path = target.expanduser().resolve()
@@ -635,46 +646,14 @@ def setup_mcp(
         config_path = config_path / "mcp.json"
 
     if reset:
-        if not config_path.exists():
-            return {
-                "agent": "mcp",
-                "action": "reset",
-                "dry_run": dry_run,
-                "status": "missing",
-                "path": str(config_path),
-                "server_name": server_name,
-            }
-        existing_text, existing = _read_json_object(config_path)
-        remaining, changed = _reset_generic_mcp_config(existing, server_name)
-        if not changed:
-            return {
-                "agent": "mcp",
-                "action": "reset",
-                "dry_run": dry_run,
-                "status": "nothing_to_remove",
-                "path": str(config_path),
-                "server_name": server_name,
-            }
-        after_text = "" if remaining is None else _format_json(remaining)
-        diff_text = _unified_diff(config_path, existing_text, after_text)
-        if not dry_run:
-            if remaining is None:
-                config_path.unlink()
-            else:
-                _atomic_write_text(config_path, after_text)
-        return {
-            "agent": "mcp",
-            "action": "reset",
-            "dry_run": dry_run,
-            "status": (
-                ("would_remove" if remaining is None else "would_update")
-                if dry_run
-                else ("removed" if remaining is None else "updated")
-            ),
-            "path": str(config_path),
-            "server_name": server_name,
-            "diff": diff_text,
-        }
+        return _reset_or_preview_config(
+            agent="mcp",
+            config_path=config_path,
+            reset_fn=lambda existing: _reset_generic_mcp_config(existing, server_name),
+            force=force,
+            dry_run=dry_run,
+            server_name=server_name,
+        )
 
     return _write_or_preview_config(
         agent="mcp",
@@ -690,15 +669,7 @@ def setup_mcp(
 
 
 def validate_args(args: argparse.Namespace) -> None:
-    if args.force and args.reset:
-        raise SetupError(
-            "--force and --reset cannot be used together.",
-            exit_code=2,
-            hint="Use --force to merge/update an existing config, or --reset to remove toolkit entries.",
-        )
-
-    detect_mode = args.detect or args.check_only
-    if not detect_mode and args.agent is None:
+    if not args.detect and args.agent is None:
         raise SetupError(
             "Specify --agent <opencode|mcp> or --detect.",
             exit_code=2,
@@ -784,7 +755,7 @@ def run(argv: list[str] | None = None) -> int:
         if not args.skip_verify:
             payload["prerequisites"] = check_local_prerequisites()
 
-        if args.detect or args.check_only:
+        if args.detect:
             payload["detected_agents"] = detect_installed_agents()
 
         if args.agent == "opencode":

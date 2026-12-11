@@ -79,10 +79,6 @@ class SetupAgentTests(unittest.TestCase):
         self.assertIn("--detect", stderr)
 
     def test_conflicting_flags_exit_2(self):
-        code, _, stderr = self._run_cli(["--agent", "opencode", "--force", "--reset", "--skip-verify"])
-        self.assertEqual(2, code)
-        self.assertIn("--force and --reset", stderr)
-
         code, _, stderr = self._run_cli(["--agent", "mcp", "--allow-submit", "--skip-verify"])
         self.assertEqual(2, code)
         self.assertIn("--allow-submit", stderr)
@@ -193,6 +189,7 @@ class SetupAgentTests(unittest.TestCase):
                 "--repo-root", str(fake_repo),
                 "--target", str(workdir),
                 "--reset",
+                "--force",
                 "--json",
             ])
             self.assertEqual(0, code)
@@ -282,12 +279,77 @@ class SetupAgentTests(unittest.TestCase):
                 "--repo-root", str(fake_repo),
                 "--target", str(mcp_file),
                 "--reset",
+                "--force",
                 "--json",
             ])
             self.assertEqual(0, code)
             after = json.loads(mcp_file.read_text(encoding="utf-8"))
             self.assertIn("existing", after["mcpServers"])
             self.assertNotIn("agent-video-toolkit", after["mcpServers"])
+
+    def test_merge_into_a_users_opencode_json_leaves_their_policy_alone(self):
+        """OpenCode applies the last matching rule, so a "*": "deny" added after the
+        user's own allows would turn them off. A merge adds only the toolkit's rules,
+        and a reset gives the user back the permissions they had."""
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            fake_repo = _make_fake_repo(base / "repo")
+            config_file = base / "opencode.json"
+            users = {"model": "some/model", "permission": {"bash": "allow", "edit": "allow"}}
+            config_file.write_text(json.dumps(users, indent=2) + "\n", encoding="utf-8")
+            common = ["--agent", "opencode", "--repo-root", str(fake_repo), "--target", str(config_file)]
+
+            code, _, stderr = self._run_cli([*common, "--force"])
+            self.assertEqual(0, code, stderr)
+            merged = json.loads(config_file.read_text(encoding="utf-8"))
+            self.assertEqual(
+                {"bash": "allow", "edit": "allow", "toolkit_video_estimate": "allow",
+                 "toolkit_video_status": "allow", "toolkit_video_result": "allow"},
+                merged["permission"],
+            )
+            self.assertIn("toolkit", merged["mcp"])
+
+            code, _, stderr = self._run_cli([*common, "--reset", "--force"])
+            self.assertEqual(0, code, stderr)
+            self.assertEqual(users, json.loads(config_file.read_text(encoding="utf-8")))
+
+    def test_reset_shows_the_diff_and_changes_nothing_without_force(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            fake_repo = _make_fake_repo(base / "repo")
+            workdir = base / "workdir"
+            common = ["--agent", "opencode", "--repo-root", str(fake_repo), "--target", str(workdir)]
+            self.assertEqual(0, self._run_cli(common)[0])
+            config_file = workdir / "opencode.json"
+            before = config_file.read_text(encoding="utf-8")
+
+            # A file holding only toolkit entries would be deleted: refused, diff shown.
+            code, _, stderr = self._run_cli([*common, "--reset"])
+            self.assertEqual(1, code)
+            self.assertIn("Planned changes:", stderr)
+            self.assertIn("--reset --force", stderr)
+            self.assertEqual(before, config_file.read_text(encoding="utf-8"))
+
+            code, out, _ = self._run_cli([*common, "--reset", "--dry-run", "--json"])
+            self.assertEqual(0, code)
+            self.assertEqual("would_remove", json.loads(out)["result"]["status"])
+            self.assertTrue(config_file.exists())
+
+            code, out, _ = self._run_cli([*common, "--reset", "--force", "--json"])
+            self.assertEqual(0, code)
+            self.assertEqual("removed", json.loads(out)["result"]["status"])
+            self.assertFalse(config_file.exists())
+
+            # The generic MCP file is held to the same rule.
+            mcp_file = base / "mcp.json"
+            mcp_file.write_text(json.dumps({"mcpServers": {"other": {"command": "x"}}}) + "\n", encoding="utf-8")
+            mcp = ["--agent", "mcp", "--repo-root", str(fake_repo), "--target", str(mcp_file)]
+            self.assertEqual(0, self._run_cli([*mcp, "--force"])[0])
+            merged = mcp_file.read_text(encoding="utf-8")
+            code, _, stderr = self._run_cli([*mcp, "--reset"])
+            self.assertEqual(1, code)
+            self.assertIn("Planned changes:", stderr)
+            self.assertEqual(merged, mcp_file.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
