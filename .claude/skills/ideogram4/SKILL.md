@@ -142,7 +142,7 @@ the picture is kept. Without one the instruction applies to the whole image.
 | DEFAULT (the default) | `medium` | $0.06 | $0.20 |
 | QUALITY | `high` (several candidates, the best returned; for small print) | $0.22 | $0.60 |
 
-Run live on 2026-12-11, seven edits at medium, all did what was asked on the first try:
+Run live on 2026-12-11, six edits at medium, all did what was asked on the first try:
 a wrong character in small monospace text corrected, a tag removed and a drawing recoloured,
 a drawing replaced by the one in a reference image, a masked tag changed, and on a
 photograph a mug changed to red enamel and then a plant removed. The text fix and the
