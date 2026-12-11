@@ -451,7 +451,7 @@
     },
     "cutdown": {
       "path": "tools/cutdown.py",
-      "description": "Social cut-downs to 9:16 / 1:1 / 4:5, optional highlight segments and subject tracking; FFmpeg for all modes, optional vision extra for --mode track",
+      "description": "Social cut-downs to 9:16 / 1:1 / 4:5, optional highlight segments, subject tracking and a corner logo; FFmpeg for all modes, optional vision extra for --mode track",
       "usage": "uv run tools/cutdown.py --input input.mp4 --platform shorts [--mode blur|crop|pad|track] [--segment START-END[@FOCUS[,FOCUS...]] ...]",
       "status": "beta",
       "category": "utility",
@@ -474,10 +474,11 @@
         ],
         "box": "track mode: x,y,width,height in source pixels at each segment start; automatic single-face detection by default",
         "track-smoothing": "Smoothing factor .001-1, default .2",
-        "max-pan-speed": "Maximum source pixels per second, default 600"
+        "max-pan-speed": "Maximum source pixels per second, default 600",
+        "logo": "PNG with transparency set in one corner of every output, laid on last, over --overlay as well: --logo-corner (top-right by default), --logo-height and --logo-inset in output pixels, --logo-fade; --logo-window START-END, repeatable, limits it to part of the finished cut-down rather than the source"
       },
       "created": "2026-10-12",
-      "updated": "2026-11-07"
+      "updated": "2026-12-04"
     },
     "highlights": {
       "path": "tools/highlights.py",
@@ -766,7 +767,7 @@
     },
     "captions": {
       "path": "tools/captions.py",
-      "description": "Word-level <name>.captions.json beside each narration file for the <Captions> component. Transcribes with ElevenLabs Scribe or local whisper and aligns the scene's .txt script onto the timing, so captions spell names as written; --srt/--vtt export sibling subtitles at sentence/pause boundaries, including offline from existing caption JSON",
+      "description": "Word-level <name>.captions.json beside each narration file for the <Captions> component. Transcribes with ElevenLabs Scribe or local whisper and aligns the scene's .txt script onto the timing, so captions spell names as written; --srt/--vtt export sibling subtitles, by word count or, with --cue-style reading, wrapped into a line budget with a minimum time on screen, including offline from existing caption JSON",
       "usage": "uv run tools/captions.py projects/my-video/public/audio/scenes [--engine scribe|whisper] [--script FILE] [--json]",
       "status": "beta",
       "category": "project",
@@ -778,13 +779,18 @@
         "vtt": "Also write <name>.vtt with WebVTT escaping",
         "max-words": "Upper bound per cue, 1-30, default 7; split at sentence ends and gaps over 0.6s",
         "joined": "Output FILE.captions.json for the joined timeline, transcribing each source clip individually",
-        "gap-ms": "Silence in milliseconds between clips with --joined, default 0"
+        "gap-ms": "Silence in milliseconds between clips with --joined, default 0",
+        "cue-style": "words (default: one line per cue, ended by a sentence, a 0.6s pause or --max-words) or reading (wrapped lines within --max-line and --max-lines, every cue held for --min-duration plus the silence after it, capped at 7s)",
+        "max-line": "reading style: characters per line, 10-120, default 42",
+        "max-lines": "reading style: lines per cue, 1-4, default 2",
+        "min-duration": "reading style: seconds a cue stays on screen, default 1.0",
+        "language": "Language code for the transcriber, and the bind words the reading style breaks around (en, de); default auto-detect, which uses none"
       },
       "envVars": [
         "ELEVENLABS_API_KEY"
       ],
       "created": "2026-10-12",
-      "updated": "2026-11-25"
+      "updated": "2026-12-04"
     },
     "flux2": {
       "path": "tools/flux2.py",
@@ -1434,8 +1440,8 @@
       "documentation": "docs/modal-setup.md",
       "setupTool": "tools/modal_setup.py",
       "envVars": [
-        "MODAL_TOKEN_ID",
-        "MODAL_TOKEN_SECRET"
+        "MODAL_PROXY_TOKEN_ID",
+        "MODAL_PROXY_TOKEN_SECRET"
       ],
       "endpoints": {
         "qwen3-tts": {

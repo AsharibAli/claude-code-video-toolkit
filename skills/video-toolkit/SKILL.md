@@ -249,7 +249,7 @@ entry marked `"soft": true` (a music bed with no music provider) isn't refused: 
 With no GPU provider at all, a job still runs: `text` scenes and scenes with no visual get local backgrounds,
 `file` scenes use the person's own photos, and `ideogram` cards need only an Ideogram key. A voice needs ElevenLabs
 or 60db (a key), or qwen3 on Modal or RunPod. `ltx` needs Modal; a scene that names `flux` needs FLUX. Music is
-optional: without a provider the job runs without a bed and says so. Setting a host up: `uv run tools/verify_setup.py`, then `modal_setup.py --all`.
+optional: without a provider the job runs without a bed and says so. Setting a host up: `uv run tools/verify_setup.py`, then `modal_setup.py --all`; the Modal endpoints refuse a call without the proxy token in `MODAL_PROXY_TOKEN_ID` and `MODAL_PROXY_TOKEN_SECRET` (`docs/modal-setup.md`).
 
 ### 2. Estimate, then submit under a cap
 
@@ -347,8 +347,8 @@ to use.
 | Music | `music_gen.py --variations 3`, then `pick_music.py` to rule takes out and `audition.py` to choose by watching | picking a take by ear alone |
 | Sound effects | `sfx.py` (ElevenLabs, generated) or `sfx_search.py` (real recordings from Freesound via Openverse, free, no key) | |
 | Before delivering any render | `qc.py --render out.mp4 --fix` (on a vertical short it also measures the opening: first movement, first cut, first sound) | shipping unchecked |
-| Captions for a Remotion template | `captions.py public/audio/scenes` (`--srt`/`--vtt` for subtitle files too) | burning the recogniser's own transcript |
-| Social cut-downs of a 16:9 render | `cutdown.py --input out.mp4 --platform shorts` (`--mode track` keeps a talking head in frame; `--segment 4-11@0.6,0.4` moves a crop across the frame by hand) | |
+| Captions for a Remotion template | `captions.py public/audio/scenes` (`--srt`/`--vtt` for subtitle files too, `--cue-style reading` to cut them for a player rather than a karaoke component) | burning the recogniser's own transcript |
+| Social cut-downs of a 16:9 render | `cutdown.py --input out.mp4 --platform shorts` (`--mode track` keeps a talking head in frame; `--segment 4-11@0.6,0.4` moves a crop across the frame by hand; `--logo mark.png --logo-window 0-48` sets a channel mark in a corner for part of the cut) | |
 | A highlight reel from a long recording | `highlights.py` (picks final takes from a word-timed transcript), then `cutdown.py --segment` | cutting by eye |
 | Upload to YouTube | `youtube_upload.py` (OAuth, private by default; `--check` first) | |
 | Subtitles and chapters for the upload | `publish_kit.py --project DIR` (one transcription of the render, ~$0.01 a 90 s video) | adding scene caption offsets by hand |
@@ -441,6 +441,7 @@ uv run tools/qc.py --project projects/my-video --layout         # Remotion: text
 uv run tools/contact_sheet.py out/video.mp4                      # one frame per scene, to look at before delivering
 uv run tools/captions.py projects/my-video/public/audio/scenes  # word captions aligned to the script .txt
 uv run tools/captions.py public/audio/scenes --srt --vtt        # also subtitle files, timed per scene audio
+uv run tools/captions.py talk.captions.json --srt --cue-style reading --language en  # wrapped cues, none gone before it can be read
 uv run tools/captions.py --help                                 # --joined: exact word times when one narration file is sentence clips joined with a gap
 uv run tools/cutdown.py --input out/video.mp4 --platform shorts  # 16:9 -> 9:16, blur-fit
 uv run tools/cutdown.py --input talk.mp4 --platform shorts --mode track   # follow one face (uv sync --extra vision)

@@ -175,7 +175,14 @@ Setup flow:
    → Opens browser for authentication
    → Creates ~/.modal.toml with credentials
 3. Verify: uv run modal app list
+4. Proxy token: the user creates one at https://modal.com/settings/proxy-auth-tokens
+   (with the environment the apps are in, usually main, turned on for it)
+   and puts MODAL_PROXY_TOKEN_ID and MODAL_PROXY_TOKEN_SECRET in .env
 ```
+
+The endpoints are deployed with `requires_proxy_auth=True`, so step 4 is required: without
+the token every tool gets a 401. It is a different token from the one in `~/.modal.toml`.
+Don't ask the user to paste the secret into the chat; have them edit `.env` themselves.
 
 ### Option B: RunPod
 
