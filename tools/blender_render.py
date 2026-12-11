@@ -504,8 +504,12 @@ def report_flicker(out: Path, videos: dict, size) -> bool:
         return True
     found = flicker(out, videos, size)
     failed = [r for r in found if r["fails"]]
-    changes = json.loads((out / "still_points.json").read_text()).get("light_changes", [])
+    points = json.loads((out / "still_points.json").read_text())
+    changes, regions = points.get("light_changes", []), points.get("not_read_regions", [])
     result = {"passed": not failed, "flicker": failed, "flicker_notes": [r for r in found if not r["fails"]]}
+    if regions:  # (parts of the room that change on every frame on purpose: a fire, fairy lights, snow)
+        result["not_read_regions"] = regions
+        print("  not read for flicker (they change on purpose): " + "; ".join(r["name"] for r in regions))
     if changes:  # (said, so a reader knows which frames the check did not read)
         result["not_read"] = {"frames": changes, "why": "lights change on purpose here (a lights beat: banks coming "
                                                         "on, each tube's stutter); one frame either side is left out too"}
@@ -592,7 +596,7 @@ def render(args) -> int:
     if plan.get("alpha") and not args.clips:
         print('ERROR: this spec is transparent ("transparent": true) and a film is one opaque MP4: render it with --clips')
         return 2
-    wanted = shot_ids(args.shots) or [s["id"] for s in plan["shots"]]
+    wanted = shot_ids(args.shots) or [s["id"] for s in plan["shots"] if not s.get("built_only")]  # (built, never rendered)
     total = sum(s["frames"][1] - s["frames"][0] + 1 for s in plan["shots"] if s["id"] in wanted) if args.clips \
         else plan.get("frames", 0)
     if args.clips:
@@ -600,7 +604,8 @@ def render(args) -> int:
             shutil.rmtree(out / "frames" / sid, ignore_errors=True)
     try:
         checks = run_compiler(spec, out, "render", args.res, args.engine, alpha=args.alpha, clips=args.clips,
-                              shots=args.shots, total_frames=total)
+                              shots=args.shots or (",".join(wanted) if len(wanted) < len(plan["shots"]) else None),
+                              total_frames=total)
     except RuntimeError as e:
         print(f"ERROR: {e}")
         return 2

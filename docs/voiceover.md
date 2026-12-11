@@ -116,6 +116,23 @@ Lugh's expressive reference lives at `assets/voices/lugh-ref-expressive.wav`. Me
 clip gave clones at 1.7-2.1 st sd and 180-215 wpm; the expanded clip gave 3-4 st at 145-165 wpm with no stretch.
 Short closing sentences still rush; take selection handles most of it.
 
+### Recording a reference that doesn't rush
+
+Measured on a new clone of a male voice (December 2026, Qwen3, the same two test lines on every reference):
+
+- **The clone runs faster than the reference, not at its pace.** References spoken at 168 and 183 wpm gave
+  clones at 190 to 250 wpm. A take spoken deliberately slowly, at 130 wpm with a one to two second pause between
+  sentences, gave 145 to 195. Ask for that: slower than feels natural, with real pauses. Fast, chatty takes
+  can't be rescued later, and stretching them below about 0.85x starts to sound stretched.
+- **Record about 40 seconds and cut two 20-second windows** on sentence breaks. Windows from the same take
+  gave clones 30 wpm apart, and the ear didn't always pick the slower one. Test both on the video's own lines,
+  then clamp the chosen one's pace with `--max-wpm` if it needs it.
+- **Freestyle beats reading a script.** Talking about something real (a trip to the shops) gives livelier
+  intonation than read text. Transcribe the window with Whisper, then correct names and turns of phrase by hand.
+  The transcript must match what was said, dialect included, and numbers spelled as spoken ("twenty-six").
+- **Keep a person's voice out of the repo.** `assets/voices/*.wav` is gitignored. A brand's `qwen3.clone.refAudio`
+  can point there (`../../assets/voices/<name>.wav`, relative to the brand folder).
+
 ## Qwen3-TTS (Standalone)
 
 ```bash

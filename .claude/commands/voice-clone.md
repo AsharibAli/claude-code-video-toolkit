@@ -71,10 +71,12 @@ Options:
   3. Use an existing file (enter path)
 ```
 
-**Read it at the pace you want the clone to narrate at.** The clone inherits
-its speaking rate from the reference, and temperature/regeneration cannot
-correct pace afterwards — a short, snappy reference reliably produces rushed
-(170-210 wpm) narration on every take.
+**Speak slower than you want the clone to narrate, with real pauses.** The clone
+runs faster than its reference: takes at 168-183 wpm gave clones at 190-250 wpm,
+and a take at 130 wpm with a pause of a second or two between sentences gave
+145-195. Temperature and regeneration can't fix pace afterwards. Freestyling
+about something real sounds livelier than reading this script; then transcribe
+it (Whisper) and correct the transcript by hand.
 
 Once the user provides the audio file:
 1. Verify the file exists and is a supported format (wav, mp3, m4a, flac, ogg)
@@ -86,6 +88,9 @@ Once the user provides the audio file:
      tone; the clone will sound rushed and flat. Recommend re-recording.
    - Duration **8-12s**: usable, but suggest a longer take if convenient.
    - Duration **12-25s**: ideal.
+   - Duration **over 25s**: cut two windows of about 20s on sentence breaks and
+     test both in Step 5 on the video's own lines. Windows from one take can
+     give clones 30 wpm apart, and the ear decides.
    - Also sanity-check content: fewer than ~25 words of varied, full-sentence
      speech (e.g. a repeated short phrase like "Thank you. Thank you.") gives
      the model no narration pacing to copy — warn and offer to proceed anyway.
@@ -207,7 +212,7 @@ Share these with the user:
 
 - **Recording quality matters** — use a quiet room, consistent mic distance
 - **12-25 seconds** of reference audio is ideal (too short = poor quality + rushed pace, too long = diminishing returns)
-- **The clone copies your pace** — read the reference at narration speed; rushed or punchy references produce rushed clones, and no generation setting fixes it afterwards (use `--max-wpm 165` on voiceover.py/qwen3_tts.py as a deterministic safety net)
+- **The clone runs faster than your reference**: speak at about 130 wpm with pauses between sentences; rushed or punchy references produce rushed clones, and no generation setting fixes it afterwards (use `--max-wpm 165` on voiceover.py/qwen3_tts.py as a deterministic safety net)
 - **Varied intonation** helps — include questions, emphasis, and natural pauses; avoid repeating one short phrase
 - **Transcript accuracy** is critical — must match the audio exactly
 - **Supported formats:** wav, mp3, m4a, flac, ogg (wav or m4a preferred)

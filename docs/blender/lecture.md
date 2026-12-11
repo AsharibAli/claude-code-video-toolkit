@@ -30,6 +30,201 @@ walkthrough. It was lifted out of a nine-minute sprint review and made generic i
   landing on the join's frame, and the join measures 0.0 mm.
 - **A free hand turns no further than its cuff takes.** See the next section.
 
+## The board is something a set declares
+
+The lecture format was built in the lecture hall, and the board was the hall's: the compiler asked "is this a
+`lecture_hall`" in 28 places before it would take `"cam": "board"`, a `{"board": [u, v]}` place, a `{"hall": [x,
+out, z]}` point, a walk to the door or the switch, or lights that start off. A second room for the same format (a
+sitting room with an easel, a screen with a projector) needs every one of those, so the question is now "does
+this set have a board", and the answer is data. `lib/blender/boards.py` (plain Python, no Blender) holds what each
+set with a board says of itself, in its own measure, metres for a presenter of its `stature`:
+
+| It declares | The hall's | Read by |
+|---|---|---|
+| `centre`, `size`, `facing` | the middle of a 4 by 2.25 m board at (-0.3, 2.95, 1.675), facing 0 (toward -Y) | every place named by the board, the board's own geometry, the share of it a presenter hides |
+| `camera.distance` | 12 m, so the lens that frames the board edge to edge is 108 mm | `"cam": "board"`, a `move` that lands on it, `tools/lecture.py` (`staging.lens` is the board's own unless a lecture gives one) |
+| `door`, `switch` | in the board's wall, beside the board; the switch beside the door, a step along | `{"door": out}` and `{"switch": ..}` walks, the press, "is the walker in the room yet" |
+| `props`, `dark`, `sized` | a cup and chalk; it can start dark; a fitted presenter's height scales it | `carry` and `put_down`, `"lights": "off"`, the scale |
+| `look` | slate green and a wooden trim | the board's own colours when no picture is on it; a palette's `board` and `trim` replace them |
+
+`boards.stage(kind, set, scale, door)` turns a declaration into a placed `Stage`: a `Board` (its `floor`,
+`point`, `camera`, `px`, `measure`), the door's place and the switch's. The compiler makes the stage before
+anything is built (the cast is placed by it), hands it to the set's builder (`LectureHall` takes `stage=`), and
+the camera solver and the board check read the same object. `hall.hang_board` builds a board from a `Board` at
+any facing, for the next set to use. What it took, and what to keep to:
+
+- **The hall declares what it built, to the last bit.** The proof of a change like this is that nothing moves, so
+  the declaration is written so the sums come out the same: a wall's far face is given, not worked out from its
+  thickness (2.95 + 0.1 is not 3.05 in floating point), an offset is added to a point in the order the old code
+  added it, and a board facing 0 has a normal of exactly (0, -1). A test compares the stage's numbers with the old
+  expressions with `assertEqual`, at three scales. Then the films, each built by the old code and the new:
+  nine hall films (the clay cast in the lit opening, the dark one, at the board and in a plain room; Mara and
+  the author's body at the board and through the dark opening) and the lecture template's four clips gave the
+  same `checks.json`, `events.json` and written specs, and the template's 14 Remotion stills were the same
+  files byte for byte.
+- **A still from EEVEE is not the same file twice.** The old code rendered against itself differs by one level
+  in 255 on up to 0.02% of a still's pixels, with the same checks. So measure that first, and call a change
+  proven when the checks and events are the same and the stills are inside it (they were: one level, 0.01%).
+- **A place read back from Blender is not the number that went in.** The switch's spot on the floor is worked
+  out from the plate's own `location`, which Blender holds in 32 bits, so the same sum from the declaration's 64
+  would not give the same digits. It stays a question the built room answers (`switch_floor`, `switch_point`);
+  the declaration says where the plate goes.
+- **An error names the set and the sets that have a board.** `"cam": "board"` in a kitchen says `needs a set with
+  a board, and a kitchen has none (a board is in lecture_hall)`. `boards.names()` writes the list, so a second
+  set appears in every message the day it is declared. `"hall": {}` (rows, windows, ceiling lights) is still the
+  hall's own dressing, and says so.
+- **`{"hall": [x, out, z]}` is any board set's measure.** The key keeps the first set's name: x from the board's
+  middle, `out` from its wall, z up, all times the scale.
+- **Nothing of the hall in the board's colours.** In Blender the board's two colours come with its declaration.
+  In Remotion every colour of the drawn board and what sits on it (slate, frame, tray, panes, the inset, the
+  stand-in card) is `board.look` in `lib/lecture/defaults.json`, a chalkboard's by default, and a lecture's own
+  `"board": {"look": {...}}` replaces any of them: a brand's navy field is a change of data, checked by a still
+  (`npm run board`). The frame in board pixels is `board.px` there and `PX` in `boards.py`; a test holds the two
+  together. A lecture names its room with `"set": {"kind": ...}` in lecture.json (the hall unless it says), and
+  whatever else that set takes (a `palette`) goes to every clip.
+- **To add a set with a board:** an entry in `boards.DECLARED`, a builder in `compile.BOARD_ROOMS` that takes the
+  hall's arguments and `stage=` and answers the hall's methods (`stage`, `board_point`, `board_floor`,
+  `board_camera`, `board_px`, `door_floor`, `switch_floor`, `switch_point`, `hall_point`, `lights`, `prop`,
+  `screen_points`, `board_face`), and its name in `SET_KINDS`. What else of a spec's `"set"` the room takes is
+  the class's `SET_KEYS` (the fireside's `"dress"`), passed to its constructor by name.
+
+### A second room: the fireside
+
+`fireside` (`lib/blender/fireside.py`, experimental) is the second set with a board, and the first to ask the
+two things the hall never did: a door in another wall than the board's, and a board that is on no wall. The
+room itself is in [sets.md](sets.md). What the board and the opening took:
+
+- **A board on a stand has its own plane for a wall.** Its declaration puts the board's middle at y = 0 with
+  nothing behind it, and "out from the wall" is out from that plane: the presenter's mark, the camera and
+  `{"hall": [x, out, z]}` need nothing else. A walk can pass behind such a board, where a wall would have
+  stopped it, so the room gives the contact check a solid box behind the board, drawn by no camera.
+- **A door in another wall is a wall the declaration gives.** `"door": {"wall": {"at", "facing", "thick"}, "s",
+  "hinge"}`: a point of the wall, the way it faces (the fireside's right wall faces -X, which is -90), where the
+  door's middle is along it, and which way along it the hinges are. `boards.stage` makes a `Wall` of it, scaled
+  with the room, and `door_floor`, `in_room`, `switch_floor` and `switch_point` are sums on that wall, so the
+  stage answers them before anything is built. The room builds the doorway in the wall's own frame (an empty
+  at the wall, turned to face as it does: x along the wall, y out behind it), which is the frame the desk
+  room's door was always built in, so the leaf, the handles, the latch and the swing are the same code's numbers.
+- **Facings follow the wall.** Behind a door in a wall that faces -90, a cast member starts with `"facing": -90`;
+  side-on at the switch with the right shoulder to that wall is 90 less again, -180. The hall's -90 at the
+  switch was the same rule on a wall that faces 0.
+- **A fixed camera takes the room's measure too.** `"cam"` and `"aim"` of a `fixed` shot may be `{"hall": [x,
+  out, z]}`, as a move's framings are: a review still of a room sized by its presenter cannot be given in metres.
+- **The dark is the fire's and the window's.** The room's own lights reach only the room (light linking), as
+  the hall's do, so the presenter is lit the same in the room shot and in a clip with no room. Two lights never
+  go out and are built in both: a warm one at the mouth of the hearth and a cold one at the window. They are
+  all that shows the presenter until the lamps come on, and they are steady: the fire's light that wanders is a
+  second light, on the room alone.
+- **Open on black and let the fire find the room** (`"kindle"`, seconds). The picture's exposure comes up from
+  twelve stops under. The flames are far the brightest thing in a dark room, so they show first, then the
+  hearth, then the walls and the window: one key on the view, and nothing in the room is animated for it. Give
+  the beats that follow the same seconds again, so the door opens on a room already seen. The first cut opened on the
+  dark room itself, and the note on it was to start fully black and let the fire introduce the scene.
+- **The corridor's light is a lamp over the doorway, not a sheet standing in it.** The hall's sheet of light in
+  the door frame, copied here, lit the whole small room 15 levels brighter as the door opened and went out in
+  one frame as the presenter stepped in front of it: one jump, so not flicker, and no check saw it. A fresh
+  viewer did. A spot above head height throws the doorway down across the floor, and whoever stands in it
+  shades only their own shadow. Keep it small: a soft one speckled the floor.
+- **Let the lamps come on before the walk.** With the walk, the camera's push and the lamps all starting inside
+  one second, the lamps were lost. The walk now sets off after `lamp_on`.
+- **The lights beat is the room's own.** One press, then the strings of fairy lights from the bottom of the tree
+  up (`gap` apart), the star, then the lamps with the presenter's key, fill and top. Each is a bank of
+  `kit.Lamps` and an event (`light_ripple`, `star_on`, `lamp_on`), so the chimes climb with the strings. A clip
+  with no room has the same banks, empty, so its presenter's lights come on on the same frame.
+- **A room written in real metres is sized by the clay cast too.** The hall was built round the clay cast, which
+  stands 2.6 m with its hair, so a clay presenter keeps it as built and only a fitted one scales it. The fireside
+  is written for 1.75 m, and a clay presenter in it at scale 1 had its head over the top of the board camera's
+  frame. Its declaration says `"sized": "all"`: whoever presents, their height over 1.75 m is the room's scale.
+- **What a character wears is the character.** The camera's landing asks that nothing but the presenter is in
+  front of the board. The clay cast's hoodie strings were not on its list of its own objects, which no camera
+  12 m off had ever caught; from 8 m they were "0% of the board behind presenter_string" on 13 frames. The
+  hood, the strings and a shirt's collar are on the list now (`visible_objects`).
+- **Where to stand at a door is the body's.** `{"door": -0.3}` puts Conal's hand on the handle and leaves Orla's
+  1 cm short of it (the error says so, and by how much): she starts at -0.26. A tool that writes the opening
+  for any presenter has to find that number, not carry one.
+- **Stamping the snow off is a verb** (`stamp`): each foot comes up and down flat on its own spot, the weight
+  going to the other first. It is done at the switch, before the press: a stop inside the door would have been
+  a third walk with a bend in it.
+
+### Seated by the fire
+
+A greeting is told from an armchair, not from the board's side: lecture.json `"opening": {"entry": "seated"}`
+(times under `opening.seated` in `lib/lecture/defaults.json`) and `staging.seated`, which the opening sets.
+
+- **No door: the room's switch moves to the chair.** A fireside with a `"chair"` and no `"door"` puts a
+  fairy-light switch on a small table at the sitter's right hand, and a `lights` beat with `"by"` presses it
+  from the chair (`touch_miss` under 2 cm). Its first place, 0.78 m out, was 7 cm past Conal's seated reach;
+  0.55 m out, on the table's chair side and toward the knee, reaches it for all four fitted bodies.
+- **The lecture's chair is an armchair in this room.** `Fireside._chair` builds one where the hall puts its
+  wooden chair (a thigh's length behind the mark, at the sitter's knee height), with arms wide of the hips.
+- **Seated from the first frame, not sat down.** `"posture": "sit"` with `"at": {"board": ...}` puts the
+  presenter in the chair behind that spot, hands on the lap (`rest_on_lap`). A `sit_down` in the black would
+  do the same on screen, and on Conal it stretched the skin 4.7 times at the hip (the rig, with or without the
+  hat), so the clips start seated. Without `rest_on_lap` the hands hovered where a desk's keys would be.
+- **The press is small in the wide.** In a 22 mm wide from the back of the room the press on the switch reads
+  as a dark figure moving. The seated opening starts 3.5 m out at 18 mm, low (1.15 m): the fire, the board, the
+  sitter and the whole tree to its star in one frame, the sitter big enough to read the press.
+- **Seated is near the skin check's limit on a fitted body.** The proof (the seated opening on Conal, Mara,
+  Nell, Orla and the clay cast) passes on Mara, Orla and the clay cast. Nell measures 4.05 to 4.08 just sitting
+  with her hands on her lap (the belly over the thighs and the arm on them; limit 4.0), and Conal goes from 3.77
+  to 4.08 on the frame of the press (the forearm). `sit_down` ends in the same pose, so it is the rig's seated
+  limit, not the opening's: rig work in `lib/blender`, with the full sip's sleeve.
+- **The chair a presenter sits in is theirs.** The landing check counts anything between the camera and the
+  board; the armchair's back over the sitter's shoulders read as "4% of the board is behind chair_back". In a
+  room with a board, a seated presenter's chair counts with them.
+- **Seated, nobody turns to the board.** A standing presenter turns the whole body to a heading or a `show`.
+  Seated, only the neck can: the head went to full profile, and on a fitted body the neck's skin tore at the
+  collar (4.37 on the skin check on every clip with a turn, 3.68 at rest and under 4.0 through every gesture).
+  So with `staging.seated` the tool writes no `present`: a heading chalks itself, a `show` becomes a gesture to
+  the room (`specs` says which), and no join is crossed by a turn. The fail in the session before this, read as
+  "the seated pose itself", was the turn.
+- **A seated presenter needs a wider window.** Their gestures reach further left of the body than a standing
+  one's. `staging.window` of `[0.54, 0, 1, 0.7]` holds Conal with a Santa hat on; the default cut a hand off on
+  11 frames of one clip, and `check` said so.
+- **The room shots of another room carry no `"hall"`.** The key dresses a lecture hall and the compiler refuses
+  it anywhere else. `tools/lecture.py` wrote it into every room shot and closer shot, so the first fireside
+  lecture made through the tool failed on its opening. A test now builds a fireside lecture's specs.
+- **An ending is two closes that meet in a cut.** A closeup for the goodbye with `"out": "clip"` and a close of
+  `"type": "move"` with `"in": "clip"` on the next segment share a frame, so the board camera never shows
+  between them. The move takes `"camera": {"from", "to", "start", "arrive"}`, each end `{"cam", "aim", "lens"}`
+  in the room's measure. A move is checked for the whole board on every frame, so its closest framing still
+  has to hold the board: from 2.5 m out at 20 mm to the opening's 3.5 m at 18 mm worked. Both edges are refused
+  where a heading goes up, since a standing presenter is mid-turn there.
+- **A song is a segment.** Its audio file is the song, its `.txt` the lyrics, and `captions.py` aligns them, so
+  the mouth follows the singing as it follows speech. Give the lecture `"fade_out"` (seconds) and a short
+  `rules.tail`, and the picture and the fire's bed go to black under the last line. Dropping the song is
+  dropping the segment.
+- **Caption a song from its unaccompanied vocal, and read the timings.** On the finished mix of a 32 second
+  carol the aligner placed the second verse's first line 3.6 s late and packed the last eleven words into the
+  final half second; `qc.py --project` reported only "caption ends after the audio". From the vocal alone six
+  of eight lines landed, and the last two were set by hand against a loudness trace. Copy the vocal in as the
+  segment's mp3, caption it, then put the mix back. The mouth is baked into the clip, so check this before
+  the long render: a new captions file means the song's clip renders again.
+- **Level the voice before the film is built, with one gain a file.** A cloned voice came back near -33 LUFS
+  and the song at -14. A gain to -16 for speech and -18 for the song changes no length, so no frame moves. The
+  room's bed and opening sounds in `sounds.json` were set against quieter narration and needed raising too.
+- **A shot's id must not be an object's name.** A shot called `hearth` gave its camera the name `hearth.001`
+  (the room has a `hearth`), and its still was never written, with no error. Name shots `E1`, `F2` or the like.
+
+### What changes on purpose: regions not read
+
+The flicker check reads still points and fails a point that jumps for a frame and comes back. A fire, fairy
+lights that twinkle and falling snow are meant to change on every frame, for the whole film, so frames not read
+(`light_changes`, the hall's answer for lights coming on) cannot excuse them. A set lists boxes of itself
+instead (`not_read`: a name, and two corners in the scene's metres), `cameras.still_points` takes no point
+inside one, and the report says which were left out (`render_checks.json` `not_read_regions`). Everything
+outside the boxes is read as ever.
+
+- **Make the change smooth first, then draw the box small.** The firelight wanders on keys four to seven frames
+  apart with smooth curves, the twinkle is a slow change of the bulbs' colour, and neither light casts a shadow
+  (alone on a pale wall with its light at five times, the fire's worst jump was 0.64 levels and the tree's 0.04).
+  Read with no boxes at all, a five second clip of the room going from dark to lit at 960 by 540 had one object
+  over the limit of 4 levels: the night behind the snow (12 levels on three frames, a flake crossing a point).
+  The walls by the fire and the tree changed smoothly. So the boxes are tight (0.8 m round the flames, 0.15 m
+  round the tree, the window), and a third of the picture is not thrown away to excuse a fire.
+- **Light that comes on is still frames.** The ripple, the star and the lamps are `Lamps.changes` like the hall's
+  banks: six changes in the test, one frame either side left out.
+
 ## Opening on the hall
 
 `"opening": {}` in lecture.json makes the lecture start on the whole hall: a fade from black, the door opens, the
