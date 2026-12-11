@@ -211,26 +211,46 @@ def gesture(p, f0: int, f1: int, kind: str = "open", hand: str | None = None):
     ahead = {"open": -0.5, "both": -0.5, "shrug": -0.4, "count": -0.5}[kind]
     states = {s: _hand_state(p, s, f0) for s in sides}
     own = _own(p)
+    # No two alike: how far out, how high and where the beat falls are drawn for each gesture (from who it is
+    # and when, so a scene builds the same twice). Three `open`s of one shape and length read as a loop.
+    vary = random.Random(f"{p.id} {kind} {f0}")
+    out, high, beat = vary.uniform(-0.03, 0.07), vary.uniform(0.82, 1.14), vary.uniform(0.36, 0.64)
+    lead = sides[0]
+    if kind == "shrug":
+        p._accent(f0, up, f1, pitch=-1.2)
+    elif kind == "both":
+        p._accent(f0, up, f1, pitch=1.0)
+    else:  # (one hand: the chest turns a little to that side and leans to it. Not far forward: the chest takes
+        # the other hand with it, and a hand resting in a lap is pushed into the thigh)
+        p._accent(f0, up, f1, pitch=0.9 * high, roll=-1.2 * lead, yaw=3.2 * lead)
+    p.moves.append(("gesture", f0, f1 + n(11)))
     for s in sides:
-        wrist = Vector(p.SH[s]) + Vector((s * wide * L, ahead * L, lift * L))
+        wrist = Vector(p.SH[s]) + Vector((s * (wide + out) * L, ahead * L, lift * high * L))
         if kind == "count":
             lay = lambda f, s=s: (own @ Vector((-s, 0, 0)), own @ Vector((0, -0.45, 0.9)))  # noqa: E731
         else:
-            # (the palm faces in and a little up, the thumb on top: an open hand offered. Turned palm up the
-            # hand twists a quarter turn and more on the forearm, and the cuff wrings like a cloth)
-            tilt = 0.55 if kind == "shrug" else 0.2
-            lay = lambda f, s=s, tilt=tilt: (own @ Vector((-s, 0, tilt)),  # noqa: E731
-                                             own @ Vector((s * (0.15 + tilt * 0.5), -1, 0.1)))
+            # (the palm faces in and up and the fingers point out and up from the wrist, so the palm and the
+            # spread of the fingers show from in front: with the fingers pointing straight ahead and the palm
+            # facing in, a camera in front saw a row of fingertips, and on a hand made cupped a claw. Not
+            # palm full up: the hand twists a quarter turn and more on the forearm, and the cuff wrings like
+            # a cloth)
+            if kind == "shrug":
+                lay = lambda f, s=s: (own @ Vector((-s, 0, 0.55)), own @ Vector((s * 0.425, -1, 0.1)))  # noqa: E731
+            else:
+                lay = lambda f, s=s: (own @ Vector((-s, 0, 0.7)), own @ Vector((s * 0.8, -1, 0.3)))  # noqa: E731
         pole = p._mirror((0.3, 1, -0.7) if kind == "shrug" else (0.5, 1, -0.3), s)
         name = "left" if s > 0 else "right"
         p.hand_shape(f0, up, "point" if kind == "count" else "open", name)
         late = n(2) if s != sides[0] else 0  # (the second hand is a little behind the first)
         p._arm_key(s, up + late, wrist, pole, lay, free=True)
         if f1 - up >= n(10):
-            mid = (up + f1) // 2
+            mid = up + int(round((f1 - up) * beat))
+            mid = max(up + n(3), min(f1 - n(3), mid))
             p._arm_key(s, mid - n(2), wrist, pole, lay, free=True)
             p._arm_key(s, mid + n(2), wrist + Vector((0, -0.02, -0.035)), pole, lay, free=True)
-        p._arm_key(s, f1, wrist, pole, lay, free=True)
+        # (by the end of the hold the hand has drifted out and up a little: held on one spot it is a prop. Not
+        # down: a gesture beside a table ended 3 cm into its top)
+        p._arm_key(s, f1, wrist + Vector((s * 0.014, 0.004, 0.008)), pole, lay, free=True)
         _hand_home(p, s, f1 + n(11) + late, states[s])
     if kind == "shrug":  # the head tips with it
         d = p.neck.delta_rotation_euler.copy()
@@ -265,7 +285,7 @@ def present(p, f0: int, f1: int, target, hand: str | None = None, turn: float = 
     p.neck.keyframe_insert("rotation_euler", frame=stay)
     for s in (1, -1):
         p.pupils[s].keyframe_insert("location", frame=stay)
-    p.point(f0 + n(3), f1, target, hand, True)
+    p.point(f0 + n(3), f1, target, hand, True, accent=False)
 
 
 def dust_hands(p, f0: int, f1: int):
