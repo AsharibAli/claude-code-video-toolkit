@@ -1,0 +1,192 @@
+"""One trusted blend per background Blender. Only the main thread touches bpy."""
+
+import base64
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import sys
+import subprocess
+import tempfile
+import time
+from contextlib import contextmanager, ExitStack
+
+import bpy
+
+PROFILES = {
+    "inspect": (640, 2),
+    "draft": (960, 4),
+    "preview": (1280, 12),
+    "review": (1920, 32),
+    "review-raw": (1920, 32),
+    "production": (None, None),
+}
+
+
+def send(data):
+    print("\nSTUDIO " + json.dumps(data), flush=True)
+
+
+def memory():
+    if sys.platform == "win32":
+        return None
+    import resource
+
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return round(rss / (1048576 if sys.platform == "darwin" else 1024), 2)
+
+
+def device(gpu):
+    if not gpu:
+        return "CPU"
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    prefs.compute_device_type = "OPTIX"
+    prefs.refresh_devices()
+    for item in prefs.devices:
+        item.use = item.type == "OPTIX"
+    names = [item.name for item in prefs.devices if item.use]
+    if not names:
+        raise RuntimeError("No OptiX device. Check driver and container GPU access")
+    return "OPTIX configured: " + ", ".join(names)
+
+
+@contextmanager
+def temporary(obj, key, value):
+    old = getattr(obj, key)
+    if hasattr(old, "copy"):
+        old = old.copy()
+    setattr(obj, key, value)
+    try:
+        yield
+    finally:
+        setattr(obj, key, old)
+
+
+def changes(scene, edits):
+    for key, value in edits.items():
+        name, _, field = key.rpartition(".")
+        obj = scene.objects.get(name)
+        if not obj:
+            raise ValueError(f"Unknown object {name}")
+        if field in ("turn", "pitch", "roll", "x", "y", "z"):
+            rotation = field in ("turn", "pitch", "roll")
+            prop = "delta_rotation_euler" if rotation else "delta_location"
+            axis = ("pitch", "roll", "turn").index(field) if rotation else "xyz".index(field)
+            vec = getattr(obj, prop).copy()
+            vec[axis] += math.radians(value) if rotation else value
+            yield obj, prop, vec
+        elif field == "lens" and obj.type == "CAMERA":
+            yield obj.data, field, value
+        elif field == "energy" and obj.type == "LIGHT":
+            yield obj.data, field, value
+        elif field == "shape" and obj.type == "MESH":
+            raise ValueError("Use object.shape:KeyName")
+        elif field.startswith("shape:") and obj.type == "MESH":
+            yield obj.data.shape_keys.key_blocks[field[6:]], "value", value
+        elif field == "roughness" and obj.active_material:
+            node = next(n for n in obj.active_material.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+            yield node.inputs["Roughness"], "default_value", value
+        else:
+            raise ValueError(f"Unsupported property {key}")
+
+
+def gpu_evidence():
+    # A configured device is not proof of kernel execution. Record compute context separately.
+    try:
+        result = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-compute-apps=pid,process_name,used_memory",
+                "--format=csv,noheader,nounits",
+            ],
+            timeout=3,
+            capture_output=True,
+            text=True,
+        )
+        return [row for row in result.stdout.splitlines() if "blender" in row.lower()]
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+
+
+def render(scene, job, gpu, output):
+    cpu = time.process_time()
+    t = time.monotonic()
+    scene.frame_set(job["frame"])
+    evaluation = time.monotonic() - t
+    width, samples = PROFILES[job["mode"]]
+    r, c = scene.render, scene.cycles
+    source_width = r.resolution_x
+    with ExitStack() as stack:
+
+        def set_value(obj, key, value):
+            stack.enter_context(temporary(obj, key, value))
+
+        for obj, key, value in changes(scene, job["edits"]):
+            set_value(obj, key, value)
+        bpy.context.view_layer.update()
+        edit = time.monotonic() - t - evaluation
+        set_value(r, "engine", "CYCLES")
+        set_value(c, "device", "GPU" if gpu else "CPU")
+        set_value(c, "seed", job["seed"])
+        set_value(r, "use_persistent_data", True)
+        if width:
+            set_value(r, "resolution_x", width)
+            set_value(r, "resolution_y", round(width * r.resolution_y / source_width))
+            set_value(r, "resolution_percentage", 100)
+            set_value(c, "samples", samples)
+            set_value(c, "use_adaptive_sampling", True)
+            set_value(c, "use_denoising", job["mode"] != "review-raw")
+            set_value(r, "use_motion_blur", False)
+        set_value(r.image_settings, "file_format", "PNG")
+        set_value(r, "filepath", str(output))
+        start = time.monotonic()
+        bpy.ops.render.render(write_still=True)
+        return dict(
+            evaluation_s=evaluation,
+            edit_s=edit,
+            render_s=time.monotonic() - start,
+            cpu_s=time.process_time() - cpu,
+            resolution=[r.resolution_x, r.resolution_y, r.resolution_percentage],
+            engine=r.engine,
+            denoise=c.use_denoising,
+            adaptive=c.use_adaptive_sampling,
+            motion_blur=r.use_motion_blur,
+            camera=scene.camera.name,
+            samples=c.samples,
+            peak_mib=memory(),
+            gpu_contexts=gpu_evidence() if gpu else [],
+            pid=os.getpid(),
+            image=base64.b64encode(output.read_bytes()).decode(),
+        )
+
+
+if __name__ == "__main__":
+    scene = bpy.context.scene
+    gpu = sys.argv[-1] == "optix"
+    if not gpu:
+        scene.render.threads_mode = "FIXED"
+        scene.render.threads = 4
+    send(
+        dict(
+            pid=os.getpid(),
+            blender=bpy.app.version_string,
+            build=bpy.app.build_hash.decode(),
+            machine=platform.machine(),
+            thread_limit=scene.render.threads if scene.render.threads_mode == "FIXED" else None,
+            device=device(gpu),
+            peak_mib=memory(),
+            frames=[scene.frame_start, scene.frame_end],
+            dependencies=sorted(set(bpy.utils.blend_paths(packed=False))),
+            controls=[
+                o.name for o in scene.objects if o.type in ("CAMERA", "LIGHT") or o.name.endswith("_neck")
+            ],
+        )
+    )
+    for line in sys.stdin:
+        try:
+            job = json.loads(line)
+            with tempfile.TemporaryDirectory() as folder:
+                send(render(scene, job, gpu, Path(folder) / "frame.png"))
+        except Exception as exc:
+            send({"error": str(exc) or type(exc).__name__})

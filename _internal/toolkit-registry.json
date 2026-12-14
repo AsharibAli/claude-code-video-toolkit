@@ -1216,6 +1216,52 @@
         "dry-run": "Validate and print report without writing outputs"
       }
     },
+    "blender_session": {
+      "path": "tools/blender_session.py",
+      "description": "Keep a checked Blender scene open for incremental edits, diagnostic frames and ranges, and named checkpoints. Local CPU or an explicitly approved Runpod lease",
+      "usage": "uv run tools/blender_session.py start path/to/out/scene.blend",
+      "status": "experimental",
+      "options": {
+        "start": "Run a foreground controller with idle and duration limits",
+        "render": "Render a frame or range and retain successful edits",
+        "quote": "Read Runpod catalog stock and rates without provisioning",
+        "pods": "Look for orphaned studio Pods"
+      }
+    },
+    "blender_experiment": {
+      "path": "tools/blender_experiment.py",
+      "description": "Render independent variants in a running Blender session, time requests, make a contact sheet and record a choice",
+      "usage": "uv run tools/blender_experiment.py examples/blender-studio/looks.json --repeat 3",
+      "status": "experimental",
+      "options": {
+        "--review": "Local review folder for automatic take reservation",
+        "--change": "Proposed change to compare with the current winner",
+        "--select": "Save a named successful candidate for replay",
+        "--critique": "Reason for the selection"
+      }
+    },
+    "blender_review": {
+      "path": "tools/blender_review.py",
+      "description": "Set a creative objective and limits, reserve each take and keep the best inspected artifact in a private folder",
+      "usage": "uv run tools/blender_review.py scratch/review init --minutes 15 --iterations 5 --baseline examples/blender-studio/looks.jpg --objective 'Keep both eyes and the cup visible'",
+      "status": "experimental",
+      "options": {
+        "init": "Set a baseline, minutes, iterations, patience and optional USD cents",
+        "begin": "Check the agreement and reserve one take",
+        "review": "Save a critique, decision and evidence",
+        "status": "Report the pending take, best result and stop reason"
+      }
+    },
+    "blender_speech": {
+      "path": "tools/blender_speech.py",
+      "description": "Align a short English recording locally with optional PocketSphinx and emit editable speech poses for Blender",
+      "usage": "uv run --with pocketsphinx==5.0.4 tools/blender_speech.py line.wav --text 'We move now.'",
+      "status": "experimental",
+      "options": {
+        "--text": "Spoken transcript",
+        "--trim": "Leading seconds removed in the edit"
+      }
+    },
     "blender_render": {
       "path": "tools/blender_render.py",
       "description": "Shot spec in, Blender film or clips out: builds a 3D scene from a JSON spec (a rigged cartoon cast described as build, face, hair, clothes and a seed; a desk set, or a studio stage with a phone, a card, an imported model or a logo built from an SVG whose parts beats can move (turn, shear, grow, press, glow, flash, hit) for an ident; shots by type; acting beats in seconds or on narration words), checks every camera by geometry (subject in frame, nothing blocking, a moving lens clear of the cast) with a solver that moves failing cameras, writes a labelled contact sheet, then renders the film with sound placed on the keyed motion, or one clip per shot (MP4, or transparent WebM if asked) with a clips.json manifest, for Remotion's BlenderClip, a moviepy build, a video job's file scene or an editor. For a logo it also tests the frame an ident ends on against the flat SVG (parts in place, colours within 10 Delta E) and each hit against the rendered clip (the sound's frame is the picture's biggest change)",
@@ -2004,6 +2050,12 @@
       "description": "23.5s Remotion video with Blender elements: a Terminal scene hard-cuts to itself on a 3D laptop and the camera pulls back to the character typing it, then a transparent character acts beside the list of spec beats it is acting, and a title sits behind it with confetti in front",
       "complexity": "advanced",
       "created": "2026-11-11"
+    },
+    "blender-studio": {
+      "path": "examples/blender-studio/",
+      "description": "A fitted character hearing something as she reaches for tea. Compare neck motion, lens, light and timing in a persistent Blender session",
+      "complexity": "intermediate",
+      "created": "2026-12-14"
     },
     "blender-kitchen": {
       "path": "examples/blender-kitchen/",

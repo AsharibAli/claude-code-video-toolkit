@@ -60,6 +60,36 @@ def _talk_keys(p):
     return p.talk_blocks
 
 
+def talk_cues(p, cues, first_frame, fps):
+    """Bake a reviewed speech track on a fitted character. Use instead of talk on this interval."""
+    from visemes import SpeechTrack
+
+    track = SpeechTrack(cues, fps, origin=first_frame)
+    # Open and round are additive keys. A round shape already opens the lips.
+    poses = {
+        "R": (0, 0), "M": (0, 0), "F": (.12, 0), "W": (0, .66),
+        "O": (.19, .78), "A": (1.05, 0), "E": (.67, 0), "I": (.36, 0),
+        "S": (.15, 0), "D": (.29, 0), "U": (.34, .24),
+    }
+    if set(track.names) - poses.keys():
+        raise ValueError("Unknown speech pose")
+    amounts = {name: .8 * a + .5 * b for name, (a, b) in poses.items()}
+    blocks = _talk_keys(p)
+    start, end = math.floor(track.times[0]) - 1, math.ceil(track.times[-1]) + 1
+    for f in range(start, end + 1):
+        weights = track.weights(f)
+        a, b = [sum(w * poses[name][i] for name, w in weights.items()) for i in range(2)]
+        jaw = track.jaw(f, amounts)
+        # Mouths using the fitted 'shut' driver can part with the jaw alone.
+        if a + b == 0:
+            jaw = 0
+        if f in (start, end):
+            a = b = jaw = 0
+        for block, value in zip(blocks, (a, b, jaw)):
+            block.value = value
+            block.keyframe_insert("value", frame=f)
+
+
 def talk(p, words, frame, fps, amount: float = 1.5, seed: int = 0):
     """The mouth opens and closes on the narration: `words` is [(word, start s, end s)] on the film's timeline
     and `frame` turns seconds into a frame. Each syllable is one opening, wider for an open vowel and rounder

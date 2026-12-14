@@ -33,6 +33,9 @@ its own page, so read the one the job needs.
 
 | For | Read |
 |-----|------|
+| Checking finger contact and slip on a moving prop | [Grasp diagnostics](blender/discoveries/grasp-contact.md) |
+| Time and cost limits for critique, saving the best take and checking speech | [Performance review](blender/performance-review.md), [dialogue tests](blender/discoveries/speech-cues.md) |
+| Repeated edits in a live process, comparison sheets, timing and Runpod leases | [Blender studio](blender-cloud-studio.md), [kitchen measurements](blender/benchmarks/kitchen.md), [pose findings](blender/discoveries/iterating-on-a-pose.md) |
 | The cast, characters on their feet, a character fitted from a generated 3D model (the fit's settings, the neck join, hands, faces), refining a rig and a character | [blender/characters.md](blender/characters.md) |
 | A cloak or cape as cloth, a long dress whose skirt is cloth | [blender/cloth.md](blender/cloth.md) |
 | A 3D head from one picture, a generated head on a generated body, a held drawing that moves | [blender/generated-models.md](blender/generated-models.md) |

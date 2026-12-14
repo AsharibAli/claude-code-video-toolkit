@@ -1,0 +1,97 @@
+# Does a hand really hold the handle?
+
+**Observed in Blender 5.3.0 on macOS, Cycles CPU.** A close shot of a hand
+taking a ceramic cup needed both a readable silhouette and a steady hold.
+A centre line through each finger gave a quick first pose. It missed the
+rounded ends of the handle and the change in finger thickness after subdivision.
+The smallest finger cleared the handle by 0.0147 scene units even though the
+centre line estimate was 0.0075. Adjusting the approach to clear the cup then
+put that finger about 0.042 units inside the handle *before* the grasp.
+A still at full grip missed the problem.
+
+**Recommended.** Check the approach, closure, lift and hold separately.
+Move the open fingers behind the handle before curling them. Once closed,
+express the wrist pose in the cup's coordinate system and keep it there
+through the lift. Inspect the shot from the render camera too. A thumb can
+disappear behind a palm even when the joints are right.
+
+Run this inside Blender with the toolkit root on the Python path. Supply the
+object names and the first closed frame for the shot. Use a deforming mesh
+with stable vertex order for the finger and a rigid prop.
+
+```python
+import bpy
+from lib.blender.contacts import Surface, geometry, relative_drift
+
+def inspect_grip(finger, handle, body, start, closed, end):
+    scene = bpy.context.scene
+    for frame in range(start, end + 1):
+        scene.frame_set(frame)
+        graph = bpy.context.evaluated_depsgraph_get()
+        points, _ = geometry(finger, graph)
+        grip = Surface(handle, graph).measure(points)
+        cup = Surface(body, graph).measure(points)
+        matrix = handle.evaluated_get(graph).matrix_world
+        if frame == closed:
+            anchors = [matrix.inverted() @ point for point in points]
+        drift = None
+        if frame >= closed:
+            drift = max(relative_drift(matrix, point, anchor)
+                        for point, anchor in zip(points, anchors, strict=True))
+        print(frame, grip, cup, drift)
+```
+
+**Verified.** Run `uv run python -m unittest discover -s tests/python -p test_blender_contacts.py`
+with Blender on PATH. The test measures a scaled and mirrored cube, an evaluated subdivision
+modifier, a bevelled curve and a landmark on a moving prop. It skips without Blender.
+
+The minimum sampled gap can be close to zero even with a deep crossing.
+Check depth separately. It estimates inward distance using the nearest face
+normal. Open ends, reversed normals and sparse sampling can mislead it.
+Drift includes intentional deformation. All three distances use world scene
+units. Set tolerances from the size of the contact patch and inspect any
+outliers visually. These are diagnostics for a specific shot and supplement
+the character checks for grip and tilt.
+
+## Which hand and which side of the thumb?
+
+**Observed, Blender 5.3.0, macOS, 14 December 2026.** A reversed pair of
+hands passed the grip test. Mirroring the finger order corrected the hands
+but left a thumbnail on the pad. The skin still touched the handle. Rotating
+the nail reference around the distal segment corrected the visible error.
+
+**Verified for the grip below.** Use world vectors from the evaluated pose.
+Take forward from wrist to middle knuckle, palm towards the pads, across from
+little to index knuckle, and nail from the distal segment centre to the centre
+of the thumbnail. Use the actor's side. The signed triple product of the
+first three directions is negative on the left and positive on the right.
+The test assumes the nail faces the index side and away from the palm.
+A fully opposed thumb can need a different test.
+
+```python
+from lib.blender.contacts import check_hand
+
+scores = check_hand("left", middle - wrist, pad - back, index - little,
+                    nail_centre - thumb_centre, contact_normal=handle_normal)
+```
+
+Use the outward normal at the contact patch. A fixed world up vector stops
+working when the handle tilts. Before closure omit the contact normal.
+The independent fixtures in test_blender_contacts.py turn both hands,
+swap the knuckles, flip each nail direction separately and reverse the
+prop normal. Reject zero length directions. Positive margins say nothing
+about the wrist bend or how hard a finger presses into the handle.
+
+**Observed in a 168 frame bake.** Rotating the handle about the upright
+axis by eight degrees reduced the starting angle between forearm and palm
+from 50.2 to 44.5 degrees. A rigid wrist offset held through a 15 degree
+tilt. Maximum sampled drift was below 0.000002 scene units. Thumb skin
+penetrated by up to 0.00214 and the nail stayed at least 0.0996 away.
+These are measurements for one model. Inspect the shot before setting limits.
+
+A level liquid surface can still spill. In the first pose the low rim fell
+0.0135 below the surface. For a circular cup, transform world up into cup
+coordinates and solve the plane equation for each surface vertex's height.
+Lower the fill as the sip starts. Compare the lowest rim with the highest
+liquid point in world coordinates every frame. In this bake the minimum
+clearance rose to 0.0037. This approximation ignores waves and acceleration.
