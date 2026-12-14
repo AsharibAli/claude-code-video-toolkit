@@ -193,3 +193,71 @@ $0.022218 including disk. An empty bucket and an early
 partial total both understate the cost. Run `blender_session.py reconcile`
 again after billing catches up. The controller keeps the larger of the
 reservation and posted charges in its project budget calculation.
+
+## One shot at 1080p on three workers
+
+**Observed, 14 December 2026.** The 5090 returned our warm frames 21% sooner
+than the 4090. At the observed rates the 4090 cost less per warm frame.
+We picked the 5090 for a full seven seconds because the expected saving
+was about four and a half minutes for roughly eight extra cents.
+
+### How to repeat the measurement
+
+Start a fresh session per device on the same self-contained, animated scene.
+Use Blender 5.3.0 build 02f0899d78e3, Cycles review at 1920 × 1080, adaptive
+sampling up to 32 samples, denoising on, motion blur off, seed 24 and persistent
+data. Check the revision, build and configured device. Record the GPU process
+on each request. Request frame 1 twice, then 24, 35, 48, 56, 57, 58, 68, 76,
+84, 90, 114, 135, 155 and 168 individually. The sequence samples the approach,
+contact, recoil, a camera cut and dialogue. Keep the first request separate.
+See the [request measurements](cycles-1080.csv).
+
+Ready time covers preflight and startup. Cold and warm times run from the
+client request through the local PNG and reply. The p95 is the slowest of
+15 warm requests by nearest rank. The render column in the CSV is time in
+the Blender render call. Overhead includes transfer and local file handling.
+Polling and controller work also contribute to the client measurement.
+
+| Worker | Ready s | Cold s | First image including setup s | Warm median s | Warm p95 s |
+|---|---:|---:|---:|---:|---:|
+| M4 CPU, four threads | 0.79 | 64.86 | 65.65 | 88.49 | 97.22 |
+| Secure RTX 4090 | 60.52 | 9.70 | 70.22 | 7.63 | 7.91 |
+| Secure RTX 5090 | 48.97 | 8.21 | 57.18 | 6.01 | 6.52 |
+
+The two OptiX samples used separate temporary Pods and the same pinned
+worker image. Sync took 6.88 and 14.96 seconds, respectively. Their
+15 matched poses differed by a mean 0.0012 levels per RGB channel on
+a 0 to 255 scale. The largest individual channel difference was 14.
+Compare the decoded images before replacing a render.
+
+The CPU run overlapped other local work. We used one machine per sample
+and made no Metal comparison. Host load, CPU allocation, network and
+placement varied. The scene is private. These figures describe this
+workload and the method can be repeated on a different checked scene.
+
+### Full sequence and cost
+
+A fresh Secure RTX 5090 returned all 168 frames at 24 fps with no retries.
+The controller finished in 1,063.87 seconds including startup and shutdown.
+Ready time was 25.10 seconds. The first request took 8.00 seconds, followed
+by a warm median of 6.01 and p95 of 6.34. The PNGs totalled 508.22 MB.
+Frame 162 took 21.73 seconds to return but only 5.24 seconds in Blender's
+render call. We did not isolate the cause of the extra time. Across the
+15 repeated poses, 3,478 pixels differed between the two 5090 sessions.
+The largest channel difference was one level. The CPU and 5090 samples
+had a mean absolute difference of 0.2453 and a peak of 163. Do not rely
+on exact pixels across devices.
+
+| Run | GPU USD per hour | Controller lease seconds | Estimated USD including disk |
+|---|---:|---:|---:|
+| 4090 sample | 0.89 | 183.61 | 0.04562 |
+| 5090 sample | 1.39 | 146.67 | 0.05681 |
+| 5090 sequence | 1.39 | 1,060.67 | 0.41085 |
+
+The three estimates total $0.51329. These are elapsed lease times at the
+observed GPU rates plus the controller's $0.00446 hourly disk allowance.
+Billing records were pending at teardown. Session startup includes local
+preflight before the lease clock starts. All three Pods were deleted
+and a separate listing was empty after each. No persistent storage
+was purchased. These figures exclude local work, editing, voice production
+and any separately charged transfer.
