@@ -10,7 +10,7 @@ Install `uv`, FFmpeg and OpenCode, then clone the toolkit. Generate `opencode.js
 uv run scripts/setup_agent.py --agent opencode --target /path/to/workdir
 ```
 
-This writes `opencode.json` with the real local checkout path (using forward slashes on macOS, Linux and Windows) and reports local prerequisites without installing anything. If `opencode.json` already exists and differs, the script prints the planned diff and stops until you re-run with `--force`. Into an existing file it adds only the `toolkit` server and its three tool permissions, and leaves your own permission rules as they are; `--reset --force` takes them out again. Add `--allow-submit` to also allow submit, cancel and resume MCP tools, `--dry-run` to preview, or `--print` to output pure JSON.
+This writes `opencode.json` with the real local checkout path (using forward slashes on macOS, Linux and Windows) and reports local prerequisites without installing anything. If `opencode.json` already exists and differs, the script prints the planned diff and stops until you re-run with `--force`. Into an existing file it adds only the `toolkit` server and its own tool permissions, and leaves your own permission rules as they are. If that file has no `"*": "deny"` rule, submit, cancel and resume are denied by name, since OpenCode allows a tool that no rule names; `--reset --force` takes them out again. Add `--allow-submit` to also allow submit, cancel and resume MCP tools, `--dry-run` to preview, or `--print` to output pure JSON.
 
 If you prefer to create `opencode.json` manually, replace `/path/to/agent-video-toolkit` with the absolute path to your checkout:
 

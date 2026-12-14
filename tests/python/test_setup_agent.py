@@ -302,12 +302,49 @@ class SetupAgentTests(unittest.TestCase):
             code, _, stderr = self._run_cli([*common, "--force"])
             self.assertEqual(0, code, stderr)
             merged = json.loads(config_file.read_text(encoding="utf-8"))
+            # The user's file has no "*": "deny", and OpenCode allows a tool that no rule
+            # names, so the paid tools are denied by name: read-only holds after a merge.
             self.assertEqual(
                 {"bash": "allow", "edit": "allow", "toolkit_video_estimate": "allow",
-                 "toolkit_video_status": "allow", "toolkit_video_result": "allow"},
+                 "toolkit_video_status": "allow", "toolkit_video_result": "allow",
+                 "toolkit_video_submit": "deny", "toolkit_video_cancel": "deny",
+                 "toolkit_video_resume": "deny"},
                 merged["permission"],
             )
             self.assertIn("toolkit", merged["mcp"])
+
+            # A second run changes nothing, and --allow-submit turns the three on.
+            before = config_file.read_text(encoding="utf-8")
+            code, _, stderr = self._run_cli(common)
+            self.assertEqual(0, code, stderr)
+            self.assertEqual(before, config_file.read_text(encoding="utf-8"))
+            code, _, stderr = self._run_cli([*common, "--allow-submit", "--force"])
+            self.assertEqual(0, code, stderr)
+            allowed = json.loads(config_file.read_text(encoding="utf-8"))["permission"]
+            for tool in ("submit", "cancel", "resume"):
+                self.assertEqual("allow", allowed[f"toolkit_video_{tool}"])
+
+            code, _, stderr = self._run_cli([*common, "--reset", "--force"])
+            self.assertEqual(0, code, stderr)
+            self.assertEqual(users, json.loads(config_file.read_text(encoding="utf-8")))
+
+    def test_merge_under_a_users_deny_all_adds_no_deny_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            fake_repo = _make_fake_repo(base / "repo")
+            config_file = base / "opencode.json"
+            users = {"permission": {"*": "deny", "bash": "allow"}}
+            config_file.write_text(json.dumps(users, indent=2) + "\n", encoding="utf-8")
+            common = ["--agent", "opencode", "--repo-root", str(fake_repo), "--target", str(config_file)]
+
+            code, _, stderr = self._run_cli([*common, "--force"])
+            self.assertEqual(0, code, stderr)
+            merged = json.loads(config_file.read_text(encoding="utf-8"))["permission"]
+            self.assertEqual(
+                {"*": "deny", "bash": "allow", "toolkit_video_estimate": "allow",
+                 "toolkit_video_status": "allow", "toolkit_video_result": "allow"},
+                merged,
+            )
 
             code, _, stderr = self._run_cli([*common, "--reset", "--force"])
             self.assertEqual(0, code, stderr)

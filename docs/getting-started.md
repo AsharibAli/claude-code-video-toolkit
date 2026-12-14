@@ -80,7 +80,7 @@ uv run scripts/setup_agent.py --agent mcp
 uv run scripts/setup_agent.py --agent mcp --target /path/to/mcp.json --force
 ```
 
-When a target config file already exists and differs, the script shows a unified diff of the planned changes and changes nothing until you pass `--force`. Into a file you already have, it adds only the toolkit's server and its own tool permissions. `--reset` removes them again under the same rule, `--dry-run` previews and `--json` gives machine-readable output. Prerequisite checks only report what is installed; installing Node, `uv` or FFmpeg stays with you.
+When a target config file already exists and differs, the script shows a unified diff of the planned changes and changes nothing until you pass `--force`. Into a file you already have, it adds only the toolkit's server and its own tool permissions, with submit, cancel and resume denied unless you pass `--allow-submit`. `--reset` removes them again under the same rule, `--dry-run` previews and `--json` gives machine-readable output. Prerequisite checks only report what is installed; installing Node, `uv` or FFmpeg stays with you.
 
 The Codex and Kiro setups below still use their own scripts, `scripts/migrate_to_codex.py` and `scripts/migrate_to_kiro.py`.
 

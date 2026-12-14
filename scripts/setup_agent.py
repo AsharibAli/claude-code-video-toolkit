@@ -377,8 +377,15 @@ def _merge_opencode_config(
         if key not in OPENCODE_BASE_PERMISSIONS:
             permission[key] = value
     if not allow_submit:
+        # OpenCode allows a tool that no rule names. Under the user's own "*": "deny"
+        # leaving the paid tools out is enough; without it they get an explicit deny,
+        # so read-only holds in a merged file too. A reset takes these rules out again.
+        denied_by_default = permission.get("*") == "deny"
         for tool in OPENCODE_SUBMIT_TOOLS:
-            permission.pop(f"{server_name}_{tool}", None)
+            if denied_by_default:
+                permission.pop(f"{server_name}_{tool}", None)
+            else:
+                permission[f"{server_name}_{tool}"] = "deny"
     merged["permission"] = permission
     return merged
 
