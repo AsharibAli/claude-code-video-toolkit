@@ -743,6 +743,14 @@
       "created": "2026-10-12",
       "updated": "2026-10-28"
     },
+    "thumbnail_review": {
+      "path": "tools/thumbnail_review.py",
+      "description": "Compare local thumbnails with titles, duration badges and neighbouring videos at 320 and 160 pixels",
+      "usage": "uv run tools/thumbnail_review.py brief.json sheet.png [--font FONT]",
+      "status": "beta",
+      "created": "2026-12-14",
+      "category": "qc"
+    },
     "contact_sheet": {
       "path": "tools/contact_sheet.py",
       "description": "Contact sheet of a rendered video: one settled frame before each scene cut (colour-aware detection, so same-lightness cuts are found), tiled into one PNG for the video-design critique; --at for chosen times, --count for even spacing",

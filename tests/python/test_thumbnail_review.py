@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 import sys
+import subprocess
+from unittest.mock import patch
 import tempfile
 import unittest
 
@@ -51,3 +53,40 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertTrue(rows[-1].endswith("..."))
         self.assertTrue(all(font.getlength(line) <= 160 for line in rows))
+
+    def test_cli_errors_name_the_problem_without_a_traceback(self):
+        for data, output, problem in (
+            ({}, self.output, "variants"),
+            ({"variants": [{}]}, self.output, "image"),
+            ({"variants": self.items[:2], "neighbours": self.items[2:]}, self.output, "blue.png"),
+            ({}, self.root / "wrong.jpg", ".png"),
+        ):
+            with self.subTest(problem=problem):
+                self.brief.write_text(json.dumps(data))
+                (self.root / "blue.png").unlink(missing_ok=True)
+                result = subprocess.run(
+                    [sys.executable, thumbs.__file__, self.brief, output],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(problem, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertFalse(output.exists())
+
+    def test_no_system_font_warns(self):
+        with patch.object(Path, "is_file", return_value=False):
+            with self.assertWarnsRegex(UserWarning, "--font"):
+                thumbs.title_font("Köln café 日本語", 16)
+
+    def test_explicit_font_and_missing_glyph(self):
+        default = ImageFont.load_default()
+        with (
+            patch.object(ImageFont, "load_default", return_value=default),
+            patch.object(ImageFont, "truetype") as load,
+        ):
+            load.return_value.getmask.side_effect = lambda char: char.encode()
+            self.assertIs(thumbs.title_font("日本語", 13, "custom.ttf"), load.return_value)
+            load.assert_called_once_with("custom.ttf", 13)
+            load.return_value.getmask.side_effect = lambda char: b"box"
+            with self.assertWarnsRegex(UserWarning, "--font"):
+                thumbs.title_font("Köln café", 13, "custom.ttf")
