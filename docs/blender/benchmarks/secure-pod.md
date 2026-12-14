@@ -133,3 +133,52 @@ PNG inside the render call. Repeat pairs with controlled load before using
 them to route work. For a packed scene of this size the observed sync time
 gives little reason to retain storage. [Global volumes](https://docs.runpod.io/storage/globalvolume/overview)
 charge for requests even inside the free storage allowance.
+
+## Prebuilt Secure Cloud trial
+
+**Observed, 14 December 2026, revision f289ad2.** One Secure RTX 4090 in
+EU-RO-1, same packed scene, Cycles seed 24 and Blender 5.3.0 build
+02f0899d78e3. The worker used the Pod recipe, a public image pinned by
+digest and a temporary SSH identity. It provisioned in 48.04 s. Sync
+took 7.43 s and Blender startup took 1.97 s. Total readiness including
+local preflight and API calls fell from 166.99 to 61.36 s. The previous
+launcher installed Blender at startup and reused SSH connections. The
+new launcher opened separate SSH connections on a fresh lease.
+The difference includes placement, caching and network conditions.
+
+The first inspect frame took 2.335 s. Frames 2 to 5 returned in a median
+1.422 s. This short sequence cannot establish a new steady state. The
+same process then handled the four review requests below, in order.
+Match the frames and modes in the native table. Error is the mean absolute
+difference over every RGB channel in the decoded PNG, on a 0 to 255 scale.
+
+| Frame | Mode | Evaluation s | Render s | Remaining s | Returned s | RGB error |
+|---|---|---:|---:|---:|---:|---:|
+| 202 | review | 0.022 | 3.955 | 0.507 | 4.485 | 0.041 |
+| 202 | review-raw | 0.022 | 1.464 | 0.727 | 2.213 | 0.215 |
+| 266 | review-raw | 0.023 | 1.431 | 0.639 | 2.093 | 0.426 |
+| 266 | review | 0.021 | 3.908 | 0.560 | 4.489 | 0.183 |
+
+The denoised render calls took about 2.5 s longer on both poses. The
+raw images showed noise on the cup and shirt and had larger transfer
+overheads. The worker enabled only OptiX. During the review sequence
+`nvidia-smi pmon -s u -c 10` showed the Blender process in eight samples,
+with SM activity from 0 to 39 percent. Two samples had no process row.
+This confirms some GPU work. It cannot attribute time to individual
+kernels, CPU denoising or scene updates inside Cycles. The controller's
+remaining time includes device queries, encoding, transport and writes.
+Prefer this GPU for a batch of review frames on this scene. Measure
+before routing individual edits or other scenes automatically.
+
+**Recovery.** Render an inspect frame with a 61 mm lens, checkpoint it,
+reset, restore with `--restart` and render the same frame and seed with
+no extra edits. The controller reported a new process and the same edits.
+The new Blender process started in 1.35 s after cache sync. Exact RGB
+equality failed. Of 230400 pixels, 30 differed by one level in one channel.
+Mean absolute error was 0.0000434. Record both peak error and changed
+pixel count alongside the edit map. Do not promise bitwise GPU replay.
+
+The controller deleted the Pod after 89.36 s. A separate list returned
+no Pods. At the quoted $0.89 per GPU hour the lease estimate including
+disk was $0.0222. Both trial charges were still pending at cleanup.
+No persistent storage was requested.

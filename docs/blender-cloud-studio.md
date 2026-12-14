@@ -75,7 +75,7 @@ uv run tools/blender_session.py stop
 
 ## Runpod rehearsal and limits
 
-A [live RTX 4090 trial](blender/benchmarks/secure-pod.md) used the adapter with an ephemeral key and a cold Ubuntu bootstrap. The prebuilt image path has only run on loopback. The tests substitute the API, verify the reservation, stop timer and cleanup, and simulate cached SSH uploads.
+A [live RTX 4090 trial](blender/benchmarks/secure-pod.md) used the adapter with an ephemeral key and a cold Ubuntu bootstrap. A second trial pulled the prebuilt image by digest on Secure Cloud and tested fresh process recovery, matched 1080p frames and shutdown. The tests substitute the API, verify the reservation, stop timer and cleanup, and simulate cached SSH uploads.
 
 1. Review the current [pricing](https://docs.runpod.io/pods/pricing), select a trusted Secure Cloud region if required outside this tool (automatic placement here can cross borders), and check rights to upload each asset. Set RUNPOD_API_KEY in the root .env with catalog and Pod read, create, update, exec and delete access. Either register the account SSH public key and load its private key into the local agent or pass `--temporary-key` with the supplied image. This runs ssh-keygen locally, supplies the public half as PUBLIC_KEY and removes the local identity on normal exit. Check the provider account keys too. Use a dedicated account with trusted keys.
 2. Run `uv run tools/blender_session.py quote --gpu 4090 --max-seconds 600` or use 5090. This reads the catalog without provisioning. Report model, stock, price, disk allowance, duration and total estimate to the director. Agree the total budget, session limit, hourly ceiling and upload scope before proceeding. No approval means local only.
@@ -84,7 +84,7 @@ A [live RTX 4090 trial](blender/benchmarks/secure-pod.md) used the adapter with 
 
 ```bash
 uv run tools/blender_session.py start scratch/studio-kitchen/out/scene.blend \
-  --cloud runpod --gpu 4090 --image "$IMAGE" --max-seconds 600 --idle-timeout 120 \
+  --cloud runpod --gpu 4090 --image "$IMAGE" --temporary-key --max-seconds 600 --idle-timeout 120 \
   --budget-usd "$SESSION_LIMIT" --project-budget-usd "$TOTAL_LIMIT" \
   --max-hourly-usd "$GPU_CEILING" --authorize-spend
 ```
