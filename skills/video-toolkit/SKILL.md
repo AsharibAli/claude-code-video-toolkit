@@ -354,7 +354,7 @@ to use.
 | A highlight reel from a long recording | `highlights.py` (picks final takes from a word-timed transcript), then `cutdown.py --segment` | cutting by eye |
 | Upload to YouTube | `youtube_upload.py` (OAuth, private by default; `--check` first) | |
 | A Short for a release of your project (what is new, shown working, who made it) | `release_short.py --from vPREV --out DIR` drafts the script, credits and captures to make; then `templates/howto` with one chapter (`docs/releasing.md`) | describing features over a title card |
-| A thumbnail | the result on it (a frame of the video, the real screen), the searched tool named, two to four words that are not the title; judge it at 320 px beside its search neighbours (`docs/thumbnails.md`) | a card of type alone |
+| A thumbnail | Start with real frames. Compare title and image at 160 and 320 px beside neighbouring videos with `tools/thumbnail_review.py` (see `docs/thumbnails.md` and `.claude/commands/thumbnail.md`) | Repeating the title on a card |
 | Subtitles and chapters for the upload | `publish_kit.py --project DIR` (one transcription of the render, ~$0.01 a 90 s video) | adding scene caption offsets by hand |
 
 ### Voiceover
