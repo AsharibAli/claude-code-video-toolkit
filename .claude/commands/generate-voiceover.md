@@ -92,7 +92,10 @@ Before gathering configuration, check if we're in a project context:
    **Question 1 - TTS Provider:**
    Options:
    - ElevenLabs (default) — high quality, paid API
-   - Qwen3-TTS: self-hosted on Modal (default) or RunPod, cheap, voice cloning
+   - Qwen3-TTS on Modal (default for cloud Qwen3) or RunPod
+   - Local Qwen3-TTS clone on Apple silicon. Use the isolated Python with
+     `--provider mlx --mlx-model PATH` from [the local guide](../../docs/voiceover.md#local-voice-cloning-on-apple-silicon).
+     Skip cloud setup and keep the recording local. Use the same scene review and pacing checks.
 
    If Qwen3-TTS is selected, check the project brand (from `project.json`) for a clone profile:
    1. Load `brands/{brand}/voice.json`
