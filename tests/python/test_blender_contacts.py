@@ -8,6 +8,31 @@ from pathlib import Path
 
 @unittest.skipUnless(shutil.which("blender"), "Blender required")
 class ContactTest(unittest.TestCase):
+    def test_swivel_moves_wrist_and_fingers_together(self):
+        self.run_blender("""
+import math
+import sys
+import unittest
+from mathutils import Quaternion, Vector
+sys.path.insert(0, "lib/blender")
+from contacts import swivel_grip
+
+case = unittest.TestCase()
+x, y, z = (Vector(axis) for axis in ((1,0,0), (0,1,0), (0,0,1)))
+centre = Vector((3, -2, 4))
+base = Quaternion(y, .7)
+axis = base @ z
+start = centre + base @ (2*x + z)
+wrist, pose = swivel_grip(start, base, centre, axis * 3, math.pi / 2)
+case.assertLess((wrist - centre - base @ (2*y + z)).length, 1e-5)
+# A pad one unit inward stays on the cylinder and turns with the hand.
+case.assertLess((wrist - pose @ x - centre - base @ (y + z)).length, 1e-5)
+for direction, angle in ((z-z, 1), (z, math.nan)):
+    with case.assertRaises(ValueError):
+        swivel_grip(start, base, centre, direction, angle)
+print("contact checks passed")
+""")
+
     def test_hand_orientation(self):
         self.run_blender("""
 import sys

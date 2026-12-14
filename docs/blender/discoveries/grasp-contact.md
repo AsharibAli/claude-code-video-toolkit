@@ -95,3 +95,29 @@ coordinates and solve the plane equation for each surface vertex's height.
 Lower the fill as the sip starts. Compare the lowest rim with the highest
 liquid point in world coordinates every frame. In this bake the minimum
 clearance rose to 0.0037. This approximation ignores waves and acceleration.
+
+## When the wrist folds during a lift
+
+A receiver reached the ear with the palm fixed to its side. In profile, the
+forearm met the hand at almost a right angle. Turning the entire receiver
+also moved the microphone. A round handle allows a separate adjustment.
+
+Start with the unadjusted world pose for this frame. Supply the wrist as a
+Vector, the hand orientation as a Quaternion and two points on the handle
+axis. Keep the receiver fixed while turning the wrist and all its fingers.
+
+```python
+from math import degrees, radians
+from lib.blender.contacts import swivel_grip
+
+wrist, rotation = swivel_grip(wrist, rotation, lower, upper - lower, radians(25))
+# Solve the elbow again using the new wrist position.
+elbow = solve_elbow(shoulder, wrist)
+bend = degrees((wrist - elbow).angle(rotation @ local_hand_forward))
+```
+
+Use the rig's own elbow solver and wrist-to-knuckle direction. Inspect the
+approach as well as the hold. A changing angle means the fingers slide around
+the shaft. For a locked grip, choose one offset before contact and hold it.
+Check the finger pads against the evaluated surface, especially near flared
+ends. A flat or keyed handle may give no room for this adjustment.

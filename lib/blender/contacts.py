@@ -88,3 +88,19 @@ def check_hand(side, forward, palm, across, nail, *, contact_normal=None, min_al
         if score <= min_alignment:
             raise ValueError(f"Failed {label} for {side} hand ({score:.4f})")
     return scores
+
+
+def swivel_grip(wrist, orientation, centre, axis, radians):
+    """Turn a world-space wrist pose about a round handle without moving the prop.
+
+    Supply a point on the handle centre line, its direction and the wrist's
+    world quaternion. Apply the result to the whole hand before solving the elbow.
+    Use the original pose at each frame to avoid accumulating rotation.
+    """
+    import math
+    from mathutils import Quaternion
+
+    if not math.isfinite(axis.length) or axis.length < 1e-8 or not math.isfinite(radians):
+        raise ValueError("Expected a nonzero handle axis and a finite angle")
+    turn = Quaternion(axis.normalized(), radians)
+    return centre + turn @ (wrist - centre), turn @ orientation
