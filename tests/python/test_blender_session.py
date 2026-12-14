@@ -368,6 +368,33 @@ class LeaseTests(unittest.TestCase):
                         self.assertGreater(entries[0]["reserved_usd"], 0)
                         with self.assertRaisesRegex(RuntimeError, "cleanup"):
                             pod.reconcile(root)
+                        if outcome == 503:
+                            receipt = entries[0]
+                            result = pod.resolve(root, receipt["name"])
+                            self.assertEqual(result["released_usd"], receipt["reserved_usd"])
+                            self.assertEqual(pod.reconcile(root), [])
+                            with self.assertRaisesRegex(RuntimeError, "HTTP 503"):
+                                with pod.lease(self.args, folder, {}, time.monotonic() + 600):
+                                    self.fail("Unexpected lease")
+                            self.assertEqual(request.call_count, 2)
+
+    def test_resolve_refuses_unsafe_or_incomplete_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger = root / "pod-receipts.json"
+            entry = dict(name="studio-x", status="pending", reserved_usd=1)
+            studio.write(ledger, [entry])
+            first = {"pods": [], "pagination": {"hasNextPage": True, "nextCursor": "next"}}
+            last = {"pods": [{"name": "studio-x"}], "pagination": {"hasNextPage": False}}
+            for pages in ([first, last], [first, first], [TimeoutError()]):
+                with patch.object(pod, "api", side_effect=pages), self.assertRaises((RuntimeError, TimeoutError)):
+                    pod.resolve(root, "studio-x")
+                self.assertEqual(studio.read(ledger), [entry])
+            for change in (dict(name="studio-y"), dict(id="known"), dict(status="terminated"), dict(billed_usd=1)):
+                studio.write(ledger, [entry | change])
+                with patch.object(pod, "pods", return_value=[]), self.assertRaises(RuntimeError):
+                    pod.resolve(root, "studio-x")
+                self.assertEqual(studio.read(ledger), [entry | change])
 
     @unittest.skipUnless(hasattr(signal, "SIGHUP"), "POSIX hangup")
     def test_hangup_during_create_and_connected(self):

@@ -33,6 +33,12 @@ def arguments(start, sub):
     for parser in (plan, start):
         parser.add_argument("--gpu", choices=["4090", "5090"], default="4090")
     sub.add_parser("pods", help="List studio Pods for orphan checks")
+    resolve = sub.add_parser("resolve", help="Release a pending reservation after verifying no creation")
+    resolve.add_argument("name", help="Exact studio Pod name from the pending receipt")
+    resolve.add_argument(
+        "--confirm-no-creation", action="store_true", required=True,
+        help="Confirm provider records show no Pod was created, even temporarily",
+    )
     sub.add_parser("reconcile", help="Record posted Pod charges in the private lease ledger")
     start.add_argument("--temporary-key", action="store_true", help="Generate a lease-specific SSH key")
     start.add_argument("--image", help="Trusted Blender SSH image pinned by sha256")
@@ -139,6 +145,29 @@ def pods():
             raise RuntimeError("Incomplete Pod list. Check the console before provisioning")
         seen.add(cursor)
         path = "pods?cursor=" + quote(cursor, safe="")
+
+
+def resolve(root, name):
+    """Release only the named, unallocated receipt after operator confirmation."""
+    from blender_session import lock, read, write
+
+    ledger = root / "pod-receipts.json"
+    with lock(root / "pod.lock"):
+        entries = read(ledger) if ledger.exists() else []
+        matches = [e for e in entries if e["name"] == name]
+        if len(matches) != 1 or not name.startswith("studio-"):
+            raise RuntimeError("Need one exact studio Pod name from the ledger")
+        entry = matches[0]
+        if entry["status"] != "pending" or entry.get("id") or entry.get("billed_usd"):
+            raise RuntimeError("Only a pending receipt without a Pod ID or charges can be released")
+        if pods():
+            raise RuntimeError("Studio Pods still listed. Verify cleanup before releasing a reservation")
+        entry.update(
+            status="rejected", released_usd=entry["reserved_usd"], reserved_usd=0,
+            confirmed_no_creation_at=time.time(),
+        )
+        write(ledger, entries)
+        return {key: entry[key] for key in ("name", "status", "released_usd")}
 
 
 def reconcile(root):

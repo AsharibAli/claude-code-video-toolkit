@@ -101,11 +101,19 @@ Only OptiX devices are enabled remotely. Startup checks the Blender version and 
 
 Check `uv run tools/blender_session.py pods` and the provider console after any interruption. Match the unique name and ID in scratch/blender-sessions/pod-receipts.json. Terminate only the matching orphan in the console, verify billing and absence, then record the reconciliation and set its receipt status to terminated under exclusive access. An unresolved receipt blocks new leases. Never retry a lost create blindly. The ledger contains estimates and reservations. Reconcile against provider billing before further trials.
 
+**If creation is uncertain**, an empty list alone cannot rule out a delayed create or an earlier charge.
+Verify the account, console history and settled billing with the provider. Only when you have
+confirmed that no Pod was ever created, use the exact pending name from the ledger in
+`uv run tools/blender_session.py resolve studio-EXAMPLE --confirm-no-creation`.
+Under the lease lock this checks every Pod page and refuses if any studio Pod remains.
+It marks the named pending receipt without an ID as `rejected`, records the confirmation
+time and releases the reservation. It never deletes a Pod. Leave uncertain cases pending.
+
 Run `uv run tools/blender_session.py reconcile` with billing read access after cleanup.
 It queries each terminated lease by ID and UTC date range under the ledger lock.
 If the controller died before recording elapsed time, recover the matching ID
-and confirm deletion before marking the receipt terminated. With no verified ID,
-leave it unresolved. For a recovered ID without a duration, the query includes
+and confirm deletion before marking the receipt terminated. For an allocated Pod
+without a verified ID, leave it unresolved. For a recovered ID without a duration, the query includes
 the current UTC day and reports controller elapsed time as `null`.
 An empty bucket yields `null`. The first charge can cover only part of the lease.
 Compare `billed_s` with controller `elapsed_s` and refresh after charges settle.

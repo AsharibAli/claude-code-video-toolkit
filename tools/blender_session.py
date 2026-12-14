@@ -472,6 +472,10 @@ def main():
             if sig is not None:
                 signal.signal(sig, lambda signum, _: sys.exit(128 + signum))
         serve(args, folder)
+    elif args.op == "resolve":
+        from blender_pod import resolve
+
+        print(json.dumps(resolve(folder.parent, args.name)))
     elif args.op == "reconcile":
         from blender_pod import reconcile
 
