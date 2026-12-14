@@ -254,10 +254,10 @@
     },
     "thumbnail": {
       "path": ".claude/commands/thumbnail.md",
-      "description": "Generate a 1280x720 YouTube thumbnail for a project - hook phrase + brand colours as an Ideogram 4 JSON caption, text checked, written to out/thumbnail.png for /publish",
+      "description": "Compare local YouTube thumbnail candidates with titles and neighbours at 160 and 320 px. Save the selected image for /publish.",
       "status": "beta",
       "created": "2026-10-12",
-      "updated": "2026-10-12"
+      "updated": "2026-12-14"
     },
     "publish": {
       "path": ".claude/commands/publish.md",

@@ -49,7 +49,7 @@ not a measurement of what they click.
 1. **Show the result.** A frame of the finished video, the real screen, the picture the tool made. A card of type
    is the one thing nobody else on the page is showing, and in the one study above that measured text, thumbnails with
    more of it had fewer views (a correlation, not a cause).
-2. **Name the tool in the picture** when the title names it: its logo, large, or its name as the two words. A
+2. **Consider a tool cue** when viewers need one: its logo, large, or its name as the two words. A
    viewer who searched for a tool is checking that this video is about it. Ideogram cannot draw a real logo, so
    lay the real one on afterwards (an SVG or PNG from the tool's own press kit, under its terms).
 3. **Let the title carry the search and the thumbnail carry the outcome:** a number, a cost, a time, the thing
@@ -57,7 +57,7 @@ not a measurement of what they click.
 4. **Give a series one constant and change the rest.** One recurring figure or frame (a character, a layout) so a
    returning viewer knows the channel, and a picture and ground that differ from the last episode's so two
    videos side by side are not taken for one.
-5. **Judge it small, among its neighbours.** Scale it to 320 pixels wide and set it beside the thumbnails that
+5. **Judge it small, among its neighbours.** Scale it to 160 and 320 pixels wide and set it beside the thumbnails that
    rank for the search you want. If it disappears on a dark page, change its lightness, not its hue.
 6. **Read the numbers by source.** Search click-through and watch time per impression say whether the thumbnail
    and title match the search. The overall rate mixes sources and says little.
@@ -71,8 +71,55 @@ not a measurement of what they click.
   impressions cannot settle anything alone.
 - Run Test & compare on the two or three videos with the most impressions, with two variants that differ a lot (a
   text card against the result with the tool's logo), and expect "inconclusive".
-- Or change the whole back catalogue to the new style on one day and compare 28 days before with 28 days after,
-  search click-through pooled across the videos.
-- Or alternate two styles across new episodes for a month or two.
+- Treat comparisons across dates or episodes as exploratory. Topic and traffic can change too.
 - Before any of it, the free check: both candidates on a mock of the search page, shown to a few people who would
   search for it, with one question: which would you click?
+
+## Local comparison sheet
+
+Start with two or three candidates and two real neighbouring videos. Use local files
+you can review privately. If you only have earlier episodes, label the exercise a
+series comparison. It cannot tell you what else ranks for a search.
+
+Save this as `projects/NAME/thumbnail/review.json` beside the 16:9 images. Paths are
+relative to the brief. Substitute actual titles and durations, including the neighbours.
+
+```json
+{
+  "variants": [
+    {"image": "room.png", "title": "How I lit a kitchen in Blender", "duration": "3:07"},
+    {"image": "window.png", "title": "How I lit a kitchen in Blender", "duration": "3:07"}
+  ],
+  "neighbours": [
+    {"image": "left.jpg", "title": "Lighting a night scene", "duration": "8:15"},
+    {"image": "right.jpg", "title": "Three ways to soften shadows", "duration": "4:09"}
+  ]
+}
+```
+
+```bash
+uv run tools/thumbnail_review.py projects/NAME/thumbnail/review.json projects/NAME/thumbnail/sheet.png
+```
+
+Open the PNG at 100%. The middle column follows brief order at 320 pixels, then
+again at 160. The simulated duration and two lines of title approximate a dark feed.
+The tool refuses to overwrite a sheet. Use a fresh name after edits. Check on a phone
+too, especially for titles using characters outside the built-in font.
+
+## Record the decision
+
+Keep one row per period, video and traffic source in an ignored project file.
+Record variant results separately when Studio provides them. Leave unavailable
+fields blank. A video-wide CTR cannot tell you which variant earned a click.
+
+```csv
+start,end,video,source,variant,title,image,impressions,ctr,watch_time_share,early_retention,outcome,other_changes
+```
+
+Choose the question first. A text test keeps the same crop and title. A concept
+test can change the whole image. A title and image test can only identify a pair.
+Prefer a concurrent test when available. Compare Suggested with Suggested and
+Search with Search. Track early retention to check the opening, and use the test's
+watch time result to decide. For Shorts, review the opening and feed behaviour
+separately. Record an inconclusive test as such. Avoid attributing a change in
+audience mix, topic or season to the artwork.

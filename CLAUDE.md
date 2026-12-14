@@ -222,7 +222,7 @@ subjects. Old text is fixed when it's next touched. Web pages also go through ta
 9. **Iterate** - Adjust timing, content, styling with Claude Code
 10. **QC** - `uv run tools/qc.py --project projects/my-video` before rendering
 11. **Render** - `npm run render`, then `qc.py --render out/video.mp4 [--fix]` for loudness
-12. **Thumbnail** - Run `/thumbnail` for a 1280×720 thumbnail (the result shown, a hook phrase; `docs/thumbnails.md`)
+12. **Thumbnail** - Run `/thumbnail` for a 1280×720 thumbnail (compare real frames with the title, optional text; `docs/thumbnails.md`)
 13. **Publish** - Run `/publish` to upload the render to YouTube (metadata and thumbnail auto-filled from `project.json`)
 
 ## Project Lifecycle
