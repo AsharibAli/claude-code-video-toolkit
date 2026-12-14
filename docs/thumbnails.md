@@ -103,8 +103,11 @@ uv run tools/thumbnail_review.py projects/NAME/thumbnail/review.json projects/NA
 
 Open the PNG at 100%. The middle column follows brief order at 320 pixels, then
 again at 160. The simulated duration and two lines of title approximate a dark feed.
-The tool refuses to overwrite a sheet. Use a fresh name after edits. Check on a phone
-too, especially for titles using characters outside the built-in font.
+The tool refuses to overwrite a sheet. Use a fresh name after edits. Use a .png output path. For titles
+outside ASCII the tool tries common system fonts and warns if it cannot find
+one covering the title. Pass `--font /path/to/font.ttf` to choose a local font.
+Check the result on a phone too. Font coverage alone cannot guarantee correct
+shaping or line breaks.
 
 ## Record the decision
 
