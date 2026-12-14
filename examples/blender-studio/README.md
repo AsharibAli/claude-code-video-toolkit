@@ -1,6 +1,6 @@
 # Which way does Mara look?
 
-Mara hears something as she reaches for her tea. Can we read the glance and still see the cup? Compare the fitted kitchen character in one live Blender process. No service credentials needed. Run from the toolkit root on macOS or Linux with Blender on PATH.
+Mara hears something as she reaches for her tea. Can we read the glance and still see the cup? Compare the fitted kitchen character in one live Blender process. No service credentials needed. Run from the toolkit root with Blender on PATH. These examples use Bash. See the [platform notes](../../docs/blender-cloud-studio.md#operating-the-first-version).
 
 ## Build the original
 

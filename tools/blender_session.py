@@ -3,18 +3,19 @@
 import argparse
 import base64
 import contextlib
-import fcntl
+import errno
 import hashlib
 import json
 import math
 import os
 from pathlib import Path
 import platform
+import queue
 import re
-import selectors
 import signal
 import subprocess
 import sys
+import threading
 import time
 import uuid
 
@@ -116,6 +117,15 @@ class Local:
         ]
 
 
+def read_pipe(stream, blocks):
+    """Keep the controller responsive even where selectors only support sockets."""
+    try:
+        while block := stream.read(65536):
+            blocks.put(block)
+    finally:
+        blocks.put(b"")
+
+
 class Worker:
     """Provider supplies argv. Blender chatter stays outside the JSON protocol."""
 
@@ -142,11 +152,25 @@ class Worker:
                 env={
                     k: v
                     for k, v in os.environ.items()
-                    if k in {"HOME", "PATH", "TMPDIR", "LANG", "SSH_AUTH_SOCK"}
+                    if k.upper()
+                    in {
+                        "HOME",
+                        "PATH",
+                        "TMPDIR",
+                        "LANG",
+                        "SSH_AUTH_SOCK",
+                        "SYSTEMROOT",
+                        "TEMP",
+                        "TMP",
+                        "USERPROFILE",
+                        "APPDATA",
+                        "LOCALAPPDATA",
+                    }
                 },
             )
-        self.selector = selectors.DefaultSelector()
-        self.selector.register(self.proc.stdout, selectors.EVENT_READ)
+        self.blocks = queue.SimpleQueue()
+        self.reader = threading.Thread(target=read_pipe, args=(self.proc.stdout, self.blocks), daemon=True)
+        self.reader.start()
         self.info = self.receive()
         self.info.update(startup_s=clock() - start, controller=platform.platform())
         return self.info
@@ -168,9 +192,10 @@ class Worker:
                 raise InterruptedError("Cancelled")
             if clock() >= self.deadline:
                 raise TimeoutError("Session deadline reached")
-            if not self.selector.select(0.2):
+            try:
+                block = self.blocks.get(timeout=0.2)
+            except queue.Empty:
                 continue
-            block = os.read(self.proc.stdout.fileno(), 65536)
             if not block:
                 raise BrokenPipeError("Worker exited. See worker.log")
             buf.extend(block)
@@ -214,25 +239,39 @@ class Worker:
 
     def close(self):
         if self.proc:
-            self.selector.close()
             self.proc.stdin.close()
             try:
                 self.proc.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.proc.wait()
+            self.reader.join(timeout=2)
             self.proc.stdout.close()
             self.proc = None
 
 
 @contextlib.contextmanager
 def lock(path):
-    with path.open("a") as f:
+    with path.open("a+b") as f:
         try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            if os.name == "nt":
+                import msvcrt
+
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                raise
             raise RuntimeError(f"Already busy: {path.parent}") from None
-        yield
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def checkpoint(folder, revision, name, edits=None):
@@ -429,7 +468,9 @@ def main():
             raise ValueError("Seed must be between 0 and 2147483647")
     folder = session_dir(args.session)
     if args.op == "start":
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+        for sig in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+            if sig is not None:
+                signal.signal(sig, lambda signum, _: sys.exit(128 + signum))
         serve(args, folder)
     elif args.op == "reconcile":
         from blender_pod import reconcile
@@ -455,7 +496,9 @@ def session_dir(name):
     folder = ROOT / "scratch/blender-sessions" / name
     folder.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder.mkdir(mode=0o700, exist_ok=True)
-    if folder.is_symlink() or folder.stat().st_uid != os.getuid() or folder.stat().st_mode & 0o077:
+    if folder.is_symlink() or (
+        os.name != "nt" and (folder.stat().st_uid != os.getuid() or folder.stat().st_mode & 0o077)
+    ):
         raise ValueError("Use a private session directory owned by your account")
     return folder
 

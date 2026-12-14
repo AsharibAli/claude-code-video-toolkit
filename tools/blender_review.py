@@ -34,11 +34,10 @@ def snapshot(folder, number, source):
         if target.is_symlink() or digest(target) != digest(src):
             raise ValueError(f"Unrelated file in review folder: {target.name}")
     else:
-        with tempfile.NamedTemporaryFile(dir=folder) as tmp:
-            with src.open("rb") as inp:
-                shutil.copyfileobj(inp, tmp)
-            tmp.flush()
-            target.hardlink_to(tmp.name)
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            staged = Path(tmp) / "artifact"
+            shutil.copyfile(src, staged)
+            target.hardlink_to(staged)
     return dict(file=target.name, sha256=digest(target))
 
 

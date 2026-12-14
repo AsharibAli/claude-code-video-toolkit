@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -68,6 +69,19 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(studio.status_of(self.folder)["status"], "orphaned")
         with studio.lock(self.folder / "server.lock"):
             self.assertEqual(studio.status_of(self.folder)["status"], "ready")
+
+    def test_windows_lock_releases_after_error(self):
+        crt = Mock(LK_NBLCK=2, LK_UNLCK=0)
+        path = self.folder / "journal.lock"
+        with patch.dict(sys.modules, {"msvcrt": crt}), patch.object(studio.os, "name", "nt"):
+            with self.assertRaisesRegex(ValueError, "interrupted"):
+                with studio.lock(path):
+                    raise ValueError("interrupted")
+            self.assertEqual([c.args[1:] for c in crt.locking.call_args_list], [(2, 1), (0, 1)])
+            crt.locking.side_effect = PermissionError(13, "busy")
+            with self.assertRaisesRegex(RuntimeError, "Already busy"):
+                with studio.lock(path):
+                    self.fail("Lock contention must stop the writer")
 
     def test_idle_deadline_and_render_cleanup(self):
         class Fake(studio.Worker):
@@ -243,7 +257,7 @@ class LeaseTests(unittest.TestCase):
             max_seconds=600,
             image="test@sha256:" + "a" * 64,
         )
-        self.plan = dict(stock="HIGH", gpu_usd_h=0.8)
+        self.plan = dict(stock="HIGH", gpu_usd_h=0.8, model="NVIDIA GeForce RTX 4090")
 
     def test_charge_requires_posted_records(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -319,6 +333,117 @@ class LeaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pod.reserve(self.args, dict(self.plan, stock="NONE"), 0)
         self.assertGreater(pod.reserve(self.args, self.plan, 0), 1 / 6)
+
+    def test_rejected_create_releases_budget_but_uncertain_create_blocks(self):
+        self.args.project_budget_usd = 0.18  # Enough for one reservation.
+        for outcome in (400, 402, 429, 408, 503, "timeout", "lost"):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                folder = root / "studio"
+                folder.mkdir()
+                response = Mock(status_code=outcome if isinstance(outcome, int) else 200)
+                response.json.return_value = {}
+                with (
+                    patch.object(pod, "pods", return_value=[]),
+                    patch.object(pod, "inspect_cloud", return_value=self.plan),
+                    patch.object(pod, "get_runpod_api_key", return_value="fixture"),
+                    patch.object(pod.requests, "request", return_value=response) as request,
+                ):
+                    if outcome == "timeout":
+                        request.side_effect = pod.requests.Timeout()
+                    for _ in range(2):
+                        with self.assertRaises(RuntimeError):
+                            with pod.lease(self.args, folder, {}, time.monotonic() + 600):
+                                self.fail("Unexpected lease")
+                    entries = studio.read(root / "pod-receipts.json")
+                    if outcome in (400, 402, 429):
+                        self.assertEqual(len(entries), 2)
+                        self.assertEqual(request.call_count, 2)
+                        self.assertTrue(all(pod.rejected(e) for e in entries))
+                        self.assertEqual(pod.reconcile(root), [])
+                    else:
+                        self.assertEqual(len(entries), 1)
+                        self.assertEqual(request.call_count, 1)
+                        self.assertEqual(entries[0]["status"], "pending")
+                        self.assertGreater(entries[0]["reserved_usd"], 0)
+                        with self.assertRaisesRegex(RuntimeError, "cleanup"):
+                            pod.reconcile(root)
+
+    @unittest.skipUnless(hasattr(signal, "SIGHUP"), "POSIX hangup")
+    def test_hangup_during_create_and_connected(self):
+        script = """
+import os, signal, sys, time
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0, "tools")
+import blender_session as studio, blender_pod as pod
+folder, phase = Path(sys.argv[1]), sys.argv[2]
+def fake(method, path, body=None):
+    if method == 'POST':
+        fake.timer = body['stopAt']
+        if phase == 'create':
+            os.kill(os.getpid(), signal.SIGHUP)
+        return {'id': 'test'}
+    if method == 'PATCH':
+        assert studio.read(folder.parent / 'pod-receipts.json')[0]['id'] == 'test'
+    if method == 'GET':
+        return dict(stopAt=fake.timer, cost=0.8, gpu=dict(id='NVIDIA GeForce RTX 4090', count=1),
+                    ssh=dict(direct=dict(host='192.0.2.1', port=22)))
+    if method == 'DELETE':
+        (folder / 'deleted').write_text(path)
+def run(args, folder):
+    with pod.lease(args, folder, {}, time.monotonic() + 600):
+        assert phase == 'connected'
+        os.kill(os.getpid(), signal.SIGHUP)
+sys.argv = ['studio','start','test.blend','--cloud','runpod','--authorize-spend',
+            '--max-seconds','600','--budget-usd','1','--project-budget-usd','1',
+            '--max-hourly-usd','1','--image','test@sha256:'+'a'*64]
+plan = dict(stock='HIGH',gpu_usd_h=0.8,model='NVIDIA GeForce RTX 4090')
+with patch.object(studio,'serve',run), patch.object(studio,'session_dir',return_value=folder), \\
+     patch.object(pod,'api',fake), patch.object(pod,'inspect_cloud',return_value=plan), \\
+     patch.object(pod,'pods',return_value=[]), patch.object(pod.Pod,'connect'):
+    studio.main()
+"""
+        for phase in ("create", "connected"):
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp) / "studio"
+                folder.mkdir()
+                result = subprocess.run(
+                    [sys.executable, "-c", script, str(folder), phase],
+                    cwd=ROOT,
+                    timeout=15,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 128 + signal.SIGHUP, result.stderr)
+                self.assertEqual((folder / "deleted").read_text(), "pods/test")
+                receipt = studio.read(folder.parent / "pod-receipts.json")[0]
+                self.assertEqual(receipt["status"], "terminated")
+
+    def test_delete_retry_and_upload_timeout(self):
+        with (
+            patch.object(pod.time, "sleep"),
+            patch.object(
+                pod, "api", side_effect=[RuntimeError(), pod.ProviderError("DELETE", 503), {}]
+            ) as api,
+        ):
+            pod.terminate("pods/test")
+            self.assertEqual(api.call_count, 3)
+        with (
+            patch.object(pod, "api", side_effect=pod.ProviderError("DELETE", 404)),
+            patch.object(pod, "pods", return_value=[dict(id="test")]) as listed,
+        ):
+            with self.assertRaises(pod.ProviderError):
+                pod.terminate("pods/test")
+            listed.return_value = []
+            pod.terminate("pods/test")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pod.subprocess, "run") as run:
+            worker = pod.Pod("pods/test", Path(tmp), {}, time.monotonic() + 500, 1)
+            worker.ssh = ["ssh"]
+            worker.run("upload", source=Mock())
+            self.assertTrue(120 < run.call_args.kwargs["timeout"] <= 500)
+            worker.run("check")
+            self.assertEqual(run.call_args.kwargs["timeout"], 120)
 
     def test_cleanup_and_reservation(self):
         for failure in ("patch", "rate", "timer", "ssh", "render", "delete", "late-key", None):

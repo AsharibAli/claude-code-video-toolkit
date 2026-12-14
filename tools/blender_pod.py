@@ -5,9 +5,11 @@ from datetime import datetime, timezone
 import ipaddress
 import json
 import math
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shlex
+import signal
+import threading
 import subprocess
 import tempfile
 import time
@@ -46,6 +48,14 @@ class HostNotReady(RuntimeError):
     """Direct port assigned before the container or host key is ready."""
 
 
+class ProviderError(RuntimeError):
+    """Keep HTTP failures distinct from requests with an unknown outcome."""
+
+    def __init__(self, method, status):
+        self.status = status
+        super().__init__(f"Runpod {method} failed (HTTP {status}). Check scope and Pods")
+
+
 def api(method, path, body=None):
     key = get_runpod_api_key()
     if not key:
@@ -62,12 +72,51 @@ def api(method, path, body=None):
         if response.status_code == 409 and method == "POST" and path.endswith("/exec"):
             raise HostNotReady("Pod exec unavailable during startup")
         if not 200 <= response.status_code < 300:
-            raise RuntimeError(
-                f"Runpod {method} failed (HTTP {response.status_code}). Check scope and Pods"
-            )
+            raise ProviderError(method, response.status_code)
         return response.json() if response.content else {}
     except requests.RequestException:
         raise RuntimeError("Runpod request failed. Check Pods before retrying") from None
+
+
+@contextlib.contextmanager
+def defer_shutdown():
+    """Let an in-flight allocation return its ID and finish cleanup before exiting."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    pending = []
+    handlers = {}
+    try:
+        for sig in (signal.SIGINT, signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+            if sig is not None and callable(signal.getsignal(sig)):
+                handlers[sig] = signal.signal(sig, lambda number, frame: pending.append(number))
+        yield
+    finally:
+        for sig, handler in handlers.items():
+            signal.signal(sig, handler)
+        if pending:
+            signal.raise_signal(pending[0])
+
+
+def terminate(path):
+    """Retry only deletion of this allocation. A lost first reply can lead to 404."""
+    for attempt in range(3):
+        try:
+            api("DELETE", path)
+            return
+        except RuntimeError as exc:
+            if isinstance(exc, ProviderError):
+                if exc.status == 404 and all("pods/" + p["id"] != path for p in pods()):
+                    return
+                if exc.status < 500 and exc.status not in (408, 429):
+                    raise
+            if attempt == 2:
+                raise
+            time.sleep(2**attempt)
+
+
+def rejected(entry):
+    return entry["status"] == "rejected" and not entry.get("id") and entry["reserved_usd"] == 0
 
 
 def pods():
@@ -101,6 +150,8 @@ def reconcile(root):
         entries = read(ledger) if ledger.exists() else []
         results = []
         for entry in entries:
+            if rejected(entry):
+                continue
             if entry["status"] != "terminated" or not entry.get("id"):
                 raise RuntimeError("Resolve outstanding Pod cleanup before checking charges")
             start = datetime.fromtimestamp(entry["started"], timezone.utc).date().isoformat()
@@ -225,13 +276,14 @@ class Pod:
     def run(self, command, source=None):
         if (self.folder / "cancel").exists():
             raise InterruptedError("Cancelled")
-        if time.monotonic() >= self.deadline:
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
             raise TimeoutError("Pod lease expired")
         return subprocess.run(
             self.ssh + [command],
             stdin=source or subprocess.DEVNULL,
             capture_output=True,
-            timeout=min(120, max(1, self.deadline - time.monotonic())),
+            timeout=remaining if source is not None else min(120, remaining),
         ).returncode
 
     def command(self, scene):
@@ -246,7 +298,7 @@ class Pod:
             ):
                 raise ValueError("Use simple relative asset names")
             blob = "/tmp/studio-cache/" + sha
-            target = Path("/tmp/studio-scene") / name
+            target = PurePosixPath("/tmp/studio-scene") / name
             check = f"echo '{sha}  {blob}' | sha256sum -c -"
             if self.run("mkdir -p /tmp/studio-cache && " + check):
                 with (WORKER if name == "worker.py" else scene.parent / name).open("rb") as f:
@@ -288,7 +340,7 @@ def lease(args, folder, files, deadline):
     ledger = folder.parent / "pod-receipts.json"
     with lock(folder.parent / "pod.lock"), contextlib.ExitStack() as stack:
         entries = read(ledger) if ledger.exists() else []
-        if any(e["status"] != "terminated" for e in entries) or pods():
+        if any(e["status"] != "terminated" and not rejected(e) for e in entries) or pods():
             raise RuntimeError("Reconcile outstanding studio Pods and receipts before another start")
         plan = inspect_cloud(args)
         amount = reserve(args, plan, sum(max(e["reserved_usd"], e.get("billed_usd", 0)) for e in entries))
@@ -314,82 +366,96 @@ def lease(args, folder, files, deadline):
             started=time.time(),
             warning=amount >= 0.8 * args.budget_usd,
         )
-        entries.append(entry)
-        write(ledger, entries)
-        started = time.monotonic()
         print(json.dumps(entry), flush=True)
         stop = int(time.time() + deadline - time.monotonic())
         when = datetime.fromtimestamp(stop, timezone.utc).isoformat()
-        created = api(
-            "POST",
-            "pods",
-            dict(
-                name=name,
-                cloud="SECURE",
-                gpu=dict(id=plan["model"], count=1, minCudaVersion="12.8"),
-                disk=DISK,
-                image=args.image,
-                ports=["22/tcp"],
-                startSsh=True,
-                stopAt=when,
-                **extra,
-            ),
+        request = dict(
+            name=name,
+            cloud="SECURE",
+            gpu=dict(id=plan["model"], count=1, minCudaVersion="12.8"),
+            disk=DISK,
+            image=args.image,
+            ports=["22/tcp"],
+            startSsh=True,
+            stopAt=when,
+            **extra,
         )
-        path = "pods/" + created["id"]
-        try:
-            entry.update(id=created["id"], status="allocated")
-            api("PATCH", path, {"stopAt": when})
-            write(ledger, entries)
-            while time.monotonic() < min(deadline, started + 240):
-                if (folder / "cancel").exists():
-                    raise InterruptedError("Cancelled")
-                pod = api("GET", path)
-                if (
-                    not pod.get("stopAt")
-                    or datetime.fromisoformat(pod["stopAt"].replace("Z", "+00:00")).timestamp() > stop
-                ):
-                    raise RuntimeError("Could not verify provider stop timer")
-                rate = float(pod["cost"])
-                if (
-                    not 0 < rate <= args.max_hourly_usd
-                    or pod["gpu"]["id"] != plan["model"]
-                    or pod["gpu"]["count"] != 1
-                ):
-                    raise RuntimeError("Pod exceeds quote or GPU mismatch")
-                direct = (pod.get("ssh") or {}).get("direct")
-                if direct and direct.get("host") and direct.get("port"):
-                    provider = Pod(path, folder, files, deadline, rate + STORAGE)
-                    try:
-                        provider.connect(direct)
-                    except HostNotReady:
-                        time.sleep(3)
-                        continue
-                    if args.temporary_key:
-                        provider.ssh[1:1] = [
-                            "-i",
-                            str(identity),
-                            "-o",
-                            "IdentitiesOnly=yes",
-                            "-o",
-                            "IdentityAgent=none",
-                        ]
-                    provider.provision_s = time.monotonic() - started
-                    entry.update(
-                        status="connected", provision_s=provider.provision_s, hourly=provider.hourly
+
+        def cleanup(path):
+            with defer_shutdown():
+                entry["status"] = "cleanup required"
+                try:
+                    terminate(path)
+                    entry["status"] = "terminated"
+                finally:
+                    entry["elapsed_s"] = time.monotonic() - started
+                    entry["estimated_usd"] = (
+                        entry.get("hourly", args.max_hourly_usd + STORAGE) * entry["elapsed_s"] / 3600
                     )
                     write(ledger, entries)
-                    yield provider
-                    return
-                time.sleep(3)
-            raise TimeoutError("No direct SSH before provision timeout")
-        finally:
-            entry["status"] = "cleanup required"
+
+        with defer_shutdown():
+            entries.append(entry)
+            write(ledger, entries)
+            started = time.monotonic()
             try:
-                api("DELETE", path)
-                entry["status"] = "terminated"
-            finally:
-                entry["elapsed_s"] = time.monotonic() - started
-                entry["estimated_usd"] = (
-                    entry.get("hourly", args.max_hourly_usd + STORAGE) * entry["elapsed_s"] / 3600
-                )
+                created = api("POST", "pods", request)
+            except ProviderError as exc:
+                # Timeouts, server errors and malformed success replies remain unresolved.
+                if exc.status in (400, 401, 402, 403, 404, 405, 409, 413, 415, 422, 429):
+                    entry.update(
+                        status="rejected", http_status=exc.status, released_usd=amount, reserved_usd=0
+                    )
+                    write(ledger, entries)
+                raise
+            if (
+                not isinstance(created, dict)
+                or not isinstance(created.get("id"), str)
+                or not created["id"].strip()
+            ):
+                raise RuntimeError("Missing Pod ID. Check Pods before retrying")
+            path = "pods/" + created["id"]
+            stack.callback(cleanup, path)
+            entry.update(id=created["id"], status="allocated")
+            write(ledger, entries)
+        api("PATCH", path, {"stopAt": when})
+        while time.monotonic() < min(deadline, started + 240):
+            if (folder / "cancel").exists():
+                raise InterruptedError("Cancelled")
+            pod = api("GET", path)
+            if (
+                not pod.get("stopAt")
+                or datetime.fromisoformat(pod["stopAt"].replace("Z", "+00:00")).timestamp() > stop
+            ):
+                raise RuntimeError("Could not verify provider stop timer")
+            rate = float(pod["cost"])
+            if (
+                not 0 < rate <= args.max_hourly_usd
+                or pod["gpu"]["id"] != plan["model"]
+                or pod["gpu"]["count"] != 1
+            ):
+                raise RuntimeError("Pod exceeds quote or GPU mismatch")
+            direct = (pod.get("ssh") or {}).get("direct")
+            if direct and direct.get("host") and direct.get("port"):
+                provider = Pod(path, folder, files, deadline, rate + STORAGE)
+                try:
+                    provider.connect(direct)
+                except HostNotReady:
+                    time.sleep(3)
+                    continue
+                if args.temporary_key:
+                    provider.ssh[1:1] = [
+                        "-i",
+                        str(identity),
+                        "-o",
+                        "IdentitiesOnly=yes",
+                        "-o",
+                        "IdentityAgent=none",
+                    ]
+                provider.provision_s = time.monotonic() - started
+                entry.update(status="connected", provision_s=provider.provision_s, hourly=provider.hourly)
                 write(ledger, entries)
+                yield provider
+                return
+            time.sleep(3)
+        raise TimeoutError("No direct SSH before provision timeout")

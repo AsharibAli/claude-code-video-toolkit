@@ -5,7 +5,6 @@ import json
 import math
 import os
 from pathlib import Path
-import resource
 import platform
 import sys
 import subprocess
@@ -30,6 +29,10 @@ def send(data):
 
 
 def memory():
+    if sys.platform == "win32":
+        return None
+    import resource
+
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return round(rss / (1048576 if sys.platform == "darwin" else 1024), 2)
 
