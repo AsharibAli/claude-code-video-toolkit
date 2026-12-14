@@ -182,3 +182,14 @@ The controller deleted the Pod after 89.36 s. A separate list returned
 no Pods. At the quoted $0.89 per GPU hour the lease estimate including
 disk was $0.0222. Both trial charges were still pending at cleanup.
 No persistent storage was requested.
+
+### Reading the receipt
+
+**Observed.** The first billing query returned no records. Later the
+bootstrap lease showed 335.932 billed seconds and $0.083397. A subsequent
+read showed 515.147 billed seconds and $0.127703. The prebuilt lease
+initially showed 50.353 billed seconds, then 88.466 billed seconds and
+$0.022218 including disk. An empty bucket and an early
+partial total both understate the cost. Run `blender_session.py reconcile`
+again after billing catches up. The controller keeps the larger of the
+reservation and posted charges in its project budget calculation.

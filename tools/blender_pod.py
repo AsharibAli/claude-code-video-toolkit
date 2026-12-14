@@ -119,14 +119,23 @@ def reconcile(root):
                 or meta["recordCount"] != len(page["records"])
             ):
                 raise RuntimeError("Expected complete billing records for one Pod")
-            amount = None
+            amount = billed_s = None
             if page["records"]:
                 amount = float(meta["totals"]["totalAmount"])
                 if not math.isfinite(amount) or amount < 0 or meta["uniquePodCount"] != 1:
                     raise ValueError("Invalid Pod billing total")
-                entry.update(billed_usd=amount, checked_at=time.time())
+                durations = [row.get("timeBilledMs") for row in page["records"]]
+                if all(type(ms) is int and ms >= 0 for ms in durations):
+                    billed_s = sum(durations) / 1000
+                entry.update(billed_usd=amount, billed_s=billed_s, checked_at=time.time())
             results.append(
-                dict(id=entry["id"], estimated_usd=entry.get("estimated_usd"), billed_usd=amount)
+                dict(
+                    id=entry["id"],
+                    estimated_usd=entry.get("estimated_usd"),
+                    billed_usd=amount,
+                    elapsed_s=entry["elapsed_s"],
+                    billed_s=billed_s,
+                )
             )
         if entries:
             write(ledger, entries)

@@ -232,9 +232,16 @@ class LeaseTests(unittest.TestCase):
                     "GET",
                     "billing/pods?podId=one&startTime=1970-01-01T00:00:00Z&endTime=1970-01-02T00:00:00Z",
                 )
-                page["records"].append({})
+                page["records"].append({"timeBilledMs": 300123})
                 meta.update(uniquePodCount=1, recordCount=1, totals=dict(totalAmount=0.12))
                 self.assertEqual(pod.reconcile(root)[0]["billed_usd"], 0.12)
+                self.assertEqual(studio.read(ledger)[0]["billed_s"], 300.123)
+                page["records"][0]["timeBilledMs"] = 599500
+                meta["totals"]["totalAmount"] = 0.21
+                refreshed = pod.reconcile(root)[0]
+                self.assertEqual(refreshed["billed_s"], 599.5)
+                self.assertEqual(refreshed["elapsed_s"], 600)
+                self.assertEqual(studio.read(ledger)[0]["billed_usd"], 0.21)
                 self.assertEqual(studio.read(ledger)[0]["reserved_usd"], 0.25)
                 meta["query"]["podId"] = "other"
                 with self.assertRaises(RuntimeError):

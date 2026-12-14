@@ -99,7 +99,9 @@ Check `uv run tools/blender_session.py pods` and the provider console after any 
 
 Run `uv run tools/blender_session.py reconcile` with billing read access after cleanup.
 It queries each terminated lease by ID and UTC date range under the ledger lock.
-An empty bucket yields `null`. Check again after charges post. The command records
+An empty bucket yields `null`. The first charge can cover only part of the lease.
+Compare `billed_s` with controller `elapsed_s` and refresh after charges settle.
+The clocks cover different work and need not agree exactly. The command records
 posted totals locally and leaves reservations intact. The budget check counts the
 higher of billed and reserved for each lease. Inspect the invoice for late charges.
 
