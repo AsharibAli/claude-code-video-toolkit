@@ -6,7 +6,8 @@ Narration with ElevenLabs, Qwen3-TTS or 60db, and how to fix a cloned voice that
 
 Use `voiceover.py --provider` to choose **elevenlabs** (default), **qwen3** on Modal or RunPod,
 **60db**, or [**mlx** for local cloning on Apple silicon](#local-voice-cloning-on-apple-silicon).
-ElevenLabs and 60db accept voice settings such as stability and similarity.
+ElevenLabs and 60db share a 0 to 1 scale for stability and similarity.
+The toolkit converts those two values to 0 to 100 for 60db. Speed stays a multiplier.
 The local clone takes its delivery from your recording.
 
 ```bash
@@ -179,6 +180,8 @@ A cached VoiceDesign reference also works. Creating a new designed voice is
 a separate cloud operation. Tone instructions and built-in speaker names do
 not control clone delivery. Use `--temperature`, `--top-p` or a different
 `--mlx-seed` for alternative takes. Listen for numbers, names and clipped endings.
+A quiet reference can produce quiet takes. Check levels before mixing and
+measure the finished render with `uv run tools/qc.py --render out/video.mp4`.
 
 One process loads the model once and generates scenes in order. The seed starts
 that sequence. Use short scripts. Split long narration into scenes if a generation
