@@ -362,7 +362,7 @@ and the second when it is over a centimetre: usually a step or a reach that was 
 | `through_m` | 3 cm | the body inside the seat, chair back, desk, laptop or door (a seat cushion gives 3 cm) |
 | `foot_slide_m` | 3 cm | a foot travelling along the floor while it stands flat on it |
 | `touch_miss_m` | 3 cm | a hand off the thing it was put on (the door handle, the desk's edge) |
-| `grip_open` | over 0.75 | hands with fingers: how open a hand still is round what it holds (fingertips' distance from it over a finger's length; a flat hand is about 1). For close shots, check [evaluated contact and drift](../../../docs/blender/discoveries/grasp-contact.md) through the approach and lift. |
+| `grip_open` | over 0.75 | hands with fingers: how open a hand still is round what it holds (fingertips' distance from it over a finger's length; a flat hand is about 1). For close shots, check handedness and thumbnail orientation with `check_hand`, then [evaluated contact and drift](../../../docs/blender/discoveries/grasp-contact.md) through the approach and lift. |
 | `hands_apart_m` | under 0.5 cm | hands with fingers: the nearest the two hands come to each other |
 | `carried_tilt_deg` | 12 degrees | something in the hand (a mug of tea) tipped from upright; the tip of a `sip` is the mug's own and is not counted |
 | `carried_through_m` | 0.6 cm | something in the hand inside a table, a door or a lid |

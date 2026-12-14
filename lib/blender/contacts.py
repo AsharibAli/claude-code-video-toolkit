@@ -58,3 +58,33 @@ def relative_drift(prop_matrix, current, anchor):
     a nearest vertex can change identity between frames.
     """
     return (current - prop_matrix @ anchor).length
+
+
+def check_hand(side, forward, palm, across, nail, *, contact_normal=None, min_alignment=0.0):
+    """Check a grip with the thumbnail facing away from the pads and towards the index side.
+
+    Use world directions from wrist to middle knuckle, towards the pads, little to
+    index knuckle and thumb centre to nail. The optional prop normal points out.
+    Returns signed, dimensionless margins. Opposed poses need their own nail reference.
+    """
+    import math
+
+    def unit(direction):
+        if not math.isfinite(direction.length) or direction.length < 1e-8:
+            raise ValueError("Invalid hand direction")
+        return direction.normalized()
+
+    if side not in ("left", "right") or not 0 <= min_alignment < 1:
+        raise ValueError("Expected anatomical left or right and a margin in [0, 1)")
+    forward, palm, across, nail = map(unit, (forward, palm, across, nail))
+    scores = {
+        "handedness": forward.cross(palm).dot(across) * (-1 if side == "left" else 1),
+        "thumbnail towards index": nail.dot(across),
+        "thumbnail away from palm": -nail.dot(palm),
+    }
+    if contact_normal is not None:
+        scores["thumbnail away from prop"] = nail.dot(unit(contact_normal))
+    for label, score in scores.items():
+        if score <= min_alignment:
+            raise ValueError(f"Failed {label} for {side} hand ({score:.4f})")
+    return scores

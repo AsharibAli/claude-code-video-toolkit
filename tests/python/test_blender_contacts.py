@@ -8,8 +8,36 @@ from pathlib import Path
 
 @unittest.skipUnless(shutil.which("blender"), "Blender required")
 class ContactTest(unittest.TestCase):
+    def test_hand_orientation(self):
+        self.run_blender("""
+import sys
+import unittest
+from mathutils import Matrix, Vector
+sys.path.insert(0, "lib/blender")
+from contacts import check_hand
+
+case = unittest.TestCase()
+x, y, z = (Vector(axis) for axis in ((1,0,0), (0,1,0), (0,0,1)))
+rot = Matrix.Rotation(1.9, 3, "Y")
+for side, across in (("left", x), ("right", -x)):
+    nail = across - y
+    check_hand(side, z, y, across, nail, contact_normal=across)
+    check_hand(side, rot @ z, rot @ y, rot @ across, rot @ nail, contact_normal=rot @ across)
+    with case.assertRaisesRegex(ValueError, "handedness"):
+        check_hand(side, z, y, -across, -across-y)
+    with case.assertRaisesRegex(ValueError, "towards index"):
+        check_hand(side, z, y, across, -across-y)
+    with case.assertRaisesRegex(ValueError, "away from palm"):
+        check_hand(side, z, y, across, across+y)
+    with case.assertRaisesRegex(ValueError, "away from prop"):
+        check_hand(side, z, y, across, nail, contact_normal=-across)
+    with case.assertRaisesRegex(ValueError, "Invalid"):
+        check_hand(side, z, y, across, x-x)
+print("contact checks passed")
+""")
+
     def test_evaluated_surface_and_moving_anchor(self):
-        script = """
+        self.run_blender("""
 import bpy
 import sys
 import unittest
@@ -51,7 +79,9 @@ dg.update()
 handle = Surface(ring, dg)
 case.assertAlmostEqual(handle.measure([Vector((1, 0, .3))])["gap"], .2, places=3)
 print("contact checks passed")
-"""
+""")
+
+    def run_blender(self, script):
         result = subprocess.run(
             [
                 "blender",

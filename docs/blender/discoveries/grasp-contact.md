@@ -52,3 +52,46 @@ Drift includes intentional deformation. All three distances use world scene
 units. Set tolerances from the size of the contact patch and inspect any
 outliers visually. These are diagnostics for a specific shot and supplement
 the character checks for grip and tilt.
+
+## Which hand and which side of the thumb?
+
+**Observed, Blender 5.3.0, macOS, 14 December 2026.** A reversed pair of
+hands passed the grip test. Mirroring the finger order corrected the hands
+but left a thumbnail on the pad. The skin still touched the handle. Rotating
+the nail reference around the distal segment corrected the visible error.
+
+**Verified for the grip below.** Use world vectors from the evaluated pose.
+Take forward from wrist to middle knuckle, palm towards the pads, across from
+little to index knuckle, and nail from the distal segment centre to the centre
+of the thumbnail. Use the actor's side. The signed triple product of the
+first three directions is negative on the left and positive on the right.
+The test assumes the nail faces the index side and away from the palm.
+A fully opposed thumb can need a different test.
+
+```python
+from lib.blender.contacts import check_hand
+
+scores = check_hand("left", middle - wrist, pad - back, index - little,
+                    nail_centre - thumb_centre, contact_normal=handle_normal)
+```
+
+Use the outward normal at the contact patch. A fixed world up vector stops
+working when the handle tilts. Before closure omit the contact normal.
+The independent fixtures in test_blender_contacts.py turn both hands,
+swap the knuckles, flip each nail direction separately and reverse the
+prop normal. Reject zero length directions. Positive margins say nothing
+about the wrist bend or how hard a finger presses into the handle.
+
+**Observed in a 168 frame bake.** Rotating the handle about the upright
+axis by eight degrees reduced the starting angle between forearm and palm
+from 50.2 to 44.5 degrees. A rigid wrist offset held through a 15 degree
+tilt. Maximum sampled drift was below 0.000002 scene units. Thumb skin
+penetrated by up to 0.00214 and the nail stayed at least 0.0996 away.
+These are measurements for one model. Inspect the shot before setting limits.
+
+A level liquid surface can still spill. In the first pose the low rim fell
+0.0135 below the surface. For a circular cup, transform world up into cup
+coordinates and solve the plane equation for each surface vertex's height.
+Lower the fill as the sip starts. Compare the lowest rim with the highest
+liquid point in world coordinates every frame. In this bake the minimum
+clearance rose to 0.0037. This approximation ignores waves and acceleration.
