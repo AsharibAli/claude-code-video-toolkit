@@ -13,6 +13,10 @@ CLI -> private session directory -> controller -> local Blender or SSH to Pod
              +--- PNG, timings, edits, sheet <--- main thread + Cycles
 ```
 
+## Delegating creative decisions
+
+Agree on the intended reading, baseline, maximum minutes, maximum takes and acceptable spend before exploring. Use the [performance review loop](blender/performance-review.md) to preserve the strongest take and stop on acceptance, a limit, three consecutive misses by default, or a decision that needs the director. A comparison can contain several matched frames. Measured speed and passing technical checks cannot select the best performance. The director or agent must look at it.
+
 ## Boundaries and phases
 
 1. Reuse the compiler output. It saves the scene before rendering checks. Existing camera placement, acting verbs, cast files and contact checks remain authoritative. A new process per frame loses that investment. Run a blocking command loop in background Blender, with no Python threads touching bpy. Apply absolute offsets after evaluating animation. Keep render quality temporary. Save named versions and recover from source plus edits.

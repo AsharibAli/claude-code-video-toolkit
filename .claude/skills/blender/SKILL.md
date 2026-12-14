@@ -57,6 +57,11 @@ Rerun check. A diagnostic render does not recheck the body. Cloud trials need ex
 uploads. Record evidence, versions, failures and limits in the method page or docs/blender/discoveries/ before
 finishing. Keep project choices private. Turn repeated lessons into tests and helpers, then update this skill.
 
+For autonomous refinement agree on the baseline, time, takes, budget and what the viewer should see.
+Follow [the review loop](../../../docs/blender/performance-review.md). Run `tools/blender_review.py`
+before each comparison. Inspect, record the evidence and critique, and honour the first stop condition.
+For short English lines try `tools/blender_speech.py` locally. Compare the lip seals with the waveform.
+
 ## What the render is for
 
 These are uses of one spec format, not separate modes: the same spec renders as a film and as clips, and a video

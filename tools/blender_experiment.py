@@ -10,6 +10,7 @@ import sys
 import time
 import uuid
 
+import blender_review
 from blender_render import contact_sheet
 from blender_session import call, read, write, session_dir, MODES, ROOT, status_of
 
@@ -22,7 +23,7 @@ def summary(values):
     }
 
 
-def experiment(folder, config, mode, repeats):
+def experiment(folder, config, mode, repeats, *, review=None, change=None):
     state = status_of(folder)
     if state["status"] != "ready":
         raise RuntimeError("Start a session and wait for ready")
@@ -57,6 +58,13 @@ def experiment(folder, config, mode, repeats):
     revision = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, capture_output=True
     ).stdout.strip()
+    if (review is None) != (change is None):
+        raise ValueError("Use --review and --change together")
+    take = None
+    if review is not None:
+        if state["cloud"] != "local":
+            raise ValueError("Automatic review entry is local only. Reserve the full lease separately")
+        take = blender_review.update(review, "begin", change=change, reserve_cents=0)["pending"]
     start = time.monotonic()
     out = folder / uuid.uuid4().hex
     out.mkdir()
@@ -71,9 +79,18 @@ def experiment(folder, config, mode, repeats):
         estimated_usd=0,
     )
     print(out, file=sys.stderr, flush=True)
+    if take is not None:
+        report["take"] = take
+        write(out / "report.json", report)
     stills, times = [], []
     for i in range(repeats):
         for variant in config["variants"]:
+            if take is not None:
+                status = blender_review.update(review, "status")
+                if status["pending"] != take or status["stop_before_next"] == "deadline":
+                    report["warnings"].append("Review ended. Remaining frames skipped")
+                    report["interrupted"] = True
+                    break
             row = dict(name=variant["name"], repetition=i)
             report["results"].append(row)
             t = time.monotonic()
@@ -100,6 +117,8 @@ def experiment(folder, config, mode, repeats):
             except (RuntimeError, ValueError, KeyError) as exc:
                 row["error"] = str(exc)
             write(out / "report.json", report)
+        if report.get("interrupted"):
+            break
     if stills:
         contact_sheet(stills, out / "sheet.png")
     if times:
@@ -116,6 +135,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("variants", type=Path)
     parser.add_argument("--session", default="default")
+    parser.add_argument("--review", type=Path, help="Reserve one local take in this review folder")
+    parser.add_argument("--change", help="What this comparison should test. Use with --review")
     parser.add_argument("--mode", choices=MODES, help="Override the saved mode (default inspect)")
     parser.add_argument(
         "--repeat", type=int, default=1, help="Use a fresh worker and repeat for cold and warm timings"
@@ -126,6 +147,8 @@ def main():
     parser.add_argument("--critique", help="Why this reading works or what to try next")
     args = parser.parse_args()
     if args.select:
+        if args.review is not None or args.change is not None:
+            parser.error("Use --review only when rendering candidates")
         report = read(args.variants)
         row = next((r for r in report["results"] if r["name"] == args.select and "path" in r), None)
         if row is None:
@@ -143,7 +166,10 @@ def main():
         return 0
     if args.repeat < 1:
         parser.error("Use a positive repeat count")
-    out, report = experiment(session_dir(args.session), read(args.variants), args.mode, args.repeat)
+    out, report = experiment(
+        session_dir(args.session), read(args.variants), args.mode, args.repeat,
+        review=args.review, change=args.change,
+    )
     print(
         json.dumps(
             {
@@ -152,7 +178,7 @@ def main():
             }
         )
     )
-    return int(any("error" in row for row in report["results"]))
+    return int(report.get("interrupted", False) or any("error" in row for row in report["results"]))
 
 
 if __name__ == "__main__":

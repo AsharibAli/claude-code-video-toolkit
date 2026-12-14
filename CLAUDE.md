@@ -100,6 +100,8 @@ the job before starting it, and write what a session learns into that page.
 
 For a run of pose, camera or light alternatives read [Blender studio](docs/blender-cloud-studio.md) first.
 Use a checked blend locally unless the director explicitly approves a quoted cloud budget and asset upload.
+For delegated refinement agree on a visible goal and limits, reserve each take, inspect it and record a decision
+using the [review loop](docs/blender/performance-review.md). Stop at the first limit or acceptance.
 Finish by recording evidence and failed attempts on the relevant Blender page or in docs/blender/discoveries/.
 Keep private decisions with the project. Promote repeatable lessons to tests, helpers and skill guidance.
 

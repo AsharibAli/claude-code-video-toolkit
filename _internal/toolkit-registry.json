@@ -1232,7 +1232,35 @@
       "path": "tools/blender_experiment.py",
       "description": "Render independent variants in a running Blender session, time requests, make a contact sheet and record a choice",
       "usage": "uv run tools/blender_experiment.py examples/blender-studio/looks.json --repeat 3",
-      "status": "experimental"
+      "status": "experimental",
+      "options": {
+        "--review": "Local review folder for automatic take reservation",
+        "--change": "Proposed change to compare with the current winner",
+        "--select": "Save a named successful candidate for replay",
+        "--critique": "Reason for the selection"
+      }
+    },
+    "blender_review": {
+      "path": "tools/blender_review.py",
+      "description": "Set a creative objective and limits, reserve each take and keep the best inspected artifact in a private folder",
+      "usage": "uv run tools/blender_review.py scratch/review init --minutes 15 --iterations 5 --baseline examples/blender-studio/looks.jpg --objective 'Keep both eyes and the cup visible'",
+      "status": "experimental",
+      "options": {
+        "init": "Set a baseline, minutes, iterations, patience and optional USD cents",
+        "begin": "Check the agreement and reserve one take",
+        "review": "Save a critique, decision and evidence",
+        "status": "Report the pending take, best result and stop reason"
+      }
+    },
+    "blender_speech": {
+      "path": "tools/blender_speech.py",
+      "description": "Align a short English recording locally with optional PocketSphinx and emit editable speech poses for Blender",
+      "usage": "uv run --with pocketsphinx==5.0.4 tools/blender_speech.py line.wav --text 'We move now.'",
+      "status": "experimental",
+      "options": {
+        "--text": "Spoken transcript",
+        "--trim": "Leading seconds removed in the edit"
+      }
     },
     "blender_render": {
       "path": "tools/blender_render.py",

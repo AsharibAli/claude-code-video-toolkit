@@ -68,3 +68,32 @@ uv run examples/blender-studio/container_check.py scratch/studio-kitchen/out/sce
 ```
 
 The check generates a temporary SSH identity and binds the test container to loopback. Docker exec stands in for the Pod host key API and CPU stands in for OptiX. It uses the real SSH transport to send the scene, fitted file and worker, opens the returned PNG, restarts Blender against the same cache and stops the container. This publishes nothing. It leaves the image in Docker.
+
+## Check a line of dialogue
+
+For a bounded series of edits follow the [review walkthrough](../../docs/blender/performance-review.md). Here is a separate, silent diagnostic for the fitted kitchen face. Use the clean checked scene from above. Pick an unused output beside it. The example creates speech keys on the copy, leaving the original scene and shot spec untouched.
+
+```bash
+blender -b --factory-startup --disable-autoexec scratch/studio-kitchen/out/scene.blend \
+  --python-exit-code 1 -P examples/blender-studio/speech.py -- \
+  examples/blender-studio/speech.json scratch/studio-kitchen/out/speaking.blend
+uv run tools/blender_session.py --session speech start scratch/studio-kitchen/out/speaking.blend
+```
+
+In another terminal, render the four keyed poses, inspect the printed directory and stop the worker.
+
+```bash
+uv run tools/blender_experiment.py --session speech examples/blender-studio/speech-check.json
+uv run tools/blender_session.py --session speech stop
+```
+
+![Mara at the seal, open vowel, rounded lips and rest](speech.jpg)
+
+For a real line use a short local recording, its exact English transcript and FFmpeg. This optional step needs PocketSphinx. The first run may download the package. Audio stays local. Run from the repository root.
+
+```bash
+uv run --no-project --python 3.12 --with pocketsphinx==5.0.4 python tools/blender_speech.py \
+  line.wav --text "We move now." > scratch/line.json
+```
+
+Inspect the phone spans and edit the cues. Pass scratch/line.json instead of speech.json when creating another fresh copy. Set `--first` after the output path to place the trimmed line at the right frame. Set `--trim` in the alignment command to the seconds removed from the start in the edit. Review frames for your recording. The example does not mix audio or change the shot spec. Keep the recording and its JSON private. See [speech findings](../../docs/blender/discoveries/speech-cues.md) for limitations and the custom rig interface.
