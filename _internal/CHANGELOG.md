@@ -10,6 +10,8 @@ All notable changes to Agent Video Toolkit (claude-code-video-toolkit before v0.
 
 ### Added
 
+- **Local voice cloning on Apple silicon.** `voiceover.py --provider mlx` uses downloaded Qwen3-TTS Base weights and a local recording for single takes or scene narration. See [setup](../docs/voiceover.md#local-voice-cloning-on-apple-silicon).
+
 - **`/thumbnail` starts with local footage.** Compare two or three candidates with titles, duration badges and neighbouring videos at 160 and 320 pixels using `tools/thumbnail_review.py`.
 
 - **`release_short.py` drafts the release notes too**: `highlights.md` holds the top of the notes from the same items as the video: the Short's link first (`--short-url`, or a placeholder to fill), a line for each candidate with who made it, and the Contributors section. Every release's notes link its Short.

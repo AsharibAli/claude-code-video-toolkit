@@ -6,6 +6,17 @@ description: Record, test, and save a cloned voice to a brand profile
 
 Guided workflow to set up Qwen3-TTS voice cloning for a brand. Records or imports reference audio, tests the clone, and saves the profile so `--brand` loads it automatically.
 
+## Local route on Apple silicon
+
+For offline requests, use the [local instructions](../../docs/voiceover.md#local-voice-cloning-on-apple-silicon).
+Check for the isolated Python, FFmpeg, Metal access and downloaded Base weights.
+No cloud setup is needed. Use Steps 2 to 4 for a recording the owner has agreed
+to clone. For Step 5 run the isolated Python with `tools/voiceover.py --provider mlx`,
+`--mlx-model`, the recording and exact transcript. Use a short line from the actual
+film. Review the take before saving a new profile. In Step 7 keep using
+`--provider mlx --mlx-model PATH`. Never switch an offline request to a remote
+provider. The endpoint and upload instructions below apply only to cloud cloning.
+
 ## Step 1: Check Dependencies
 
 Qwen3-TTS runs on your own cloud GPU: Modal by default, RunPod with `--cloud runpod`. Check `.env` for the one
