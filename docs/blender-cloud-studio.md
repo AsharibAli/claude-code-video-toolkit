@@ -43,3 +43,52 @@ Compare the first render separately from repeated edits (median and nearest rank
 Require a visible pose change in the same process, a range, an independently restored control, reproducible measurements, malformed request recovery and mocked billing failures before review. Live GPU claims require an authorised run with device evidence and a reconciled receipt.
 
 Read [the Blender index](blender.md) before work. Record a significant finding in docs/blender/discoveries/ or the relevant method page in the same change. Give objective, environment, revision, attempts including failures, explanation, reproduction, evidence, limits and next practice. Mark a single run observed, a repeatable check verified, advice recommended and replaced advice superseded with a link. Promote repeated findings to a test and helper or preset, then teach the skill. Private critique and assets stay with the project. Completion includes this record.
+
+## Operating the first version
+
+Start with the [kitchen walkthrough and two sheets](../examples/blender-studio/README.md), [M4 results](blender/benchmarks/kitchen.md) and [pose findings](blender/discoveries/iterating-on-a-pose.md). The existing renderer remains the way to compile, check, encode and deliver. This is a working session in the toolkit catalog. For a video job, use the resulting approved clip as a file scene.
+
+```bash
+# Terminal one, after a successful check
+uv run tools/blender_session.py start scratch/studio-kitchen/out/scene.blend --idle-timeout 600 --max-seconds 1800
+
+# Terminal two
+uv run tools/blender_session.py status
+uv run tools/blender_session.py render --frame 450 --edits '{"mara_neck.turn":-18}'
+uv run tools/blender_session.py render --frames 450-452 --mode draft --edits '{"T6_sip.lens":55}'
+uv run tools/blender_session.py checkpoint look-v1
+uv run tools/blender_session.py reset
+uv run tools/blender_session.py restore look-v1
+uv run tools/blender_session.py stop
+```
+
+* Both tools use JSON. Set `--session NAME` before the subcommand for independent runs. Keep the controller in the foreground. Local transport uses a private directory, advisory locks, atomic rename and a single writer. No listening port. Requires macOS or Linux, Python 3.10+ and local Blender even for remote preflight. Tested with Blender 5.3.0. Use a local filesystem.
+* Status shows the current frame during work, worker PID, startup, peak RSS, controls, revision and accepted edits. A dead worker restarts, checking the manifest first. A broken pipe gets one render retry. A dead controller leaves an orphaned status. Restart and restore a named version. Keep source and dependency files unchanged. Results and logs are under scratch/blender-sessions/NAME. Copy selected work to the private project before clearing scratch.
+* A successful render keeps the merged edit map. `--base` starts from empty. Each frame evaluates animation and applies that map temporarily. A range is inclusive, at most 1000 frames. Request fewer frames to subsample. A failure keeps earlier accepted edits. Stop when ready. Use `cancel` during work to end the whole session, checking between provisioning calls or while waiting for Blender. A blocked call can delay cleanup. Wait for closed and check receipts.
+* Keys are Blender object names followed by a dot and a field. Euler turn, pitch and roll offset local Z, X and Y in degrees. x, y and z offset translation in scene units. lens is absolute mm, energy is a light's native value, roughness targets the first Principled node of the active material and shape:Smile targets an existing shape key. Shared data users also change. Drivers, constraints, linked sockets and keyframes can mask changes. Use trusted scenes and verify visually.
+* The four diagnostic widths preserve aspect ratio and use 2, 4, 12 and 32 Cycles samples with denoising, adaptive sampling and motion blur off. Production keeps the file's dimensions, percentage and Cycles quality settings. A check usually saved a reduced scene, so prepare a full size source for 1080p or 4K. All profiles use Cycles, PNG and persistent data. They leave texture, subdivision and simulation settings alone to preserve silhouettes and contact. EEVEE remains available through the existing renderer. Workbench and headless EEVEE need separate device tests.
+* Experiments set a fresh map per candidate. Reports include individual PNG paths, errors and timings. Use a fresh start for cold measurements. Each experiment leaves the last successful edits active. Replay selection.json with its recorded mode and a matching scene. Save the choice and critique in the project.
+
+## RunPod rehearsal and limits
+
+The adapter and image recipe await live validation. No live deployment is part of the local test. The tests substitute the API, verify the reservation, stop timer and cleanup, and simulate cached SSH uploads.
+
+1. Review the current [pricing](https://docs.runpod.io/pods/pricing), select a trusted Secure Cloud region if required outside this tool (automatic placement here can cross borders), and check rights to upload each asset. Set RUNPOD_API_KEY in the root .env with catalog and Pod read, create, update, exec and delete access. Register the account SSH public key and load its private key into the local agent. Use a dedicated account with trusted keys.
+2. Run `uv run tools/blender_session.py quote --gpu 4090 --max-seconds 600` or use 5090. This reads the catalog without provisioning. Report model, stock, price, disk allowance, duration and total estimate to the director. Agree the total budget, session limit, hourly ceiling and upload scope before proceeding. No approval means local only.
+3. For an approved trial prepare a public, vetted Linux amd64 image. In an empty directory put the matching verified Linux Blender archive as blender.tar.xz and [Pod.Dockerfile](../examples/blender-studio/Pod.Dockerfile). Build with `docker buildx build --platform linux/amd64 -f Pod.Dockerfile -t "$TAG" --load .`. Test the image locally and publish only with permission. Use the resulting registry digest in IMAGE. Never include a project or secrets in the image.
+4. Only with approval and the agreed variables set, use the command below. The controller checks relative dependencies locally, queries stock again, locks one worker across the checkout and reserves the full duration at the approved rate plus an allowance for 30 GB of ephemeral storage. Allowed duration is 60 to 14400 seconds. The reservation warns at 80 percent of the session limit. All prior reservations count toward the project cap across this checkout, even after early termination. Other checkouts and account spending are outside that lock.
+
+```bash
+uv run tools/blender_session.py start scratch/studio-kitchen/out/scene.blend \
+  --cloud runpod --gpu 4090 --image "$IMAGE" --max-seconds 600 --idle-timeout 120 \
+  --budget-usd "$SESSION_LIMIT" --project-budget-usd "$TOTAL_LIMIT" \
+  --max-hourly-usd "$GPU_CEILING" --authorize-spend
+```
+
+The Pod exposes only SSH. The controller reads the host public key via [Pod exec](https://docs.runpod.io/api-reference-v2/pods/run-a-command-in-a-pod), pins it and uses full SSH for cache, stdin and stdout. It uploads SHA256 misses and links the files into a relative tree. Reuse lasts for the Pod's lifetime. Remote dependencies must be simple relative paths inside the scene directory. Supported extensions are blend, png, jpg, jpeg, exr, hdr and webp. Pack other files. Nested libraries, sequences, external caches and simulations require a separate audit. Use factory settings. Do not rely on add-ons.
+
+Only OptiX devices are enabled remotely. Startup checks the Blender version and GPU name. A post-render nvidia-smi sample records Blender compute contexts where visible. A context alone cannot prove which kernels ran. Treat acceleration as unverified until cross-checked with Cycles logs or a profiler. No CPU fallback is offered on the Pod.
+
+**Cleanup matters.** Stop ends the session and requests Pod deletion, as do timeout, cancel and errors after allocation. There is no paid pause. The provider timer stops compute if the controller dies after scheduling. It does not delete the Pod. There is a gap between creation and scheduling. A network fault, price mismatch, storage or delayed cleanup can exceed estimates. The local reservation cannot cap the provider invoice.
+
+Check `uv run tools/blender_session.py pods` and the provider console after any interruption. Match the unique name and ID in scratch/blender-sessions/pod-receipts.json. Terminate only the matching orphan in the console, verify billing and absence, then record the reconciliation and set its receipt status to terminated under exclusive access. An unresolved receipt blocks new leases. Never retry a lost create blindly. The ledger contains estimates and reservations. Reconcile against provider billing before further trials.

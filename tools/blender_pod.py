@@ -1,0 +1,293 @@
+"""RunPod v2 Pod lease. No serverless endpoint, public asset URLs or key on the Pod."""
+
+import contextlib
+from datetime import datetime, timezone
+import ipaddress
+import json
+import math
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import time
+from urllib.parse import quote
+import uuid
+
+import requests
+
+from config import get_runpod_api_key
+
+# 30 GB ephemeral disk, $0.10/GB/month, using a short month for the allowance.
+DISK = 30
+STORAGE = DISK * 0.10 / (28 * 24)
+
+
+def arguments(start, sub):
+    plan = sub.add_parser(
+        "quote", help="Read RunPod stock and estimate a maximum duration without creating a Pod"
+    )
+    plan.add_argument("--max-seconds", type=int, default=1800)
+    for parser in (plan, start):
+        parser.add_argument("--gpu", choices=["4090", "5090"], default="4090")
+    sub.add_parser("pods", help="List studio Pods for orphan checks")
+    start.add_argument("--image", help="Trusted Blender SSH image pinned by sha256")
+    start.add_argument("--budget-usd", type=float)
+    start.add_argument("--project-budget-usd", type=float)
+    start.add_argument("--max-hourly-usd", type=float, help="Approved GPU rate ceiling")
+    start.add_argument(
+        "--authorize-spend", action="store_true", help="Only after reviewing quote and obtaining approval"
+    )
+
+
+def api(method, path, body=None):
+    key = get_runpod_api_key()
+    if not key:
+        raise RuntimeError("Set RUNPOD_API_KEY in .env")
+    try:
+        response = requests.request(
+            method,
+            "https://api.runpod.io/v2/" + path,
+            headers={"Authorization": "Bearer " + key},
+            json=body,
+            timeout=15,
+            allow_redirects=False,
+        )
+        if not 200 <= response.status_code < 300:
+            raise RuntimeError(
+                f"RunPod {method} failed (HTTP {response.status_code}). Check scope and Pods"
+            )
+        return response.json() if response.content else {}
+    except requests.RequestException:
+        raise RuntimeError("RunPod request failed. Check Pods before retrying") from None
+
+
+def pods():
+    return [
+        {k: p.get(k) for k in ("name", "id", "status", "cost", "stopAt")}
+        for p in api("GET", "pods")["pods"]
+        if p["name"].startswith("studio-")
+    ]
+
+
+def inspect_cloud(args):
+    if args.op == "pods":
+        return pods()
+    model = "NVIDIA GeForce RTX " + args.gpu
+    data = api("GET", "catalog/gpus/" + quote(model) + "?include=AVAILABILITY&product=POD&cloud=SECURE")
+    price = float(data["price"]["secure"])
+    if not math.isfinite(price) or price <= 0 or data["id"] != model or args.max_seconds <= 0:
+        raise ValueError("Invalid GPU quote or duration")
+    return dict(
+        model=model,
+        stock=data["availability"],
+        gpu_usd_h=price,
+        disk_allowance_usd_h=STORAGE,
+        seconds=args.max_seconds,
+        estimate_usd=(price + STORAGE) * args.max_seconds / 3600,
+    )
+
+
+def reserve(args, plan, spent):
+    limits = (args.budget_usd, args.project_budget_usd, args.max_hourly_usd)
+    if not args.authorize_spend or not all(v and math.isfinite(v) and v > 0 for v in limits):
+        raise ValueError("Review quote. Need explicit spend approval and positive finite limits")
+    if plan["stock"] not in {"LOW", "MEDIUM", "HIGH"} or plan["gpu_usd_h"] > args.max_hourly_usd:
+        raise ValueError("Insufficient stock or rate above approved ceiling")
+    amount = (args.max_hourly_usd + STORAGE) * args.max_seconds / 3600
+    if not 60 <= args.max_seconds <= 14400 or amount > min(
+        args.budget_usd, args.project_budget_usd - spent
+    ):
+        raise ValueError("Exceeds session or project budget, or duration outside 60 to 14400 seconds")
+    return amount
+
+
+class Pod:
+    def __init__(self, path, folder, files, deadline, hourly):
+        self.path, self.folder, self.files, self.deadline, self.hourly = (
+            path,
+            folder,
+            files,
+            deadline,
+            hourly,
+        )
+
+    def connect(self, direct):
+        host = str(ipaddress.IPv4Address(direct["host"]))
+        port = int(direct["port"])
+        key = api("POST", self.path + "/exec", {"command": ["cat", "/etc/ssh/ssh_host_ed25519_key.pub"]})
+        fields = key["stdout"].split()
+        if (
+            key["exitCode"]
+            or len(fields) < 2
+            or fields[0] != "ssh-ed25519"
+            or not re.fullmatch("[A-Za-z0-9+/=]+", fields[1])
+        ):
+            raise RuntimeError("Cannot pin Pod host key")
+        known = self.folder / "known_hosts"
+        known.write_text(f"studio-pod ssh-ed25519 {fields[1]}\n")
+        self.ssh = [
+            "ssh",
+            "-F",
+            "/dev/null",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "StrictHostKeyChecking=yes",
+            "-o",
+            "HostKeyAlias=studio-pod",
+            "-o",
+            f'UserKnownHostsFile="{known}"',
+            "-p",
+            str(port),
+            "root@" + host,
+        ]
+
+    def run(self, command, source=None):
+        if (self.folder / "cancel").exists():
+            raise InterruptedError("Cancelled")
+        if time.monotonic() >= self.deadline:
+            raise TimeoutError("Pod lease expired")
+        return subprocess.run(
+            self.ssh + [command],
+            stdin=source or subprocess.DEVNULL,
+            capture_output=True,
+            timeout=min(120, max(1, self.deadline - time.monotonic())),
+        ).returncode
+
+    def command(self, scene):
+        from blender_session import WORKER, digest
+
+        start = time.monotonic()
+        for name, sha in {**self.files, "worker.py": digest(WORKER)}.items():
+            if (
+                not re.fullmatch(r"[a-zA-Z0-9_./ -]+", name)
+                or name.startswith("/")
+                or ".." in Path(name).parts
+            ):
+                raise ValueError("Use simple relative asset names")
+            blob = "/tmp/studio-cache/" + sha
+            target = Path("/tmp/studio-scene") / name
+            check = f"echo '{sha}  {blob}' | sha256sum -c -"
+            if self.run("mkdir -p /tmp/studio-cache && " + check):
+                with (WORKER if name == "worker.py" else scene.parent / name).open("rb") as f:
+                    if self.run(f"cat >{blob} && " + check, f):
+                        raise RuntimeError(f"Upload failed: {name}")
+            if self.run(
+                "mkdir -p "
+                + shlex.quote(str(target.parent))
+                + " && ln -f "
+                + blob
+                + " "
+                + shlex.quote(str(target))
+            ):
+                raise RuntimeError("Cannot stage asset")
+        self.sync_s = time.monotonic() - start
+        argv = [
+            "blender",
+            "-b",
+            "--factory-startup",
+            "--disable-autoexec",
+            "./" + scene.name,
+            "--python-exit-code",
+            "1",
+            "-P",
+            "worker.py",
+            "--",
+            "optix",
+        ]
+        return self.ssh + ["cd /tmp/studio-scene && exec " + shlex.join(argv)]
+
+
+@contextlib.contextmanager
+def lease(args, folder, files, deadline):
+    from blender_session import lock, read, write
+
+    if not args.authorize_spend or not re.fullmatch(r"[a-z0-9./_-]+@sha256:[0-9a-f]{64}", args.image or ""):
+        raise ValueError("Need --authorize-spend and a pinned --image after quote and approval")
+    # One checkout-wide lock and ledger, even across differently named sessions.
+    ledger = folder.parent / "pod-receipts.json"
+    with lock(folder.parent / "pod.lock"):
+        entries = read(ledger) if ledger.exists() else []
+        if any(e["status"] != "terminated" for e in entries) or pods():
+            raise RuntimeError("Reconcile outstanding studio Pods and receipts before another start")
+        plan = inspect_cloud(args)
+        amount = reserve(args, plan, sum(e["reserved_usd"] for e in entries))
+        if (folder / "cancel").exists():
+            raise InterruptedError("Cancelled")
+        if deadline - time.monotonic() < 30:
+            raise TimeoutError("Insufficient time remaining to provision")
+        name = "studio-" + uuid.uuid4().hex[:16]
+        entry = dict(
+            name=name,
+            status="pending",
+            reserved_usd=amount,
+            plan=plan,
+            started=time.time(),
+            warning=amount >= 0.8 * args.budget_usd,
+        )
+        entries.append(entry)
+        write(ledger, entries)
+        started = time.monotonic()
+        print(json.dumps(entry), flush=True)
+        created = api(
+            "POST",
+            "pods",
+            dict(
+                name=name,
+                cloud="SECURE",
+                gpu=dict(id=plan["model"], count=1),
+                disk=DISK,
+                image=args.image,
+                ports=["22/tcp"],
+                startSsh=True,
+            ),
+        )
+        path = "pods/" + created["id"]
+        try:
+            entry.update(id=created["id"], status="allocated")
+            stop = int(time.time() + deadline - time.monotonic())
+            when = datetime.fromtimestamp(stop, timezone.utc).isoformat()
+            api("PATCH", path, {"stopAt": when})
+            write(ledger, entries)
+            while time.monotonic() < min(deadline, started + 240):
+                if (folder / "cancel").exists():
+                    raise InterruptedError("Cancelled")
+                pod = api("GET", path)
+                if (
+                    not pod.get("stopAt")
+                    or datetime.fromisoformat(pod["stopAt"].replace("Z", "+00:00")).timestamp() > stop
+                ):
+                    raise RuntimeError("Could not verify provider stop timer")
+                rate = float(pod["cost"])
+                if (
+                    not 0 < rate <= args.max_hourly_usd
+                    or pod["gpu"]["id"] != plan["model"]
+                    or pod["gpu"]["count"] != 1
+                ):
+                    raise RuntimeError("Pod exceeds quote or GPU mismatch")
+                direct = (pod.get("ssh") or {}).get("direct")
+                if direct and direct.get("host") and direct.get("port"):
+                    provider = Pod(path, folder, files, deadline, rate + STORAGE)
+                    provider.connect(direct)
+                    provider.provision_s = time.monotonic() - started
+                    entry.update(
+                        status="connected", provision_s=provider.provision_s, hourly=provider.hourly
+                    )
+                    write(ledger, entries)
+                    yield provider
+                    return
+                time.sleep(3)
+            raise TimeoutError("No direct SSH before provision timeout")
+        finally:
+            entry["status"] = "cleanup required"
+            try:
+                api("DELETE", path)
+                entry["status"] = "terminated"
+            finally:
+                entry["elapsed_s"] = time.monotonic() - started
+                entry["estimated_usd"] = (
+                    entry.get("hourly", args.max_hourly_usd + STORAGE) * entry["elapsed_s"] / 3600
+                )
+                write(ledger, entries)
