@@ -9,10 +9,10 @@ import tempfile
 import time
 from unittest.mock import patch
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from blender_session import Worker, assets
+from blender_session import Local, Worker, assets, checkpoint, scene_revision, validate
 import blender_pod
 
 
@@ -31,7 +31,9 @@ class LocalContainer(blender_pod.Pod):
         return cmd
 
 
-def check(scene, image, folder):
+def run_container(scene, image, folder, files, job):
+    folder.mkdir()
+    started = time.monotonic()
     key = folder / "identity"
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
     public = key.with_suffix(".pub").read_text().strip()
@@ -50,7 +52,7 @@ def check(scene, image, folder):
     )
     try:
         port = docker("port", container, "22/tcp").split(":")[-1]
-        files = assets(scene, ["//mara-fitted.blend"], True)
+        provision = time.monotonic() - started
         deadline = time.monotonic() + 180
         remote = LocalContainer("mock", folder, files, deadline, 0)
 
@@ -67,23 +69,26 @@ def check(scene, image, folder):
             remote.connect({"host": "127.0.0.1", "port": port})
         remote.ssh[1:1] = ["-i", str(key), "-o", "IdentitiesOnly=yes"]
         worker = Worker(remote, scene, folder, deadline)
+        worker.manifest = files
         try:
             info = worker.start()
             cold = remote.sync_s
-            result = worker.render(dict(frame=495, seed=17, mode="inspect", edits={"mara_neck.turn": -18}))
-            with Image.open(result["path"]) as frame:
-                frame.verify()
+            ready = time.monotonic() - started
+            result = worker.render(job)
+            warm = worker.render(job)
             worker.start()
-            print(
-                json.dumps(
-                    dict(
-                        blender=info["blender"],
-                        device=info["device"],
-                        sync_s=cold,
-                        cached_sync_s=remote.sync_s,
-                        frame_s=result["latency_s"],
-                    )
-                )
+            return dict(
+                blender=info["blender"],
+                build=info["build"],
+                device=info["device"],
+                launch_s=provision,
+                ready_s=ready,
+                sync_s=cold,
+                cached_sync_s=remote.sync_s,
+                startup_s=info["startup_s"],
+                first_s=result["latency_s"],
+                warm_s=warm["latency_s"],
+                path=result["path"],
             )
         except Exception:
             print(
@@ -99,10 +104,33 @@ def check(scene, image, folder):
         docker("stop", "-t", "2", container)
 
 
+def check(scene, image, folder, frame, edits):
+    validate(edits)
+    local = Worker(Local(), scene, folder, time.monotonic() + 180)
+    try:
+        dependencies = local.start()["dependencies"]
+        files = assets(scene, dependencies, True)
+    finally:
+        local.close()
+    revision = scene_revision(files)
+    job = dict(frame=frame, seed=24, mode="inspect", edits=checkpoint(folder, revision, "pose", edits))
+    first = run_container(scene, image, folder / "first", files, job)
+    current = assets(scene, dependencies, True)
+    revision = scene_revision(current)
+    job["edits"] = checkpoint(folder, revision, "pose")
+    restored = run_container(scene, image, folder / "second", current, job)
+    with Image.open(first.pop("path")) as a, Image.open(restored.pop("path")) as b:
+        if a.size != b.size or ImageChops.difference(a.convert("RGB"), b.convert("RGB")).getbbox():
+            raise RuntimeError("Restored frame differs")
+    print(json.dumps(dict(first=first, restored=restored, identical_rgb=True)))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scene", type=Path, help="Checked kitchen scene.blend")
+    parser.add_argument("scene", type=Path, help="Checked scene.blend (defaults use the kitchen)")
     parser.add_argument("--image", default="toolkit-blender-studio:5.3.0-test")
+    parser.add_argument("--frame", type=int, default=495)
+    parser.add_argument("--edits", type=json.loads, default={"mara_neck.turn": -18})
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        check(args.scene.resolve(), args.image, Path(tmp))
+        check(args.scene.resolve(), args.image, Path(tmp), args.frame, args.edits)

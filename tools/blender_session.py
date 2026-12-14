@@ -22,7 +22,7 @@ import blender_render
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = ROOT / "lib/blender/session_worker.py"
-MODES = ("inspect", "draft", "preview", "review", "production")
+MODES = ("inspect", "draft", "preview", "review", "review-raw", "production")
 clock = time.monotonic
 
 
@@ -61,6 +61,10 @@ def assets(scene, dependencies, remote=False):
             raise ValueError(f"Pack or relocate dependency before upload: {ref}")
         files[rel] = digest(path)
     return files
+
+
+def scene_revision(files):
+    return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
 
 
 def frames(value):
@@ -256,7 +260,7 @@ def serve(args, folder):
         info = worker.start()
         sync = clock()
         files = assets(scene, info["dependencies"], args.cloud != "local")
-        revision = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+        revision = scene_revision(files)
         worker.manifest = files
         state.update(revision=revision, manifest=files, hash_s=clock() - sync)
         if args.cloud == "runpod":
@@ -299,7 +303,19 @@ def serve(args, folder):
                 if op == "checkpoint":
                     checkpoint(folder, revision, req["name"], edits)
                 elif op == "restore":
-                    edits = checkpoint(folder, revision, req["name"])
+                    saved = checkpoint(folder, revision, req["name"])
+                    if req.get("restart"):
+                        old = worker.info
+                        try:
+                            info = worker.start()
+                            if any(info[k] != old[k] for k in ("blender", "build", "device")):
+                                raise RuntimeError("Blender build or device changed on restart")
+                        except Exception as exc:
+                            raise InterruptedError(f"Worker restart failed: {exc}") from exc
+                        state["worker"] = info
+                        result["startup_s"] = info["startup_s"]
+                        result["pid"] = info["pid"]
+                    edits = saved
                 elif op == "reset":
                     edits = {}
                 elif op == "render":
@@ -393,7 +409,9 @@ def main():
     render.add_argument("--seed", type=int, default=1)
     render.add_argument("--edits", type=json.loads, default={}, help='e.g. {"mara_neck.turn":15}')
     render.add_argument("--base", action="store_true", help="Discard previous offsets")
-    sub.add_parser("restore", help="Load edit offsets for this exact scene").add_argument("name")
+    restore = sub.add_parser("restore", help="Load edit offsets for this exact scene")
+    restore.add_argument("name")
+    restore.add_argument("--restart", action="store_true", help="Reopen the scene in fresh Blender first")
     sub.add_parser("checkpoint", help="Save an immutable named edit map").add_argument("name")
     sub.add_parser("status", help="Show health, frame, controls and costs")
     sub.add_parser("reset", help="Clear edits for the next render")
@@ -409,6 +427,10 @@ def main():
     if args.op == "start":
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
         serve(args, folder)
+    elif args.op == "reconcile":
+        from blender_pod import reconcile
+
+        print(json.dumps(reconcile(folder.parent)))
     elif args.op in ("quote", "pods"):
         from blender_pod import inspect_cloud
 

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import threading
 import unittest
 from unittest.mock import patch, Mock
 
@@ -87,6 +88,55 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(studio.status_of(self.folder)["status"], "closed")
         self.assertTrue((self.folder / "closed").exists())
 
+    def test_restore_restarts_only_after_checkpoint_validation(self):
+        class Fake(studio.Worker):
+            counter = 0
+
+            def start(self):
+                self.counter += 1
+                self.info = dict(
+                    pid=self.counter,
+                    blender="5",
+                    build="abc",
+                    device="CPU",
+                    startup_s=0.1,
+                    dependencies=[],
+                    frames=[1, 10],
+                )
+                self.proc = Mock()
+                self.proc.poll.return_value = None
+                return self.info
+
+            def close(self):
+                pass
+
+        scene = self.folder / "empty.blend"
+        scene.touch()
+        revision = studio.scene_revision(studio.assets(scene, []))
+        studio.checkpoint(self.folder, revision, "camera", {"camera.lens": 55})
+        studio.checkpoint(self.folder, "stale", "old", {})
+        args = argparse.Namespace(scene=scene, cloud="local", max_seconds=5, idle_timeout=3)
+        with patch.object(studio, "Worker", Fake):
+            server = threading.Thread(target=studio.serve, args=(args, self.folder))
+            server.start()
+            try:
+                for _ in range(100):
+                    path = self.folder / "status.json"
+                    if path.exists() and studio.read(path)["status"] == "ready":
+                        break
+                    time.sleep(0.01)
+                with self.assertRaisesRegex(RuntimeError, "changed"):
+                    studio.call(self.folder, "restore", name="old", restart=True)
+                self.assertEqual(studio.status_of(self.folder)["worker"]["pid"], 1)
+                result = studio.call(self.folder, "restore", name="camera", restart=True)
+                self.assertEqual(result["pid"], 2)
+                self.assertEqual(result["edits"], {"camera.lens": 55})
+                self.assertEqual(studio.status_of(self.folder)["worker"]["pid"], 2)
+            finally:
+                (self.folder / "cancel").touch()
+                server.join(6)
+            self.assertFalse(server.is_alive())
+
     def test_runpod_sync_reuses_blobs(self):
         scene = self.folder / "test.blend"
         scene.write_bytes(b"scene")
@@ -155,6 +205,7 @@ class LeaseTests(unittest.TestCase):
         self.args = argparse.Namespace(
             op="start",
             gpu="4090",
+            temporary_key=False,
             authorize_spend=True,
             budget_usd=1,
             project_budget_usd=1,
@@ -163,6 +214,31 @@ class LeaseTests(unittest.TestCase):
             image="test@sha256:" + "a" * 64,
         )
         self.plan = dict(stock="HIGH", gpu_usd_h=0.8)
+
+    def test_charge_requires_posted_records(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger = root / "pod-receipts.json"
+            entry = dict(id="one", status="terminated", started=1, elapsed_s=600, reserved_usd=0.25)
+            studio.write(ledger, [entry])
+            meta = dict(
+                query=dict(podId="one"), totals=dict(totalAmount=0), uniquePodCount=0, recordCount=0
+            )
+            page = dict(metadata=meta, records=[])
+            with patch.object(pod, "api", return_value=page) as api:
+                self.assertIsNone(pod.reconcile(root)[0]["billed_usd"])
+                self.assertEqual(studio.read(ledger), [entry])
+                api.assert_called_with(
+                    "GET",
+                    "billing/pods?podId=one&startTime=1970-01-01T00:00:00Z&endTime=1970-01-02T00:00:00Z",
+                )
+                page["records"].append({})
+                meta.update(uniquePodCount=1, recordCount=1, totals=dict(totalAmount=0.12))
+                self.assertEqual(pod.reconcile(root)[0]["billed_usd"], 0.12)
+                self.assertEqual(studio.read(ledger)[0]["reserved_usd"], 0.25)
+                meta["query"]["podId"] = "other"
+                with self.assertRaises(RuntimeError):
+                    pod.reconcile(root)
 
     def test_refusals(self):
         for key, val in (
@@ -186,6 +262,7 @@ class LeaseTests(unittest.TestCase):
                 folder = Path(tmp) / "studio"
                 folder.mkdir()
                 calls = []
+                self.args.temporary_key = failure is None
 
                 def fake(method, path, body=None):
                     calls.append(method)
@@ -207,6 +284,10 @@ class LeaseTests(unittest.TestCase):
                             "availability": "HIGH",
                         }
                     if method == "POST":
+                        if self.args.temporary_key:
+                            self.assertTrue(body["env"]["PUBLIC_KEY"].startswith("ssh-ed25519 "))
+                        else:
+                            self.assertNotIn("env", body)
                         fake.created_timer = body["stopAt"]
                         return {"id": "one"}
                     if method == "PATCH":
@@ -223,13 +304,23 @@ class LeaseTests(unittest.TestCase):
                 connect_failure = RuntimeError() if failure == "ssh" else None
                 if failure == "late-key":
                     connect_failure = [pod.HostNotReady(), None]
+
+                def connect_worker(worker, direct):
+                    worker.ssh = ["ssh"]
+
+                if self.args.temporary_key:
+                    connect_failure = connect_worker
                 with (
                     patch.object(pod, "api", fake),
-                    patch.object(pod.Pod, "connect", side_effect=connect_failure) as connect,
+                    patch.object(pod.Pod, "connect", autospec=True, side_effect=connect_failure) as connect,
                     patch.object(pod.time, "sleep"),
                 ):
                     try:
-                        with pod.lease(self.args, folder, {}, time.monotonic() + 600):
+                        with pod.lease(self.args, folder, {}, time.monotonic() + 600) as remote:
+                            if self.args.temporary_key:
+                                identity = Path(remote.ssh[2])
+                                self.assertTrue(identity.is_file())
+                                self.assertIn("IdentityAgent=none", remote.ssh)
                             with self.assertRaises(RuntimeError):
                                 with pod.lease(self.args, folder, {}, time.monotonic() + 600):
                                     self.fail()
@@ -239,6 +330,8 @@ class LeaseTests(unittest.TestCase):
                         self.assertNotIn(failure, (None, "late-key"))
                     else:
                         self.assertIn(failure, (None, "late-key"))
+                if self.args.temporary_key:
+                    self.assertFalse(identity.exists())
                 self.assertEqual(calls[-1], "DELETE")
                 if failure == "late-key":
                     self.assertEqual(connect.call_count, 2)

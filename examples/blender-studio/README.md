@@ -67,7 +67,7 @@ docker buildx build --platform linux/amd64 --load -t toolkit-blender-studio:5.3.
 uv run examples/blender-studio/container_check.py scratch/studio-kitchen/out/scene.blend
 ```
 
-The check generates a temporary SSH identity and binds the test container to loopback. Docker exec stands in for the Pod host key API and CPU stands in for OptiX. It uses the real SSH transport to send the scene, fitted file and worker, opens the returned PNG, restarts Blender against the same cache and stops the container. This publishes nothing. It leaves the image in Docker.
+The check generates a temporary SSH identity and binds the test container to loopback. Docker exec stands in for the Pod host key API and CPU stands in for OptiX. It discovers relative assets in local Blender, sends them and the worker over SSH, renders twice and times another startup against the same cache. It then destroys the container, loads a local checkpoint into a second container and compares decoded RGB pixels. For a different scene pass `--frame` and `--edits` with that camera or rig. Use the same image digest for both runs. This publishes nothing. It leaves the image in Docker.
 
 ## Check a line of dialogue
 

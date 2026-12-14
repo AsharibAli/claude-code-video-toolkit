@@ -87,3 +87,49 @@ The measured lease including all checks lasted 516 s. The controller estimated
 $0.128 including its disk allowance. Termination succeeded and listing returned
 no studio Pods. The bill had not posted at the first check. No persistent volume
 was created. Recheck prices and reconcile billing before repeating.
+
+## Prebuilt worker rehearsal
+
+**Verified on loopback, 14 December 2026.** The same animated scene and a
+61 mm camera checkpoint gave identical decoded RGB pixels at frame 202
+in two fresh amd64 containers on the M4. Both used the prebuilt 5.3.0
+image, the CPU device and seed 24. The first container was destroyed
+before the second started. A separate native test using
+`restore lens --restart` also matched across Blender processes.
+
+| Seconds | First container | Fresh container |
+|---|---:|---:|
+| Ready including SSH and sync | 13.97 | 8.94 |
+| Sync within readiness | 4.07 | 3.32 |
+| Blender startup within readiness | 5.20 | 4.53 |
+| First returned frame | 9.98 | 12.18 |
+| Next returned frame | 9.19 | 11.94 |
+| Sync on worker restart in same container | 2.19 | 2.75 |
+
+Run [the Docker check](../../../examples/blender-studio/README.md)
+with a checked scene, frame and edit map. Timings exclude local preflight
+and image pull. The image was already present and other renders shared the
+machine. Cached sync still opens multiple SSH connections. A registry
+upload timed out on the largest layer. Retrying reused the other layers.
+Check the Linux amd64 manifest digest anonymously before leasing.
+
+## Review quality
+
+**Observed.** Native M4 CPU, four threads, same scene and build, 1920 × 1080,
+32 adaptive samples, seed 24. After two inspect frames, run the following
+pairs in order. Change only the mode between requests for each frame.
+
+| Frame | Mode | Evaluation s | Render s | Remaining s | Returned s |
+|---|---|---:|---:|---:|---:|
+| 202 | review | 0.032 | 86.857 | 0.130 | 87.020 |
+| 202 | review-raw | 0.046 | 124.873 | 0.167 | 125.086 |
+| 266 | review-raw | 0.039 | 105.214 | 0.123 | 105.376 |
+| 266 | review | 0.056 | 115.761 | 0.123 | 115.939 |
+
+The faster mode reversed with order. CPU load varied during the experiment,
+including the container test. These pairs do not isolate denoiser cost.
+Remaining time includes PNG transport and local writes. Cycles writes the
+PNG inside the render call. Repeat pairs with controlled load before using
+them to route work. For a packed scene of this size the observed sync time
+gives little reason to retain storage. [Global volumes](https://docs.runpod.io/storage/globalvolume/overview)
+charge for requests even inside the free storage allowance.

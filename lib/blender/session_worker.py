@@ -20,6 +20,7 @@ PROFILES = {
     "draft": (960, 4),
     "preview": (1280, 12),
     "review": (1920, 32),
+    "review-raw": (1920, 32),
     "production": (None, None),
 }
 
@@ -132,7 +133,7 @@ def render(scene, job, gpu, output):
             set_value(r, "resolution_percentage", 100)
             set_value(c, "samples", samples)
             set_value(c, "use_adaptive_sampling", True)
-            set_value(c, "use_denoising", True)
+            set_value(c, "use_denoising", job["mode"] != "review-raw")
             set_value(r, "use_motion_blur", False)
         set_value(r.image_settings, "file_format", "PNG")
         set_value(r, "filepath", str(output))

@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
+import tempfile
 import time
 from urllib.parse import quote
 import uuid
@@ -30,6 +31,8 @@ def arguments(start, sub):
     for parser in (plan, start):
         parser.add_argument("--gpu", choices=["4090", "5090"], default="4090")
     sub.add_parser("pods", help="List studio Pods for orphan checks")
+    sub.add_parser("reconcile", help="Record posted Pod charges in the private lease ledger")
+    start.add_argument("--temporary-key", action="store_true", help="Generate a lease-specific SSH key")
     start.add_argument("--image", help="Trusted Blender SSH image pinned by sha256")
     start.add_argument("--budget-usd", type=float)
     start.add_argument("--project-budget-usd", type=float)
@@ -87,6 +90,47 @@ def pods():
             raise RuntimeError("Incomplete Pod list. Check the console before provisioning")
         seen.add(cursor)
         path = "pods?cursor=" + quote(cursor, safe="")
+
+
+def reconcile(root):
+    """Fetch one filtered total per terminated lease. An empty bucket is still pending."""
+    from blender_session import lock, read, write
+
+    ledger = root / "pod-receipts.json"
+    with lock(root / "pod.lock"):
+        entries = read(ledger) if ledger.exists() else []
+        results = []
+        for entry in entries:
+            if entry["status"] != "terminated" or not entry.get("id"):
+                raise RuntimeError("Resolve outstanding Pod cleanup before checking charges")
+            start = datetime.fromtimestamp(entry["started"], timezone.utc).date().isoformat()
+            end = (
+                datetime.fromtimestamp(entry["started"] + entry["elapsed_s"] + 86400, timezone.utc)
+                .date()
+                .isoformat()
+            )
+            path = "billing/pods?podId=" + quote(entry["id"], safe="")
+            path += f"&startTime={start}T00:00:00Z&endTime={end}T00:00:00Z"
+            page = api("GET", path)
+            meta = page["metadata"]
+            if (
+                meta["query"]["podId"] != entry["id"]
+                or page.get("pagination", {}).get("hasNextPage")
+                or meta["recordCount"] != len(page["records"])
+            ):
+                raise RuntimeError("Expected complete billing records for one Pod")
+            amount = None
+            if page["records"]:
+                amount = float(meta["totals"]["totalAmount"])
+                if not math.isfinite(amount) or amount < 0 or meta["uniquePodCount"] != 1:
+                    raise ValueError("Invalid Pod billing total")
+                entry.update(billed_usd=amount, checked_at=time.time())
+            results.append(
+                dict(id=entry["id"], estimated_usd=entry.get("estimated_usd"), billed_usd=amount)
+            )
+        if entries:
+            write(ledger, entries)
+        return results
 
 
 def inspect_cloud(args):
@@ -230,16 +274,25 @@ def lease(args, folder, files, deadline):
         raise ValueError("Need --authorize-spend and a pinned --image after quote and approval")
     # One checkout-wide lock and ledger, even across differently named sessions.
     ledger = folder.parent / "pod-receipts.json"
-    with lock(folder.parent / "pod.lock"):
+    with lock(folder.parent / "pod.lock"), contextlib.ExitStack() as stack:
         entries = read(ledger) if ledger.exists() else []
         if any(e["status"] != "terminated" for e in entries) or pods():
             raise RuntimeError("Reconcile outstanding studio Pods and receipts before another start")
         plan = inspect_cloud(args)
-        amount = reserve(args, plan, sum(e["reserved_usd"] for e in entries))
+        amount = reserve(args, plan, sum(max(e["reserved_usd"], e.get("billed_usd", 0)) for e in entries))
         if (folder / "cancel").exists():
             raise InterruptedError("Cancelled")
         if deadline - time.monotonic() < 30:
             raise TimeoutError("Insufficient time remaining to provision")
+        extra = {}
+        if args.temporary_key:
+            identity = Path(stack.enter_context(tempfile.TemporaryDirectory())) / "identity"
+            subprocess.run(
+                ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "studio", "-f", str(identity)],
+                check=True,
+                timeout=10,
+            )
+            extra["env"] = {"PUBLIC_KEY": identity.with_suffix(".pub").read_text().strip()}
         name = "studio-" + uuid.uuid4().hex[:16]
         entry = dict(
             name=name,
@@ -261,12 +314,13 @@ def lease(args, folder, files, deadline):
             dict(
                 name=name,
                 cloud="SECURE",
-                gpu=dict(id=plan["model"], count=1),
+                gpu=dict(id=plan["model"], count=1, minCudaVersion="12.8"),
                 disk=DISK,
                 image=args.image,
                 ports=["22/tcp"],
                 startSsh=True,
                 stopAt=when,
+                **extra,
             ),
         )
         path = "pods/" + created["id"]
@@ -298,6 +352,15 @@ def lease(args, folder, files, deadline):
                     except HostNotReady:
                         time.sleep(3)
                         continue
+                    if args.temporary_key:
+                        provider.ssh[1:1] = [
+                            "-i",
+                            str(identity),
+                            "-o",
+                            "IdentitiesOnly=yes",
+                            "-o",
+                            "IdentityAgent=none",
+                        ]
                     provider.provision_s = time.monotonic() - started
                     entry.update(
                         status="connected", provision_s=provider.provision_s, hourly=provider.hourly
