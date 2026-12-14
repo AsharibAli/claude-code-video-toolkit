@@ -62,11 +62,25 @@ def api(method, path, body=None):
 
 
 def pods():
-    return [
-        {k: p.get(k) for k in ("name", "id", "status", "cost", "stopAt")}
-        for p in api("GET", "pods")["pods"]
-        if p["name"].startswith("studio-")
-    ]
+    """Check all pages before renting. Discard provider fields that may include secrets."""
+    path = "pods"
+    found = []
+    seen = set()
+    while True:
+        page = api("GET", path)
+        found.extend(
+            {k: p.get(k) for k in ("name", "id", "status", "cost", "stopAt")}
+            for p in page["pods"]
+            if p["name"].startswith("studio-")
+        )
+        pagination = page["pagination"]
+        if pagination["hasNextPage"] is False:
+            return found
+        cursor = pagination.get("nextCursor")
+        if not cursor or cursor in seen:
+            raise RuntimeError("Incomplete Pod list. Check the console before provisioning")
+        seen.add(cursor)
+        path = "pods?cursor=" + quote(cursor, safe="")
 
 
 def inspect_cloud(args):

@@ -199,7 +199,7 @@ class LeaseTests(unittest.TestCase):
                     if method == "DELETE":
                         return {}
                     if path == "pods" and method == "GET":
-                        return {"pods": []}
+                        return {"pods": [], "pagination": {"hasNextPage": False}}
                     if path.startswith("catalog"):
                         return {
                             "id": "NVIDIA GeForce RTX 4090",
@@ -240,6 +240,20 @@ class LeaseTests(unittest.TestCase):
                 self.assertEqual(
                     entry["status"], "cleanup required" if failure == "delete" else "terminated"
                 )
+
+    def test_orphan_on_later_page_and_stale_cursor(self):
+        first = {"pods": [{"name": "other"}], "pagination": {"hasNextPage": True, "nextCursor": "a+b"}}
+        last = {
+            "pods": [{"name": "studio-x", "id": "one", "env": {"SECRET": "private"}}],
+            "pagination": {"hasNextPage": False},
+        }
+        with patch.object(pod, "api", side_effect=[first, last]) as api:
+            found = pod.pods()
+            api.assert_called_with("GET", "pods?cursor=a%2Bb")
+            self.assertEqual(found[0]["id"], "one")
+            self.assertNotIn("env", found[0])
+        with patch.object(pod, "api", return_value=first), self.assertRaises(RuntimeError):
+            pod.pods()
 
     def test_response_secrets_stay_private(self):
         response = Mock(status_code=401, text="secret")
