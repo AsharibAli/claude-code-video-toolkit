@@ -197,6 +197,18 @@ class CueTests(unittest.TestCase):
             ValueError, SpeechTrack, [(0, "M"), (0.01, "B")], 24, seals=("M", "B")
         )
 
+    def test_exact_phone_boundaries_survive_trim(self):
+        # 1.15 - 1.10 rounds below the 50 ms hold threshold in binary.
+        phones = [
+            dict(phone="M", start=1.10, end=1.15),
+            dict(phone="AW", start=1.15, end=1.25),
+        ]
+        for trim in (0, 0.0316875):
+            result = speech.cues(phones, trim)
+            self.assertEqual([pose for _, pose in result], ["M", "M", "A", "W"])
+            track = SpeechTrack(result, 24, origin=60.533833 * 24 - 0.56)
+            self.assertEqual(track.weights(1479), {"M": 1.0})
+
     def test_trim_glide_and_pause(self):
         phones = [
             dict(phone=p, start=a, end=b)

@@ -40,10 +40,12 @@ def cues(phones, trim=0):
             continue
         pose = POSES[phone["phone"]]
         start = max(start, 0)
-        if phone["phone"] in glides and end - start >= 0.10:
+        # Match the precision of the output cues before testing exact thresholds.
+        duration = round(end - start, 6)
+        if phone["phone"] in glides and duration >= 0.10:
             first, last = glides[phone["phone"]]
             out.extend([[start + (end - start) * 0.28, first], [end - 0.025, last]])
-        elif pose in ("M", "R") and end - start >= 0.05:
+        elif pose in ("M", "R") and duration >= 0.05:
             out.extend([[start + 0.01, pose], [end - 0.01, pose]])
         else:
             out.append([(start + end) / 2, pose])

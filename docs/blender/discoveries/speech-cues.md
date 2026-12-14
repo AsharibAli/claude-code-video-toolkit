@@ -41,3 +41,9 @@ for f in range(round(first_frame), round(last_frame) + 1):
 ```
 
 **Recommended.** Render a line with a pause and visible closures. Check it with sound, then with the sound off. Inspect the face at its actual size in the edit. Keep a direct look and a look away as alternatives until the joke or emotion reads. Record the decision with the [review tool](../performance-review.md).
+
+## Exact thresholds after trimming
+
+**Verified.** A 50 ms M from 1.10 to 1.15 seconds was treated as shorter than 50 ms because binary subtraction produced 0.04999999999999982. One centre cue and a small anticipation put the closed shape one frame early. A check allowing the neighbouring frame masked the miss. Compare duration at the precision of the emitted cues before choosing a hold or a glide. The regression test `test_exact_phone_boundaries_survive_trim` covers both choices.
+
+When inspecting a baked rig, sample the actual evaluated lip edges during the aligned interval. Also inspect adjacent frames for a natural lead into contact. Log any interval that contains no frame sample separately. A measured closure verifies geometry against the estimated timing. It cannot verify pronunciation or acting.
