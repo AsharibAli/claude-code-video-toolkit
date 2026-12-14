@@ -181,7 +181,7 @@ class LeaseTests(unittest.TestCase):
         self.assertGreater(pod.reserve(self.args, self.plan, 0), 1 / 6)
 
     def test_cleanup_and_reservation(self):
-        for failure in ("patch", "rate", "timer", "ssh", "render", "delete", None):
+        for failure in ("patch", "rate", "timer", "ssh", "render", "delete", "late-key", None):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 folder = Path(tmp) / "studio"
                 folder.mkdir()
@@ -207,8 +207,10 @@ class LeaseTests(unittest.TestCase):
                             "availability": "HIGH",
                         }
                     if method == "POST":
+                        fake.created_timer = body["stopAt"]
                         return {"id": "one"}
                     if method == "PATCH":
+                        self.assertEqual(body["stopAt"], fake.created_timer)
                         fake.timer = body["stopAt"]
                         return {}
                     return {
@@ -218,11 +220,13 @@ class LeaseTests(unittest.TestCase):
                         "ssh": {"direct": {"host": "192.0.2.1", "port": 2222}},
                     }
 
+                connect_failure = RuntimeError() if failure == "ssh" else None
+                if failure == "late-key":
+                    connect_failure = [pod.HostNotReady(), None]
                 with (
                     patch.object(pod, "api", fake),
-                    patch.object(
-                        pod.Pod, "connect", side_effect=RuntimeError() if failure == "ssh" else None
-                    ),
+                    patch.object(pod.Pod, "connect", side_effect=connect_failure) as connect,
+                    patch.object(pod.time, "sleep"),
                 ):
                     try:
                         with pod.lease(self.args, folder, {}, time.monotonic() + 600):
@@ -232,14 +236,36 @@ class LeaseTests(unittest.TestCase):
                             if failure == "render":
                                 raise RuntimeError()
                     except RuntimeError:
-                        self.assertTrue(failure)
+                        self.assertNotIn(failure, (None, "late-key"))
                     else:
-                        self.assertIsNone(failure)
+                        self.assertIn(failure, (None, "late-key"))
                 self.assertEqual(calls[-1], "DELETE")
+                if failure == "late-key":
+                    self.assertEqual(connect.call_count, 2)
                 entry = json.loads((folder.parent / "pod-receipts.json").read_text())[0]
                 self.assertEqual(
                     entry["status"], "cleanup required" if failure == "delete" else "terminated"
                 )
+
+    def test_host_key_readiness(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            worker = pod.Pod("pods/id", Path(tmp), {}, time.monotonic() + 60, 1)
+            direct = {"host": "192.0.2.1", "port": 2222}
+            with (
+                patch.object(pod, "get_runpod_api_key", return_value="secret"),
+                patch.object(pod.requests, "request", return_value=Mock(status_code=409)),
+            ):
+                with self.assertRaises(pod.HostNotReady):
+                    worker.connect(direct)
+                with self.assertRaisesRegex(RuntimeError, "HTTP 409"):
+                    pod.api("POST", "pods")
+            with patch.object(pod, "api", return_value={"exitCode": 1, "stdout": ""}):
+                with self.assertRaises(pod.HostNotReady):
+                    worker.connect(direct)
+            with patch.object(pod, "api", return_value={"exitCode": 0, "stdout": "bad key"}):
+                with self.assertRaisesRegex(RuntimeError, "Cannot pin"):
+                    worker.connect(direct)
+            self.assertFalse((Path(tmp) / "known_hosts").exists())
 
     def test_orphan_on_later_page_and_stale_cursor(self):
         first = {"pods": [{"name": "other"}], "pagination": {"hasNextPage": True, "nextCursor": "a+b"}}

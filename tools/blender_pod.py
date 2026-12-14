@@ -39,6 +39,10 @@ def arguments(start, sub):
     )
 
 
+class HostNotReady(RuntimeError):
+    """Direct port assigned before the container or host key is ready."""
+
+
 def api(method, path, body=None):
     key = get_runpod_api_key()
     if not key:
@@ -52,6 +56,8 @@ def api(method, path, body=None):
             timeout=15,
             allow_redirects=False,
         )
+        if response.status_code == 409 and method == "POST" and path.endswith("/exec"):
+            raise HostNotReady("Pod exec unavailable during startup")
         if not 200 <= response.status_code < 300:
             raise RuntimeError(
                 f"Runpod {method} failed (HTTP {response.status_code}). Check scope and Pods"
@@ -129,6 +135,8 @@ class Pod:
         host = str(ipaddress.IPv4Address(direct["host"]))
         port = int(direct["port"])
         key = api("POST", self.path + "/exec", {"command": ["cat", "/etc/ssh/ssh_host_ed25519_key.pub"]})
+        if key["exitCode"] and not key["stdout"]:
+            raise HostNotReady("SSH host key unavailable during startup")
         fields = key["stdout"].split()
         if (
             key["exitCode"]
@@ -245,6 +253,8 @@ def lease(args, folder, files, deadline):
         write(ledger, entries)
         started = time.monotonic()
         print(json.dumps(entry), flush=True)
+        stop = int(time.time() + deadline - time.monotonic())
+        when = datetime.fromtimestamp(stop, timezone.utc).isoformat()
         created = api(
             "POST",
             "pods",
@@ -256,13 +266,12 @@ def lease(args, folder, files, deadline):
                 image=args.image,
                 ports=["22/tcp"],
                 startSsh=True,
+                stopAt=when,
             ),
         )
         path = "pods/" + created["id"]
         try:
             entry.update(id=created["id"], status="allocated")
-            stop = int(time.time() + deadline - time.monotonic())
-            when = datetime.fromtimestamp(stop, timezone.utc).isoformat()
             api("PATCH", path, {"stopAt": when})
             write(ledger, entries)
             while time.monotonic() < min(deadline, started + 240):
@@ -284,7 +293,11 @@ def lease(args, folder, files, deadline):
                 direct = (pod.get("ssh") or {}).get("direct")
                 if direct and direct.get("host") and direct.get("port"):
                     provider = Pod(path, folder, files, deadline, rate + STORAGE)
-                    provider.connect(direct)
+                    try:
+                        provider.connect(direct)
+                    except HostNotReady:
+                        time.sleep(3)
+                        continue
                     provider.provision_s = time.monotonic() - started
                     entry.update(
                         status="connected", provision_s=provider.provision_s, hourly=provider.hourly
