@@ -98,6 +98,11 @@ Format, verbs and shot grammar are in the `blender` skill. Setup, timings and a 
 characters, cloth, the painted look, the lecture, sets, idents, a film over several sessions). Read the page for
 the job before starting it, and write what a session learns into that page.
 
+For a run of pose, camera or light alternatives read [Blender studio](docs/blender-cloud-studio.md) first.
+Use a checked blend locally unless the director explicitly approves a quoted cloud budget and asset upload.
+Finish by recording evidence and failed attempts on the relevant Blender page or in docs/blender/discoveries/.
+Keep private decisions with the project. Promote repeatable lessons to tests, helpers and skill guidance.
+
 ## Manim (optional, experimental)
 
 `tools/manim_render.py doctor|render scene.py Scene --out clip.mp4` renders a Manim scene file as a clip: a

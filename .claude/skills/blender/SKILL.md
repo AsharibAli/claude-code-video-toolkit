@@ -46,6 +46,17 @@ Requires Blender 4.2 or later. It has been run on 5.3 (macOS) and 4.2 LTS (Linux
 supported by the code and not yet run. Optional component: nothing else in the toolkit needs it.
 Install, timings and troubleshooting: `docs/blender.md`.
 
+## Compare performances before committing a shot
+
+After check, read `docs/blender-cloud-studio.md` and the relevant discoveries. Use
+`uv run tools/blender_session.py start path/to/out/scene.blend` locally and in a second terminal
+`uv run tools/blender_experiment.py examples/blender-studio/looks.json` for the kitchen, or make a variants
+file using the controls from status. Inspect the sheet. Test a different frame if the action is hidden.
+Save a selection and critique, checkpoint the edits, stop the worker and put accepted changes in the spec.
+Rerun check. A diagnostic render does not recheck the body. Cloud trials need explicit agreement on spend and
+uploads. Record evidence, versions, failures and limits in the method page or docs/blender/discoveries/ before
+finishing. Keep project choices private. Turn repeated lessons into tests and helpers, then update this skill.
+
 ## What the render is for
 
 These are uses of one spec format, not separate modes: the same spec renders as a film and as clips, and a video
