@@ -104,8 +104,11 @@ def reconcile(root):
             if entry["status"] != "terminated" or not entry.get("id"):
                 raise RuntimeError("Resolve outstanding Pod cleanup before checking charges")
             start = datetime.fromtimestamp(entry["started"], timezone.utc).date().isoformat()
+            # A recovered allocation can lack the controller's final timing.
+            elapsed = entry.get("elapsed_s")
+            through = time.time() if elapsed is None else entry["started"] + elapsed
             end = (
-                datetime.fromtimestamp(entry["started"] + entry["elapsed_s"] + 86400, timezone.utc)
+                datetime.fromtimestamp(through + 86400, timezone.utc)
                 .date()
                 .isoformat()
             )
@@ -133,7 +136,7 @@ def reconcile(root):
                     id=entry["id"],
                     estimated_usd=entry.get("estimated_usd"),
                     billed_usd=amount,
-                    elapsed_s=entry["elapsed_s"],
+                    elapsed_s=elapsed,
                     billed_s=billed_s,
                 )
             )

@@ -151,6 +151,16 @@ class Worker:
         self.info.update(startup_s=clock() - start, controller=platform.platform())
         return self.info
 
+    def restart(self):
+        old = self.info
+        try:
+            info = self.start()
+            if any(info[k] != old[k] for k in ("blender", "build", "device")):
+                raise RuntimeError("Blender build or device changed on restart")
+            return info
+        except Exception as exc:
+            raise InterruptedError(f"Worker restart failed: {exc}") from exc
+
     def receive(self):
         buf = bytearray()
         while True:
@@ -188,7 +198,7 @@ class Worker:
             except BrokenPipeError:
                 if attempt:
                     raise
-                self.start()
+                self.restart()
         path = self.folder / (uuid.uuid4().hex + ".png")
         path.write_bytes(base64.b64decode(data.pop("image"), validate=True))
         latency = clock() - start
@@ -286,7 +296,7 @@ def serve(args, folder):
             request = folder / f"{run}.request"
             if not request.exists():
                 if worker.proc.poll() is not None:
-                    state["worker"] = worker.start()
+                    state["worker"] = worker.restart()
                     write(status, state)
                 time.sleep(0.025)
                 continue
@@ -305,13 +315,7 @@ def serve(args, folder):
                 elif op == "restore":
                     saved = checkpoint(folder, revision, req["name"])
                     if req.get("restart"):
-                        old = worker.info
-                        try:
-                            info = worker.start()
-                            if any(info[k] != old[k] for k in ("blender", "build", "device")):
-                                raise RuntimeError("Blender build or device changed on restart")
-                        except Exception as exc:
-                            raise InterruptedError(f"Worker restart failed: {exc}") from exc
+                        info = worker.restart()
                         state["worker"] = info
                         result["startup_s"] = info["startup_s"]
                         result["pid"] = info["pid"]

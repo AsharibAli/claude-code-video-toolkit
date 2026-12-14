@@ -137,6 +137,36 @@ class StudioTests(unittest.TestCase):
                 server.join(6)
             self.assertFalse(server.is_alive())
 
+    def test_idle_recovery_rejects_changed_device(self):
+        class Fake(studio.Worker):
+            def start(self):
+                device = "CPU" if self.proc is None else "GPU"
+                self.info = dict(blender="5", build="abc", device=device, dependencies=[])
+                self.proc = Mock()
+                self.proc.poll.return_value = 1
+                return self.info
+
+            def close(self):
+                pass
+
+        scene = self.folder / "empty.blend"
+        scene.touch()
+        args = argparse.Namespace(scene=scene, cloud="local", max_seconds=5, idle_timeout=1)
+        with patch.object(studio, "Worker", Fake), self.assertRaisesRegex(InterruptedError, "changed"):
+            studio.serve(args, self.folder)
+        self.assertEqual(studio.status_of(self.folder)["status"], "closed")
+
+    def test_retry_rejects_changed_worker(self):
+        worker = studio.Worker(studio.Local(), None, self.folder, time.monotonic() + 10)
+        worker.info = dict(blender="5", build="abc", device="CPU")
+        worker.proc = Mock()
+        worker.proc.stdin.write.side_effect = BrokenPipeError()
+        for field in ("blender", "build", "device"):
+            changed = {**worker.info, field: "different"}
+            with self.subTest(field=field), patch.object(worker, "start", return_value=changed):
+                with self.assertRaisesRegex(InterruptedError, "changed on restart"):
+                    worker.render({})
+
     def test_runpod_sync_reuses_blobs(self):
         scene = self.folder / "test.blend"
         scene.write_bytes(b"scene")
@@ -246,6 +276,33 @@ class LeaseTests(unittest.TestCase):
                 meta["query"]["podId"] = "other"
                 with self.assertRaises(RuntimeError):
                     pod.reconcile(root)
+
+    def test_recovered_receipt_without_controller_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger = root / "pod-receipts.json"
+            entry = dict(status="terminated", started=1, reserved_usd=0.25)
+            studio.write(ledger, [entry])
+            with patch.object(pod, "api") as api, patch.object(pod.time, "time", return_value=172801):
+                with self.assertRaisesRegex(RuntimeError, "cleanup"):
+                    pod.reconcile(root)
+                api.assert_not_called()
+                entry["id"] = "recovered"
+                studio.write(ledger, [entry])
+                api.return_value = dict(
+                    metadata=dict(
+                        query=dict(podId="recovered"),
+                        totals=dict(totalAmount=0.12),
+                        uniquePodCount=1,
+                        recordCount=1,
+                    ),
+                    records=[dict(timeBilledMs=300000)],
+                )
+                result = pod.reconcile(root)[0]
+                self.assertIn("endTime=1970-01-04T00:00:00Z", api.call_args.args[1])
+                self.assertIsNone(result["elapsed_s"])
+                self.assertEqual(result["billed_s"], 300)
+                self.assertEqual(studio.read(ledger)[0]["reserved_usd"], 0.25)
 
     def test_refusals(self):
         for key, val in (
