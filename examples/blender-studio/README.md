@@ -56,3 +56,15 @@ uv run tools/blender_session.py --session kitchen stop
 ```
 
 Choose a new checkpoint name on a repeat. The selection records frame, mode and seed. The checkpoint stores offsets for any frame of the exact scene. Keep the scene and its dependencies. See [measurements](../../docs/blender/benchmarks/kitchen.md) and [operating notes](../../docs/blender-cloud-studio.md).
+
+## Exercise the Pod image without renting a Pod
+
+For Docker with Linux amd64 support, OpenSSH and the checked kitchen above, use
+
+```bash
+docker buildx build --platform linux/amd64 --load -t toolkit-blender-studio:5.3.0-test \
+  -f examples/blender-studio/Pod.Dockerfile examples/blender-studio
+uv run examples/blender-studio/container_check.py scratch/studio-kitchen/out/scene.blend
+```
+
+The check generates a temporary SSH identity and binds the test container to loopback. Docker exec stands in for the Pod host key API and CPU stands in for OptiX. It uses the real SSH transport to send the scene, fitted file and worker, opens the returned PNG, restarts Blender against the same cache and stops the container. This publishes nothing. It leaves the image in Docker.

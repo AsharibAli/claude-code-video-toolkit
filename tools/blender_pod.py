@@ -1,4 +1,4 @@
-"""RunPod v2 Pod lease. No serverless endpoint, public asset URLs or key on the Pod."""
+"""Runpod v2 Pod lease. No serverless endpoint, public asset URLs or key on the Pod."""
 
 import contextlib
 from datetime import datetime, timezone
@@ -24,7 +24,7 @@ STORAGE = DISK * 0.10 / (28 * 24)
 
 def arguments(start, sub):
     plan = sub.add_parser(
-        "quote", help="Read RunPod stock and estimate a maximum duration without creating a Pod"
+        "quote", help="Read Runpod stock and estimate a maximum duration without creating a Pod"
     )
     plan.add_argument("--max-seconds", type=int, default=1800)
     for parser in (plan, start):
@@ -54,11 +54,11 @@ def api(method, path, body=None):
         )
         if not 200 <= response.status_code < 300:
             raise RuntimeError(
-                f"RunPod {method} failed (HTTP {response.status_code}). Check scope and Pods"
+                f"Runpod {method} failed (HTTP {response.status_code}). Check scope and Pods"
             )
         return response.json() if response.content else {}
     except requests.RequestException:
-        raise RuntimeError("RunPod request failed. Check Pods before retrying") from None
+        raise RuntimeError("Runpod request failed. Check Pods before retrying") from None
 
 
 def pods():

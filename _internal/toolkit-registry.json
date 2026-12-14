@@ -1218,13 +1218,13 @@
     },
     "blender_session": {
       "path": "tools/blender_session.py",
-      "description": "Keep a checked Blender scene open for incremental edits, diagnostic frames and ranges, and named checkpoints. Local CPU or an explicitly approved RunPod lease",
+      "description": "Keep a checked Blender scene open for incremental edits, diagnostic frames and ranges, and named checkpoints. Local CPU or an explicitly approved Runpod lease",
       "usage": "uv run tools/blender_session.py start path/to/out/scene.blend",
       "status": "experimental",
       "options": {
         "start": "Run a foreground controller with idle and duration limits",
         "render": "Render a frame or range and retain successful edits",
-        "quote": "Read RunPod catalog stock and rates without provisioning",
+        "quote": "Read Runpod catalog stock and rates without provisioning",
         "pods": "Look for orphaned studio Pods"
       }
     },
