@@ -1,0 +1,75 @@
+"""Integration checks with factory Blender geometry. No rendering required."""
+
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+
+@unittest.skipUnless(shutil.which("blender"), "Blender required")
+class ContactTest(unittest.TestCase):
+    def test_evaluated_surface_and_moving_anchor(self):
+        script = """
+import bpy
+import sys
+import unittest
+from mathutils import Vector
+sys.path.insert(0, "lib/blender")
+from contacts import Surface, geometry, relative_drift
+
+case = unittest.TestCase()
+cube = bpy.data.objects["Cube"]
+cube.scale = (2, 1, 1)
+cube.location.x = 5
+cube.modifiers.new("Smooth", "SUBSURF").levels = 1
+dg = bpy.context.evaluated_depsgraph_get()
+points, faces = geometry(cube, dg)
+case.assertGreater(len(points), 8)
+case.assertGreater(len(faces), 6)
+cube.modifiers.clear()
+dg.update()
+surface = Surface(cube, dg)
+result = surface.measure([Vector((7.25, 0, 0)), Vector((6.6, 0, 0))])
+case.assertAlmostEqual(result["gap"], .25, places=5)
+case.assertAlmostEqual(result["depth"], .4, places=5)
+with case.assertRaises(ValueError):
+    surface.measure([])
+cube.scale.y = -1
+dg.update()
+mirrored = Surface(cube, dg).measure([Vector((6.6, 0, 0))])
+case.assertAlmostEqual(mirrored["depth"], .4, places=5)
+anchor = cube.matrix_world.inverted() @ Vector((7, 0, 0))
+cube.rotation_euler.z = 1.570796327
+cube.location.z = 4
+dg.update()
+case.assertAlmostEqual(relative_drift(cube.matrix_world, Vector((5, 2, 4)), anchor), 0, places=5)
+case.assertAlmostEqual(relative_drift(cube.matrix_world, Vector((5, 2, 3)), anchor), 1, places=5)
+bpy.ops.curve.primitive_bezier_circle_add()
+ring = bpy.context.object
+ring.data.bevel_depth = .1
+dg.update()
+handle = Surface(ring, dg)
+case.assertAlmostEqual(handle.measure([Vector((1, 0, .3))])["gap"], .2, places=3)
+print("contact checks passed")
+"""
+        result = subprocess.run(
+            [
+                "blender",
+                "-b",
+                "--factory-startup",
+                "--disable-autoexec",
+                "-t",
+                "2",
+                "--python-exit-code",
+                "1",
+                "--python-expr",
+                script,
+            ],
+            check=False,
+            cwd=Path(__file__).resolve().parents[2],
+            capture_output=True,
+            text=True,
+            timeout=90,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("contact checks passed", result.stdout)
