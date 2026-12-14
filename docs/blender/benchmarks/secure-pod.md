@@ -248,15 +248,17 @@ The largest channel difference was one level. The CPU and 5090 samples
 had a mean absolute difference of 0.2453 and a peak of 163. Do not rely
 on exact pixels across devices.
 
-| Run | GPU USD per hour | Controller lease seconds | Estimated USD including disk |
-|---|---:|---:|---:|
-| 4090 sample | 0.89 | 183.61 | 0.04562 |
-| 5090 sample | 1.39 | 146.67 | 0.05681 |
-| 5090 sequence | 1.39 | 1,060.67 | 0.41085 |
+| Run | GPU USD per hour | Lease s | Estimate USD | Billed s | Posted USD |
+|---|---:|---:|---:|---:|---:|
+| 4090 sample | 0.89 | 183.61 | 0.04562 | 182.746 | 0.045526 |
+| 5090 sample | 1.39 | 146.67 | 0.05681 | 145.845 | 0.056312 |
+| 5090 sequence | 1.39 | 1,060.67 | 0.41085 | 1,059.903 | 0.410629 |
 
-The three estimates total $0.51329. These are elapsed lease times at the
-observed GPU rates plus the controller's $0.00446 hourly disk allowance.
-Billing records were pending at teardown. Session startup includes local
+Runpod posted $0.512468 including disk for the three leases combined.
+The total uses unrounded charges. The controller estimated $0.51329
+using elapsed lease times and a $0.00446 hourly disk allowance.
+The first billing reads returned no records. A later reconciliation
+on the same day returned all three charges. Session startup includes local
 preflight before the lease clock starts. All three Pods were deleted
 and a separate listing was empty after each. No persistent storage
 was purchased. These figures exclude local work, editing, voice production
