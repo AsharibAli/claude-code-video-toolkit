@@ -57,6 +57,9 @@ Rerun check. A diagnostic render does not recheck the body. Cloud trials need ex
 uploads. Record evidence, versions, failures and limits in the method page or docs/blender/discoveries/ before
 finishing. Keep project choices private. Turn repeated lessons into tests and helpers, then update this skill.
 
+Before choosing a worker, compare [whole sessions](../../../docs/blender/benchmarks/workloads.md).
+Count startup, image transfer, failed attempts and cleanup. Check billed seconds against the lease after charges post.
+
 For autonomous refinement agree on the baseline, time, takes, budget and what the viewer should see.
 Follow [the review loop](../../../docs/blender/performance-review.md). Run `tools/blender_review.py`
 before each comparison. Inspect, record the evidence and critique, and honour the first stop condition.

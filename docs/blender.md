@@ -35,6 +35,7 @@ its own page, so read the one the job needs.
 |-----|------|
 | Checking finger contact and slip on a moving prop | [Grasp diagnostics](blender/discoveries/grasp-contact.md) |
 | Inspecting bend and angular speed across adjacent frames | [Joint motion](blender/discoveries/joint-motion.md) |
+| Choosing a worker for a pose, a sequence or a portrait batch | [Complete session times and costs](blender/benchmarks/workloads.md) |
 | Time and cost limits for critique, saving the best take and checking speech | [Performance review](blender/performance-review.md), [dialogue tests](blender/discoveries/speech-cues.md) |
 | Repeated edits in a live process, comparison sheets, timing and Runpod leases | [Blender studio](blender-cloud-studio.md), [kitchen measurements](blender/benchmarks/kitchen.md), [pose findings](blender/discoveries/iterating-on-a-pose.md) |
 | The cast, characters on their feet, a character fitted from a generated 3D model (the fit's settings, the neck join, hands, faces), refining a rig and a character | [blender/characters.md](blender/characters.md) |
