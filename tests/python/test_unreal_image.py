@@ -175,6 +175,50 @@ class Staging(unittest.TestCase):
 
 
 class Materialisation(unittest.TestCase):
+    def test_prefetch_preserves_layer_order_and_rejects_bad_hash(self):
+        import restore_engine as restore
+
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder)
+            layers = [descriptor(data) for data in (b"one", b"two")]
+            for layer, data in zip(layers, (b"one", b"two")):
+                (src / layer["digest"].split(":")[1]).write_bytes(data)
+            index = json.dumps({"layers": layers}).encode()
+            (src / "manifest.json").write_bytes(index)
+            ordered = []
+
+            def extracted(work, local):
+                ordered.append(local.read_bytes())
+                version = work / "engine/Engine/Build/Build.version"
+                version.parent.mkdir(parents=True, exist_ok=True)
+                version.write_text(
+                    json.dumps(
+                        dict(
+                            MajorVersion=5,
+                            MinorVersion=9,
+                            PatchVersion=0,
+                            Changelist=42,
+                        )
+                    )
+                )
+                exe = work / "engine" / restore.EDITOR
+                exe.parent.mkdir(parents=True, exist_ok=True)
+                exe.touch(mode=0o755)
+
+            with (
+                patch.object(restore, "PIN", hashlib.sha256(index).hexdigest()),
+                patch.object(restore, "EDITOR_LAYERS", [2, 3]),
+                patch.object(restore, "extract", side_effect=extracted),
+                patch.object(restore, "report"),
+            ):
+                restore.restore(src, src / "valid", prefetch=True)
+                self.assertEqual(ordered, [b"one", b"two"])
+                (src / layers[0]["digest"].split(":")[1]).write_bytes(b"bad")
+                with self.assertRaises(ValueError):
+                    restore.restore(src, src / "invalid", prefetch=True)
+                self.assertFalse((src / "invalid").exists())
+                self.assertEqual(ordered, [b"one", b"two"])
+
     def test_hash_failure_never_unpacks(self):
         import restore_engine as restore
 

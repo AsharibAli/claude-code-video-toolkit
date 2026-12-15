@@ -237,7 +237,7 @@ def reconcile(root):
         return results
 
 
-def inspect_cloud(args):
+def inspect_cloud(args, *, locations=False):
     if args.op == "pods":
         return pods()
     model = "NVIDIA GeForce RTX " + args.gpu
@@ -248,6 +248,7 @@ def inspect_cloud(args):
     return dict(
         model=model,
         stock=data["availability"],
+        **({"locations": data.get("dataCenters", [])} if locations else {}),
         gpu_usd_h=price,
         disk_allowance_usd_h=STORAGE,
         seconds=args.max_seconds,
@@ -255,13 +256,15 @@ def inspect_cloud(args):
     )
 
 
-def reserve(args, plan, spent):
+def reserve(args, plan, spent, *, storage=STORAGE):
     limits = (args.budget_usd, args.project_budget_usd, args.max_hourly_usd)
     if not args.authorize_spend or not all(v and math.isfinite(v) and v > 0 for v in limits):
         raise ValueError("Review quote. Need explicit spend approval and positive finite limits")
     if plan["stock"] not in {"LOW", "MEDIUM", "HIGH"} or plan["gpu_usd_h"] > args.max_hourly_usd:
         raise ValueError("Insufficient stock or rate above approved ceiling")
-    amount = (args.max_hourly_usd + STORAGE) * args.max_seconds / 3600
+    if not math.isfinite(storage) or storage < 0:
+        raise ValueError("Invalid storage allowance")
+    amount = (args.max_hourly_usd + storage) * args.max_seconds / 3600
     if not 60 <= args.max_seconds <= 14400 or amount > min(
         args.budget_usd, args.project_budget_usd - spent
     ):
@@ -371,6 +374,15 @@ class Pod:
         return self.ssh + ["cd /tmp/studio-scene && exec " + shlex.join(argv)]
 
 
+def allocation_lock():
+    """Serialize Blender and Unreal stock checks and creation within this checkout."""
+    from blender_session import ROOT, lock
+
+    scratch = ROOT / "scratch"
+    scratch.mkdir(exist_ok=True)
+    return lock(scratch / "studio-allocation.lock")
+
+
 @contextlib.contextmanager
 def lease(args, folder, files, deadline, *, progress=None):
     from blender_session import lock, read, write
@@ -382,7 +394,7 @@ def lease(args, folder, files, deadline, *, progress=None):
         raise ValueError("Need --authorize-spend and a pinned --image after quote and approval")
     # One checkout-wide lock and ledger, even across differently named sessions.
     ledger = folder.parent / "pod-receipts.json"
-    with lock(folder.parent / "pod.lock"), contextlib.ExitStack() as stack:
+    with allocation_lock(), lock(folder.parent / "pod.lock"), contextlib.ExitStack() as stack:
         entries = read(ledger) if ledger.exists() else []
         if any(e["status"] != "terminated" and not rejected(e) for e in entries) or pods():
             raise RuntimeError("Reconcile outstanding studio Pods and receipts before another start")

@@ -286,3 +286,41 @@ On the laptop, check both movies with QC and compare the decoded frames. This co
 ```sh
 uv run tools/unreal_benchmark.py compare-arc first.mp4 replay.mp4
 ```
+
+## Operate a saved take from the laptop
+
+This experimental path runs a **disposable replay session**. It needs the toolkit and a configured RUNPOD_API_KEY on the laptop. It does not need a local Unreal install. Keep a separate backup. It cannot yet author a new cloud project or preserve manual edits on the temporary disk.
+
+1. Complete [private staging](#stage-the-pinned-private-editor) once. Use the same licensed 5.9.0 build and an operator-only global volume. The worker expects the verified image in /vault/epic-DIGEST and a [replicated snapshot](#copy-a-saved-take-to-private-storage) in /vault/studio-takes. Keep the approved volume ID, original 64-character snapshot ID and saved Arc name in private records.
+2. Run quote and pods from the toolkit root. Confirm current pricing, availability, volume charges, account scope, approval and remaining budget. The provider chooses among eligible locations. Repeat --data-center with IDs from quote on both quote and start to restrict placement. Confirm storage residency separately. The Pod gets access to the entire volume. Use a dedicated volume.
+3. Set VOLUME and TAKE locally. The commands below illustrate an approved 30 minute session at up to $0.89 per GPU hour. Replace all three limits with agreed amounts. Start blocks through readiness and emits progress on stderr. Run the subsequent commands only after success.
+
+```sh
+uv run tools/unreal_cloud.py quote --max-seconds 1800
+uv run tools/unreal_cloud.py pods
+uv run tools/unreal_cloud.py start --volume "${VOLUME:?private volume ID}" --take "${TAKE:?snapshot hash}" \
+  --max-seconds 1800 --idle-timeout 420 --max-hourly-usd 0.89 \
+  --budget-usd 0.48 --project-budget-usd 1 --authorize-spend
+```
+
+The worker checks the ZIP, restores verified layers to temporary disk, checks Vulkan and the restored take and starts a non-root editor. A slow package mirror or unavailable cache can consume the whole allowance. No automatic retry of a billable create occurs. Commands use authenticated provider exec with no inbound ports. The Pod receives neither the local Runpod credential nor an Epic pull token.
+
+```sh
+uv run tools/unreal_cloud.py status
+uv run tools/unreal_cloud.py inspect
+uv run tools/unreal_cloud.py capture
+# Choose an existing Arc name from inspect, without /Game/ or the dot suffix
+uv run tools/unreal_cloud.py render "${ARC:?saved Arc name}"
+```
+
+Capture and render return a local file and SHA256. The limit is 16 MiB per file. Inspect the result, run QC and save accepted footage outside scratch. Always finish with stop and check the Pod list, including after an idle exit or media failure. Stop deletes the leased worker and all temporary files. The private volume survives.
+
+```sh
+uv run tools/unreal_cloud.py stop
+uv run tools/unreal_cloud.py pods
+uv run tools/unreal_cloud.py reconcile
+```
+
+**Recovery.** During startup use Ctrl-C or `uv run tools/unreal_cloud.py cancel LEASE_NAME` from a second terminal and verify cleanup. After a lost create response, check pods and the private scratch/unreal-leases/pod-receipts.json. Run stop to recover and terminate a matching named worker. For a pending entry without an ID, only after confirming in provider records that creation never occurred, use `uv run tools/unreal_cloud.py resolve LEASE_NAME --confirm-no-creation`. For any ambiguous outcome inspect the provider console before another lease. A stopped Pod can remain listed. Confirm deletion.
+
+**Limits.** Blender and Unreal share an allocation lock within one checkout. Separate checkouts and machines still require operator coordination. The project limit covers this ledger only. It conservatively counts previous reservations or larger posted charges. Two example reservations of about $0.457 leave too little for a third under a $1 project ceiling, even after reconciliation. Deduct earlier experiments, other checkouts and persistent storage from the available project budget separately. The reservation includes temporary disk using a 28 day month. The limits are client checks. They cannot cap a provider invoice. Independent stopAt and a shorter foreground timeout protect against losing the laptop connection. Termination on exit covers normal idle shutdown. If the provider only stops a worker, use stop to finish cleanup. Reconcile again when billing posts. See the [startup log and limitations](../../docs/unreal/discoveries/managed-startup.md).
