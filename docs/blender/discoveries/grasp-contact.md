@@ -183,3 +183,59 @@ crossing between samples and nearest face normals can mislead near seams
 or on open meshes. The fixture checks framing and casts camera rays to
 both corrected pad centres on frames 4 through 6. This checks visibility
 at those points only. Review the full silhouette in the shot.
+
+## Fingers on a single fitted mesh
+
+**Observed on macOS with Blender 5.3.0 at 7ad41e6.** A mug stayed level
+while the ring and little fingers cut through its handle. The larger
+crossing happened earlier, while the mug was still on the table.
+The laptop hid the worst frame in the kitchen closeup.
+
+Use the [kitchen setup](../../../examples/blender-studio/README.md)
+to build a checked scene. Run from the toolkit root.
+
+```bash
+blender -b --factory-startup --disable-autoexec scratch/studio-kitchen/out/scene.blend \
+  --python-exit-code 1 -P examples/blender-studio/mug_contact.py -- mara_body 364 467 468 523
+```
+
+The four frame numbers are the first table sample, pickup, first
+locked grip and last locked grip. The example prints one CONTACT JSON
+row per finger, frame and surface. The mug on the table disappears at
+pickup. Measure the carried copy from that frame. Sampling a copy scaled
+to zero raises an error. Read pickup from events.json and check the
+finger keys before choosing the locked interval. Use separate intervals
+for a release or a second pickup.
+
+Inside Blender, use `pads = fitted_fingers(body, "left")` from
+`lib.blender.contacts` in place of the pad map above. Omit both contact
+limits for the table interval. Depth and gap still apply there. The
+helper assigns each vertex to its strongest weight and groups the two
+segments of each finger. A palm or other bone can win near the web.
+Check the returned names. The example expects five. A vertex count
+change fails the check. Reordering the same number of vertices can
+still corrupt drift.
+
+| Scene | Ring finger inside mug body before pickup | Ring finger inside handle from pickup |
+| --- | --- | --- |
+| Kitchen example | 52.61 mm on frame 454 | 7.55 mm on frame 467 |
+| Second fitted hand | 52.73 mm on frame 43 | 7.46 mm on frame 128 |
+
+The first sample over 0.1 mm inside the mug body for the kitchen ring
+finger was on frame 367, four frames after put down. Inspect the resting
+hand and its path back to the mug before changing the final curl. The
+0.1 mm threshold here filters numerical noise for this measurement.
+The mug body is a capped cylinder. Depth describes the modelled solid,
+including the volume below the drink surface.
+
+For the second fit use the mug pickup and two sips from
+`test_a_mug_is_taken_by_its_handle_drunk_from_and_put_down_level` in
+`tests/python/test_blender_spec.py`. Keep its checked scene and pass
+`conal_body 25 49 50 246`. A November fit failed the lid and skin checks.
+Refitting removed the lid failure but skin stretch still reached 5.47
+on frame 148. Treat these numbers as diagnostic evidence only. A curl
+adjustment that cleared the first handle left gaps up to 2.15 mm.
+Recheck both penetration and separation on each fit.
+Applying the same offsets on the fresh second fit increased maximum ring
+finger depth from 7.46 to 7.67 mm. Keep any correction specific to the
+measured hand until it passes on another one.
