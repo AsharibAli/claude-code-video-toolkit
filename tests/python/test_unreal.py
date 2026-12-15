@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import unreal as studio
 import unreal_experiment as experiment
 import unreal_benchmark as benchmark
+import unreal_snapshot as snapshot
 
 
 class Studio(unittest.TestCase):
@@ -142,6 +143,63 @@ class Studio(unittest.TestCase):
         (self.root / "Content/bad").symlink_to(self.root / "Saved")
         with self.assertRaises(ValueError):
             benchmark.manifest(self.root, {})
+
+    def saved_stage(self):
+        stage = self.root / "source"
+        studio.prepare(stage)
+        studio.write(stage / "stage-state.json", self.scene)
+        (stage / "Content/StudioStage.umap").write_bytes(b"map")
+        (stage / "Config/DefaultEngine.ini").write_bytes(b"private-setting")
+        return stage, self.root / "store", self.root / "copy"
+
+    def test_snapshot_round_trip(self):
+        stage, store, dest = self.saved_stage()
+        first = snapshot.save(stage, store)
+        again = snapshot.save(stage, store)
+        self.assertEqual(first["snapshot"], again["snapshot"])
+        self.assertEqual(again["new_asset_bytes"], 0)
+        self.assertEqual(first["files"], 2)
+        (stage / "Content/StudioStage.umap").write_bytes(b"take2")
+        self.assertEqual(snapshot.save(stage, store)["new_asset_bytes"], 5)
+        snapshot.restore(dest, store, first["snapshot"])
+        self.assertFalse((dest / "Config/DefaultEngine.ini").exists())
+        self.assertEqual((dest / "Content/StudioStage.umap").read_bytes(), b"map")
+        self.assertEqual(studio.read(dest / "stage-state.json"), self.scene)
+        with self.assertRaises(ValueError):
+            snapshot.restore(dest, store, first["snapshot"])
+
+    def test_snapshot_requires_selected_take(self):
+        stage, store, dest = self.saved_stage()
+        with self.assertRaises(ValueError):
+            snapshot.save(stage, store, "Arc_abc123")
+        self.assertFalse(store.exists())
+        (stage / "Content/Arc_abc123.uasset").write_bytes(b"take")
+        saved = snapshot.save(stage, store, "Arc_abc123")
+        self.assertEqual(saved["sequences"], ["Arc_abc123"])
+        self.assertEqual(
+            snapshot.restore(dest, store, saved["snapshot"])["sequences"],
+            saved["sequences"],
+        )
+
+    def test_snapshot_failure_leaves_no_project(self):
+        stage, store, dest = self.saved_stage()
+        with studio.lock(stage / "session.lock"), self.assertRaises(RuntimeError):
+            snapshot.save(stage, store)
+        key = snapshot.save(stage, store)["snapshot"]
+        asset = store / studio.read(store / key)["files"]["Content/StudioStage.umap"]
+        asset.write_bytes(b"broken")
+        with self.assertRaises(ValueError):
+            snapshot.restore(dest, store, key)
+        self.assertFalse(dest.exists())
+        with self.assertRaises(ValueError):
+            snapshot.save(stage, store)
+        for key in (
+            "Content/../bad.uasset",
+            "/Content/Map.uasset",
+            "Config/DefaultEngine.ini",
+            "Content/Python/init_unreal.py",
+        ):
+            self.assertFalse(snapshot.included(key))
 
     def test_remote_envelope(self):
         import unreal_remote as remote

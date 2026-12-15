@@ -1244,6 +1244,12 @@
       "usage": "uv run tools/unreal_remote.py status --host studio",
       "status": "experimental"
     },
+    "unreal_snapshot": {
+      "path": "tools/unreal_snapshot.py",
+      "description": "Back up a stopped speaker stage and verify a local restore in a fresh directory",
+      "usage": "uv run tools/unreal_snapshot.py --store scratch/stage-store save",
+      "status": "experimental"
+    },
     "unreal_benchmark": {
       "path": "tools/unreal_benchmark.py",
       "description": "Check host graphics evidence, bound projected spend and compare private project manifests offline",

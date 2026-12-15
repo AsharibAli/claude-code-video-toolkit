@@ -83,3 +83,23 @@ If a command times out, check the last editor.log in Saved/Studio under the proj
 ## Linux graphics prerequisite
 
 Before transferring an editor, follow the [Runpod Vulkan test](../../docs/unreal/discoveries/runpod-vulkan.md). The optional script runs independently of the editor. It requires wgpu only on the probe host.
+
+## Restore the speaker in a fresh project
+
+Save the map and build the sequence first. Record the Arc name, toolkit revision and editor build. Stop the supervisor and wait for exit. Use a private local store on a filesystem that supports hard links. Keep a second private copy of the store and snapshot ID outside the worker before retiring it.
+
+```sh
+uv run tools/unreal_snapshot.py --store scratch/stage-store save --project scratch/unreal --expect-sequence Arc_REPLACE_WITH_ID
+# Repeat to check new_asset_bytes is zero. Substitute the returned snapshot ID below.
+uv run tools/unreal_snapshot.py --store scratch/stage-store restore SNAPSHOT_ID --project scratch/ue-restored
+uv run tools/unreal.py --project scratch/ue-restored start
+# From another terminal
+uv run tools/unreal.py --project scratch/ue-restored inspect
+uv run tools/unreal.py --project scratch/ue-restored capture
+uv run tools/unreal.py --project scratch/ue-restored render Arc_REPLACE_WITH_ID
+uv run tools/unreal.py --project scratch/ue-restored stop
+```
+
+Choose a new project path under an existing directory. Inspect before loading anything. Compare the actors, imported speaker, lighting and movie against the accepted take. Only restore trusted snapshots. Hashes detect corruption and cannot establish authorship. Restore copies the data so editing a recovered asset leaves the store intact.
+
+This example preserves StudioStage.umap, simple named asset packages and bulk data, Product.fbx when present, scene JSON and checkpoints. The controller supplies the project descriptor and Python from your checkout. Custom configuration, source, plugins, other maps, logs, caches and renders need separate handling. No network transfer occurs. See the [restore evidence](../../docs/unreal/discoveries/stage-restore.md).

@@ -1,0 +1,173 @@
+"""Save a stopped example stage in a private local store or restore a fresh copy."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import sys
+import tempfile
+import time
+
+from unreal import DEFAULT, digest, lock, prepare, read, validate
+from unreal_benchmark import manifest
+
+REQUIRED = {"Content/StudioStage.umap", "stage-state.json"}
+HASH = re.compile(r"[0-9a-f]{64}")
+
+
+def included(key):
+    return (
+        key in REQUIRED
+        or key == "Product.fbx"
+        or bool(
+            re.fullmatch(
+                r"Content/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.(?:uasset|ubulk|uexp)|checkpoints/[A-Za-z0-9_-]+\.json",
+                key,
+            )
+        )
+    )
+
+
+def check(path, expected):
+    if path.is_symlink() or not path.is_file() or digest(path) != expected:
+        raise ValueError("Missing or corrupt snapshot object")
+
+
+def publish(folder, source, expected):
+    target = folder / expected
+    if target.exists():
+        check(target, expected)
+        return 0
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        part = Path(temp) / "part"
+        if isinstance(source, bytes):
+            part.write_bytes(source)
+        else:
+            shutil.copyfile(source, part)
+        check(part, expected)
+        try:
+            target.hardlink_to(part)
+        except FileExistsError:
+            check(target, expected)
+            return 0
+        return target.stat().st_size
+
+
+def sequences(files):
+    return sorted(
+        Path(k).stem for k in files if re.fullmatch(r"Content/Arc_[a-z0-9]+\.uasset", k)
+    )
+
+
+def save(root, store, expected_sequence=None):
+    if not (root / ".studio").is_file() or (root / "session.lock").is_symlink():
+        raise ValueError("Expected a managed studio")
+    if store.resolve().is_relative_to(root.resolve()):
+        raise ValueError("Keep the store outside the project")
+    with lock(root / "session.lock"):
+        if (root / "session.json").exists():
+            raise ValueError("Stop the studio and verify editor exit first")
+        inputs = manifest(root, {})["files"]
+        files = {k: v["sha256"] for k, v in inputs.items() if included(k)}
+        if not REQUIRED <= files.keys():
+            raise ValueError("Save the map and scene before backup")
+        if expected_sequence is not None and expected_sequence not in sequences(files):
+            raise ValueError("Expected Arc sequence missing. Check the source project")
+        validate(read(root / "stage-state.json"))
+        for key in inputs:
+            if (
+                key.startswith(("Content/", "checkpoints/"))
+                and not key.startswith("Content/Python/")
+                and key not in files
+            ):
+                raise ValueError("Unsupported stage content")
+        store.mkdir(mode=0o700, parents=True, exist_ok=True)
+        added = sum(publish(store, root / k, h) for k, h in files.items())
+        data = json.dumps({"format": 1, "files": files}, sort_keys=True).encode()
+        snapshot = hashlib.sha256(data).hexdigest()
+        publish(store, data, snapshot)
+        return dict(
+            snapshot=snapshot,
+            files=len(files),
+            sequences=sequences(files),
+            new_asset_bytes=added,
+        )
+
+
+def restore(root, store, snapshot):
+    if root.exists() or root.is_symlink() or not HASH.fullmatch(snapshot):
+        raise ValueError("Use a new destination and a SHA256 snapshot ID")
+    index = store / snapshot
+    check(index, snapshot)
+    data = read(index)
+    files = data.get("files") if isinstance(data, dict) else None
+    if (
+        not isinstance(files, dict)
+        or data.get("format") != 1
+        or not REQUIRED <= files.keys()
+    ):
+        raise ValueError("Invalid snapshot manifest")
+    with tempfile.TemporaryDirectory(dir=root.parent) as temp:
+        stage = Path(temp) / "stage"
+        prepare(stage)
+        for key, sha in files.items():
+            if not included(key) or not isinstance(sha, str) or not HASH.fullmatch(sha):
+                raise ValueError("Invalid snapshot entry")
+            src = store / sha
+            if src.is_symlink() or not src.is_file():
+                raise ValueError("Missing snapshot asset")
+            target = stage / key
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with src.open("rb") as source, target.open("xb") as out:
+                shutil.copyfileobj(source, out)
+            check(target, sha)
+        validate(read(stage / "stage-state.json"))
+        stage.rename(root)
+    return dict(
+        snapshot=snapshot,
+        files=len(files),
+        sequences=sequences(files),
+        project=str(root),
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--store", type=Path, required=True)
+    ops = parser.add_subparsers(dest="op", required=True)
+    backup = ops.add_parser("save")
+    backup.add_argument("--project", type=Path, default=DEFAULT)
+    backup.add_argument(
+        "--expect-sequence", help="Require the accepted Arc asset before saving"
+    )
+    load = ops.add_parser("restore")
+    load.add_argument("snapshot")
+    load.add_argument("--project", type=Path, required=True)
+    args = parser.parse_args()
+    start = time.monotonic()
+    try:
+        result = (
+            save(args.project, args.store, args.expect_sequence)
+            if args.op == "save"
+            else restore(args.project, args.store, args.snapshot)
+        )
+    except (ValueError, RuntimeError, TypeError, KeyError, OSError) as exc:
+        print(
+            json.dumps(
+                dict(
+                    error=type(exc).__name__,
+                    hint=str(exc)
+                    if type(exc) is ValueError
+                    else "Check studio lock, store and destination",
+                )
+            )
+        )
+        return 1
+    print(json.dumps(dict(result, elapsed_s=time.monotonic() - start)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
