@@ -116,3 +116,29 @@ uv run --no-project --python 3.12 --with pocketsphinx==5.0.4 python tools/blende
 ```
 
 Inspect the phone spans and edit the cues. Pass scratch/line.json instead of speech.json when creating another fresh copy. Set `--first` after the output path to place the trimmed line at the right frame. Set `--trim` in the alignment command to the seconds removed from the start in the edit. Review frames for your recording. The example does not mix audio or change the shot spec. Keep the recording and its JSON private. See [speech findings](../../docs/blender/discoveries/speech-cues.md) for limitations and the custom rig interface.
+
+## Check a two-person exchange
+
+Mara turns to Dev, speaks and waits for a reaction. Watch Dev's eyes before his head moves. The camera changes at frame 50 to show the frown easing into a smile. This three-second test uses silent cues, a fitted speaker and a clay listener. It calls `ClayPerson` directly. The shot compiler still takes one actor per set.
+
+Run from the toolkit root with Blender 5.3.0. Use a fresh directory for each take.
+
+```bash
+work=$(mktemp -d)
+cp tests/fixtures/blender-fitted/mara.json "$work/"
+uv run tools/blender_render.py fit --model tests/fixtures/blender-fitted/mara.glb \
+  --fit tests/fixtures/blender-fitted/fit.json --out "$work/mara-fitted.blend"
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  -P examples/blender-studio/exchange.py -- "$work" "$work/take" --render
+ffmpeg -framerate 24 -start_number 1 -i "$work/take/frames/turn-%04d.png" \
+  -c:v libx264 -pix_fmt yuv420p -crf 15 "$work/exchange.mp4"
+```
+
+Open `$work/exchange.mp4` or scrub `$work/take/exchange.blend`. The script saves and reopens the scene before sampling every frame into `checks.json`. Omit `--render` to skip the PNGs. To see the failures, run this command separately. It writes the report and exits with status 1.
+
+```bash
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  -P examples/blender-studio/exchange.py -- "$work" "$work/broken" --broken
+```
+
+Compare [the measurements and failed take](../../docs/blender/discoveries/speech-cues.md#when-a-smile-keeps-the-lips-apart).
