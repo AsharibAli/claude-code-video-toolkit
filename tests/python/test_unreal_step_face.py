@@ -6,12 +6,19 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/unreal-studio"))
-from check_step_face import project, landmarks, measure
+from check_step_face import project, landmarks, measure, validate_source
 
 
 class StepFace(unittest.TestCase):
     def setUp(self):
         self.pose = dict(Head=[42, 0, 58], Eyes=[42, -14, 74], Smile=[42, -14, 67])
+
+    def test_speech_export(self):
+        validate_source([self.pose] * 301)
+        with self.assertRaisesRegex(ValueError, "without speech"):
+            validate_source(
+                [self.pose] * 300 + [dict(self.pose, DisplayScale=[1, 1, 1])]
+            )
 
     def test_projection_and_direction(self):
         np.testing.assert_allclose(project([42, 0, 51]), [480, 270])

@@ -9,9 +9,9 @@ uv run examples/unreal-studio/check_step_face.py "$SOURCE/source.json" "$MOVIES"
 
 ## Assumptions
 
-This fixture uses the step.json camera at (−270, 42, 63) cm, looking at (0, 42, 51), with a 28 mm lens and 23.76 mm sensor width. Swap the Blender X and Y coordinates. Use the horizontal direction from Head to Eyes, advance one centimetre to the eye surfaces and offset nine centimetres to either side. Use the same forward offset from Smile. A different rig, camera, crop or colour treatment requires new measurements.
+This fixture uses the step.json camera at (−270, 42, 63) cm, looking at (0, 42, 51), with a 28 mm lens and 23.76 mm sensor width. Swap the Blender X and Y coordinates. Use the horizontal direction from Head to Eyes, advance one centimetre to the eye panel centres and offset nine centimetres to either side. Use the same forward offset from Smile. A different rig, camera, crop or colour treatment requires new measurements.
 
-Find the bright eye centres inside small windows around the projected points. Require under three pixels of error on each eye. Both eye areas must reach their minimum at frame 66 below 30 percent of their respective medians. Only frames 65 to 67 may drop below that threshold. Measure the height of the orange mouth. It must reach 15 pixels during the entire 20-frame hold and stay below that outside a five-frame handle on each side.
+Find the bright eye centres inside small windows around the projected points. Require under three pixels of error on each eye. Both eye areas must reach their minimum at frame 66 below 30 percent of their respective medians. Only frames 65 to 67 may drop below that threshold. Measure the height of the orange mouth. It must reach 15 pixels during the entire 20-frame hold and stay below that outside a five-frame handle on each side. This checks expression over the hold. A mouth-only shift of a few frames can fit inside the handles.
 
 ## Local result
 

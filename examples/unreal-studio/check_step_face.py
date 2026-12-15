@@ -137,14 +137,18 @@ def inspect(path, source, delay):
     )
 
 
+def validate_source(source):
+    if len(source) != 301 or any("DisplayScale" in sample for sample in source):
+        raise ValueError("Use source.json from the step export without speech")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("movies", type=Path)
     args = parser.parse_args()
     source = json.loads(args.source.read_text())["samples"]
-    if len(source) != 301:
-        raise ValueError("Use source.json from the step export without speech")
+    validate_source(source)
     report = {
         label: inspect(
             args.movies / (label + ".mp4"), source[start : start + 150], delay
