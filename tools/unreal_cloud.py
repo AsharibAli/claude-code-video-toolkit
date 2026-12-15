@@ -34,7 +34,7 @@ USER = [
     "PATH=/usr/bin:/bin",
     "LANG=C.UTF-8",
 ]
-STUDIO = ["python3", "/opt/toolkit/tools/unreal.py", "--project", "/home/ue4/film"]
+STUDIO = ["python3", "/opt/toolkit/tools/unreal_controller.py", "--project", "/home/ue4/film"]
 
 
 def quote(args):

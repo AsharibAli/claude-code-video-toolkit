@@ -3,6 +3,10 @@
 import math
 import re
 
+# The example has one fixed shot profile shared by editor, controller and QC.
+ARC_FPS = 30
+ARC_FRAMES = 150
+
 
 def number(value, lo, hi):
     if type(value) not in (int, float) or not lo <= value <= hi:

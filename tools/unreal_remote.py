@@ -12,7 +12,7 @@ import sys
 import time
 import uuid
 
-from unreal import DEFAULT, execute, name, validate, read
+from unreal_controller import DEFAULT, execute, name, validate, read
 
 REMOTE = (
     "cd ~/agent-video-toolkit && exec .venv/bin/python tools/unreal_remote.py serve"
@@ -26,7 +26,7 @@ def dispatch(msg):
     op = msg["op"]
     args = argparse.Namespace(op=op, project=DEFAULT)
     if op == "load":
-        from unreal import session, lock, request
+        from unreal_controller import session, lock, request
 
         with lock(session(DEFAULT) / "experiment.lock"):
             return request(DEFAULT, "apply", scene=validate(msg["scene"]))

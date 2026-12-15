@@ -29,7 +29,7 @@ To reproduce in an approved test, start with a new private subdirectory on a mou
 ```sh
 PYTHONPATH=tools python3 - <<'PY'
 from pathlib import Path
-import unreal as u
+import unreal_controller as u
 import unreal_snapshot as s
 volume = Path("/vault")
 assert volume.is_mount()

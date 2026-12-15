@@ -4,6 +4,10 @@ The reference the README points to: skills, commands, templates and the showcase
 the project system, the Python tools, cloud GPU, and how the folder is laid out. The always-current catalog is
 [`_internal/toolkit-registry.json`](../_internal/toolkit-registry.json).
 
+### Unreal Studio (experimental)
+
+[Direct cameras and lighting on a product stage](../examples/unreal-studio/README.md) with a licensed Unreal Editor 5.9.0. The sample renders a five-second camera move. Read the [cloud requirements](unreal-cloud-studio.md#where-to-start) before planning a remote session.
+
 ### Skills
 
 Claude Code has deep knowledge in:

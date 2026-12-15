@@ -12,7 +12,7 @@ from unittest.mock import patch, Mock
 from PIL import Image, ImageDraw, ImageStat
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-import unreal as studio
+import unreal_controller as studio
 import unreal_experiment as experiment
 import unreal_benchmark as benchmark
 import unreal_snapshot as snapshot
@@ -162,6 +162,58 @@ class Studio(unittest.TestCase):
             (self.root / "session.json").touch()
             with self.assertRaisesRegex(ValueError, "Unexpected session"):
                 studio.wait_for_shutdown(self.root)
+
+    def test_failed_select_leaves_label_available(self):
+        report = self.root / "report.json"
+        studio.write(
+            report,
+            dict(
+                baseline=self.scene,
+                takes=[
+                    dict(
+                        label="view2", png="view2.png", edits={"Key": {"intensity": 8}}
+                    )
+                ],
+            ),
+        )
+        checkpoint = self.root / "checkpoints/view2.json"
+        with (
+            patch.object(
+                sys,
+                "argv",
+                [
+                    "experiment",
+                    "select",
+                    "--project",
+                    str(self.root),
+                    "--file",
+                    str(report),
+                    "--label",
+                    "view2",
+                ],
+            ),
+            patch.object(experiment, "session", return_value=self.root),
+            patch.object(
+                experiment, "request", side_effect=[RuntimeError("busy"), {"ok": True}]
+            ) as apply,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "busy"):
+                experiment.main()
+            self.assertFalse(checkpoint.exists())
+            experiment.main()
+            self.assertEqual(studio.read(checkpoint)["Key"]["intensity"], 8)
+            with self.assertRaisesRegex(ValueError, "new checkpoint"):
+                experiment.main()
+            self.assertEqual(apply.call_count, 2)
+
+    def test_missing_scene_reports_filename(self):
+        with (
+            patch.object(sys, "argv", ["controller", "load", "missing.json"]),
+            patch.object(studio, "session", return_value=self.root),
+            patch("builtins.print") as output,
+        ):
+            self.assertEqual(studio.main(), 1)
+            self.assertIn("missing.json", json.loads(output.call_args.args[0])["error"])
 
     def test_smoke_preflight(self):
         with (

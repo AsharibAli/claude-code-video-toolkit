@@ -10,7 +10,7 @@ import sys
 import tempfile
 import time
 
-from unreal import DEFAULT, digest, lock, prepare, read, validate
+from unreal_controller import DEFAULT, digest, lock, prepare, read, validate
 from unreal_benchmark import manifest
 
 REQUIRED = {"Content/StudioStage.umap", "stage-state.json"}

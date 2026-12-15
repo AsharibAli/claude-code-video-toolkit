@@ -7,17 +7,28 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 
 from blender_experiment import summary
 from blender_render import contact_sheet
-from unreal import DEFAULT, read, request, write, validate, name, number, session, lock
-from stage import camera
+from unreal_controller import (
+    DEFAULT,
+    read,
+    request,
+    write,
+    validate,
+    name,
+    number,
+    session,
+    lock,
+)
+from stage import ARC_FPS, ARC_FRAMES, camera
 
 
 def variants(count, motion=False):
-    number(count, 2, 150 if motion else 24)
+    number(count, 2, ARC_FRAMES if motion else 24)
     for i in range(count):
         t = i / (count - 1)
         if motion:
@@ -98,7 +109,7 @@ def run(root, changes, mode, motion=False):
                 "-v",
                 "error",
                 "-framerate",
-                "30",
+                str(ARC_FPS),
                 "-i",
                 str(out / "frame%03d.png"),
                 "-c:v",
@@ -148,9 +159,15 @@ def main():
         with lock(session(root) / "experiment.lock"):
             path = root / "checkpoints" / (a.label + ".json")
             path.parent.mkdir(exist_ok=True)
-            with path.open("x") as f:
-                json.dump(validate(scene), f)
-            return request(root, "apply", scene=scene)
+            if path.exists() or path.is_symlink():
+                raise ValueError("Choose a new checkpoint label")
+            with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+                pending = Path(temp) / "take.json"
+                pending.write_text(json.dumps(validate(scene)))
+                result = request(root, "apply", scene=scene)
+                # Publish only on success, without replacing an existing take.
+                path.hardlink_to(pending)
+                return result
     motion = a.action == "preview"
     if a.action == "variants":
         data = read(a.file)
@@ -158,7 +175,7 @@ def main():
             raise ValueError("Supply 1 to 24 named changes")
         changes = data.items()
     else:
-        changes = variants(150 if motion else a.variations, motion)
+        changes = variants(ARC_FRAMES if motion else a.variations, motion)
     return run(root, changes, a.mode, motion)
 
 

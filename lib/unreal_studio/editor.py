@@ -8,7 +8,7 @@ import re
 import traceback
 
 import unreal as ue
-from stage import validate, name
+from stage import ARC_FPS, ARC_FRAMES, validate, name
 
 root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 box = root / "Saved" / "Studio" / os.environ["STUDIO_RUN"]
@@ -185,18 +185,18 @@ def sequence(token):
     seq = ue.AssetToolsHelpers.get_asset_tools().create_asset(
         "Arc_" + token[:10], "/Game", ue.LevelSequence, ue.LevelSequenceFactoryNew()
     )
-    seq.set_display_rate(ue.FrameRate(30, 1))
+    seq.set_display_rate(ue.FrameRate(ARC_FPS, 1))
     seq.set_playback_start(0)
-    seq.set_playback_end(150)
+    seq.set_playback_end(ARC_FRAMES)
     binding = seq.add_possessable(cam)
     cut = seq.add_track(ue.MovieSceneCameraCutTrack).add_section()
-    cut.set_range(0, 150)
+    cut.set_range(0, ARC_FRAMES)
     cut.set_camera_binding_id(seq.get_binding_id(binding))
     section = binding.add_track(ue.MovieScene3DTransformTrack).add_section()
-    section.set_range(0, 150)
+    section.set_range(0, ARC_FRAMES)
     channels = section.get_all_channels()
-    for i in range(150):
-        t = i / 149
+    for i in range(ARC_FRAMES):
+        t = i / (ARC_FRAMES - 1)
         view = camera(28 + 46 * t * t * (3 - 2 * t), 29, 100 - 20 * t)
         r = ue.MathLibrary.find_look_at_rotation(
             ue.Vector(*view["position"]), ue.Vector(*view["target"])
@@ -207,7 +207,7 @@ def sequence(token):
             channel.add_key(ue.FrameNumber(i), float(value))
     if not asset.save_loaded_asset(seq):
         raise RuntimeError("Sequence save failed")
-    return {"sequence": seq.get_path_name(), "frames": 150}
+    return {"sequence": seq.get_path_name(), "frames": ARC_FRAMES}
 
 
 movie = None
@@ -307,9 +307,12 @@ def tick(dt):
                 return
             done, movie = movie, None
             done["queue"].delete_job(done["job"])
-            if not done["success"] or len(list(done["dest"].glob("shot_*.png"))) != 150:
+            if (
+                not done["success"]
+                or len(list(done["dest"].glob("shot_*.png"))) != ARC_FRAMES
+            ):
                 raise RuntimeError("Render failed or frames missing")
-            result = {"frames": 150, "directory": str(done["dest"])}
+            result = {"frames": ARC_FRAMES, "directory": str(done["dest"])}
         elif pending:
             task, png = pending
             if not task.is_task_done() or not png.exists():

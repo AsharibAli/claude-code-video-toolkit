@@ -30,5 +30,5 @@ grep 'deviceName.*NVIDIA' graphics.log
 t=/opt/toolkit/tools
 python3 "$t/unreal_snapshot.py" --store /vault/studio-takes restore "$1" --project film
 python3 "$t/unreal_smoke.py" --check
-exec python3 "$t/unreal.py" --project film start --idle-timeout "$2" --max-seconds "$3"
+exec python3 "$t/unreal_controller.py" --project film start --idle-timeout "$2" --max-seconds "$3"
 STUDIO

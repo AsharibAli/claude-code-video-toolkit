@@ -9,10 +9,10 @@ import time
 import zipfile
 from pathlib import Path
 
-import unreal as studio
+import unreal_controller as studio
 
 PAYLOAD = (
-    "tools/unreal.py",
+    "tools/unreal_controller.py",
     "tools/unreal_smoke.py",
     "tools/blender_session.py",
     "tools/blender_render.py",
