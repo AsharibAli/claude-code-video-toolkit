@@ -71,7 +71,7 @@ For a local HD review, append `--profile hd` to the render command. This request
 
 To keep only the selected draft or HD story frames, [pack and verify a portable edit](../../docs/unreal/discoveries/portable-edit.md) before retiring the render directories.
 
-For a local half-float sequence use the [fixed exposure chart and EXR walkthrough](../../docs/unreal/discoveries/linear-exr.md). Add `"exposure_bias": 0` to Camera, save the new stage and use `--profile exr`. Optional `--bounds 20 23` returns frames 20 through 22. This profile requires the OpenEXR reader and leaves the display transform to the edit.
+For a local half-float sequence use the [fixed exposure chart and EXR walkthrough](../../docs/unreal/discoveries/linear-exr.md). Add `"exposure_bias": 0` to Camera, save the new stage and use `--profile exr`. Optional `--bounds 20 23` returns frames 20 through 22. This profile requires the OpenEXR reader and leaves the display transform to the edit. Use the [OpenColorIO chart check](../../docs/unreal/discoveries/ocio-chart.md) to test the display view offline.
 
 Wait for the first terminal to exit. Restart with the same folder and inspect before editing. Compare the saved labels, positions, arc, sidecar and new capture against the selected take. To isolate several studios, place `--project scratch/another` before the unreal_controller.py subcommand and pass the same directory to the experiment. Keep separate editor processes within machine limits.
 
