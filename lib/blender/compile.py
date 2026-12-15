@@ -1028,6 +1028,12 @@ def build(spec, args):
             mug_grip.calibrate(actor.rig, actor.hand_t, room.cup_hand, room.cup_table,
                                actor.events, room.mug_cfg["grip"])
 
+    # Apply surface corrections after solving the motion so measured wrist
+    # limits and hand targets stay identical to the original action.
+    for actor in cast.values():
+        if actor.desc.get("skin_smooth"):
+            actor.smooth_skin(actor.desc["skin_smooth"])
+
     # cameras last, so the solver checks them against the finished acting
     reports, cams = [], []
     people = [o for c in cast.values() for o in c.visible_objects()]

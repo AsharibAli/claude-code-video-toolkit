@@ -82,13 +82,35 @@ def same(a, b):
     return max(abs(x - y) for ra, rb in zip(a, b) for x, y in zip(ra, rb)) < 1e-6
 
 
-before = {t: (handle.matrix_world.copy(), wrist, pairs(graph)) for t, graph, _, handle, wrist in samples()}
+# On a calibrated source build compare the same rig with the correction
+# off and on. The uncalibrated fixtures still compare the two actions.
+smooth = body.modifiers.get("Skin correction") if "--check-skin" in sys.argv else None
+if "--check-skin" in sys.argv:
+    assert smooth and smooth.show_render and smooth.show_viewport and smooth.iterations == 20
+    smooth.show_viewport = False
+
+
+def finger_points(graph):
+    return [point for patch in pads.values() for point in patch.points(graph)]
+
+
+original_points = {}
+before = {}
+for t, graph, _, handle, wrist in samples():
+    before[t] = handle.matrix_world.copy(), wrist, pairs(graph)
+    if smooth and t in (49, 106, 148, 170, 247):
+        original_points[t] = finger_points(graph)
 speeds = peaks()
-targets = {s: objects[f"{name}_hand_t{s}"] for s in (1, -1)}
-calibrate(rig, targets, objects["cup_hand"], objects["cup_table"], events, profile)
+if smooth:
+    smooth.show_viewport = True
+else:
+    targets = {s: objects[f"{name}_hand_t{s}"] for s in (1, -1)}
+    calibrate(rig, targets, objects["cup_hand"], objects["cup_table"], events, profile)
 gaps = []
 for t, graph, prefix, handle, wrist in samples():
     mug, original, overlaps = before[t]
+    if t in original_points:
+        assert finger_points(graph) == original_points[t], ("finger surface moved", t)
     assert same(mug, handle.matrix_world), ("mug moved", t)
     assert (wrist is None) == (original is None)
     if wrist is not None:

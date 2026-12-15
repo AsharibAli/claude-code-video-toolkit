@@ -3546,6 +3546,34 @@ class ClayPerson:
                     f"their furthest tilt (limit {facepaint.BROW_SQUEEZE_LIMIT}): a crease between the brows"]
         return out
 
+    def smooth_skin(self, rounds):
+        """Correct the posed torso and sleeves without changing bone weights or finger patches."""
+        body = self.body
+        groups = body.vertex_groups
+        trunk = {"spine"} | {f"{part}.{sd}" for sd in "LR" for part in ("shoulder", "upper", "fore", "hand")}
+        movable = {g.index for g in groups if g.name in trunk}
+        fingers = {g.index for g in groups if g.name.endswith((".a.L", ".b.L", ".a.R", ".b.R"))}
+        neck = groups["neck"].index
+        hands = {g.index for g in groups if g.name in ("hand.L", "hand.R")}
+        mask = groups.new(name="Skin correction")
+        for vertex in body.data.vertices:
+            weights = vertex.groups
+            if not any(g.group in movable for g in weights):
+                continue
+            if any(g.group in fingers or (g.group == neck and g.weight > .01) for g in weights):
+                continue
+            # Keep the strongest group a bone for contact probes. Blender
+            # multiplies this mask by the modifier factor on every pass.
+            # A full pass on the palm pinches the wrist inside the cuff.
+            limit = .15 if any(g.group in hands for g in weights) else .5
+            share = min(limit, .99 * max(g.weight for g in weights))
+            mask.add([vertex.index], share, "REPLACE")
+        smooth = body.modifiers.new("Skin correction", "CORRECTIVE_SMOOTH")
+        smooth.vertex_group = mask.name
+        smooth.factor = 1.0
+        smooth.iterations = rounds
+        smooth.smooth_type = "SIMPLE"
+
     def skin_report(self, frames) -> dict | None:
         """How a fitted body's skin holds up (None for the clay cast, whose mesh is made for the rig): how many
         vertices well above the hips still move with a leg (a hem or a waistband tears into spikes when the
