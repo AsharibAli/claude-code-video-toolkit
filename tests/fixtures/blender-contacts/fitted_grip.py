@@ -46,16 +46,16 @@ left = hand_patch("L", pads)
 right = hand_patch("R", fitted_fingers(body, "right"))
 
 
+# Include seams at the edge of the shirt.
+spine = body.vertex_groups["spine"].index
+torso = patch({v.index for v in body.data.vertices
+               if v.groups and max(v.groups, key=lambda g: g.weight).group == spine})
+assert torso[0]
 if name == "conal":
-    # The head is weighted to the neck. Include the chest and its seams,
-    # leaving the deliberate rim contact at the mouth out of this probe.
-    spine = body.vertex_groups["spine"].index
-    torso = patch({v.index for v in body.data.vertices
-                   if v.groups and max(v.groups, key=lambda g: g.weight).group == spine})
     neck = body.vertex_groups["neck"].index
     head = patch({v.index for v in body.data.vertices
                   if v.groups and max(v.groups, key=lambda g: g.weight).group == neck})
-    assert torso[0] and head[0]
+    assert head[0]
     # This fitted mouth has only the lower lip in material slot zero.
     lip = {i for p in objects["conal_mouth"].data.polygons if p.material_index == 0 for i in p.vertices}
     assert len(lip) == 33 * 8
@@ -111,7 +111,7 @@ def same(a, b):
 # off and on. The uncalibrated fixtures still compare the two actions.
 smooth = body.modifiers.get("Skin correction") if "--check-skin" in sys.argv else None
 if "--check-skin" in sys.argv:
-    assert smooth and smooth.show_render and smooth.show_viewport and smooth.iterations == 20
+    assert smooth and smooth.show_render and smooth.show_viewport and smooth.iterations == (11 if name == "mara" else 20)
     smooth.show_viewport = False
 
 
@@ -119,11 +119,12 @@ def finger_points(graph):
     return [point for patch in pads.values() for point in patch.points(graph)]
 
 
+landmarks = (1, 330, 363, 405, 467, 483, 660) if name == "mara" else (49, 106, 148, 170, 247)
 original_points = {}
 before = {}
 for t, graph, _, handle, wrist in samples():
     before[t] = handle.matrix_world.copy(), wrist, pairs(graph)
-    if smooth and t in (49, 106, 148, 170, 247):
+    if smooth and t in landmarks:
         original_points[t] = finger_points(graph)
 speeds = peaks()
 if smooth:
@@ -147,10 +148,11 @@ for t, graph, prefix, handle, wrist in samples():
         # The neighbouring carry ramps run between zero and 105 mm.
         # An unpinned sip pulled the second midpoint forward by 7.47 mm.
         assert abs(objects["conal_hand_t1"].delta_location.y + .0525) < 1e-6, ("carry midpoint", t)
-    if sipping and not smooth:
+    walking = name == "mara" and (t < 356 or t > 474)
+    if (sipping or walking) and not smooth:
         changing = True
         if t == int(t):
-            assert same(original.to_3x3(), wrist.to_3x3()), ("sip rotation", t)
+            assert same(original.to_3x3(), wrist.to_3x3()), ("held rotation", t)
     if changing:
         assert wrist is not None
         old_lock = (rig.matrix_world @ original).inverted() @ mug
@@ -175,10 +177,9 @@ for t, graph, prefix, handle, wrist in samples():
     hand = surface_tree(mesh, left)
     other = surface_tree(mesh, right)
     bar = Surface(handle, graph)
-    if name == "conal":
-        chest = surface_tree(mesh, torso)
-        assert not hand.overlap(chest), ("hand against torso", t)
-        assert not bar.tree.overlap(chest), ("handle against torso", t)
+    chest = surface_tree(mesh, torso)
+    assert not hand.overlap(chest), ("hand against torso", t)
+    assert not bar.tree.overlap(chest), ("handle against torso", t)
     check_face = name == "conal" and 160 <= t <= 194
     if check_face:
         face = surface_tree(mesh, head)
@@ -189,7 +190,7 @@ for t, graph, prefix, handle, wrist in samples():
     assert not hand.overlap(bar.tree) and not other.overlap(bar.tree), ("handle", t)
     for part in (prefix + "body", prefix + "rim", "desk_top", "lap_base", "lid"):
         surface = Surface(objects[part], graph)
-        if name == "conal" and part.startswith(prefix):
+        if part.startswith(prefix):
             assert not surface.tree.overlap(chest), (part, "against torso", t)
             if check_face:
                 assert not surface.tree.overlap(face), (part, "against head", t)

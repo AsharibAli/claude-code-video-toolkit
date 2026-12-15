@@ -1117,7 +1117,14 @@ def build(spec, args):
     kit.walks = [{"t": round((a - 1) / fps, 2), **p.walk_report(a, b, curved)} for a, b, curved in p.walks]
     kit.typing = p.typing_report(p.keys)
     kit.face = p.face_report()
-    kit.skin = p.skin_report(range(1, tl.frames, max(1, tl.frames // 14)))
+    skin_frames = set(range(1, tl.frames, max(1, tl.frames // 14)))
+    if kind == "kitchen" and "grip" in room.mug_cfg:
+        # The regular samples can skip the entire return from the laptop.
+        paths = room.mug_cfg["grip"].get("put_down_first")
+        if paths:
+            empty = paths["empty"]
+            skin_frames.update(range(empty[0][0], empty[-1][0] + 1))
+    kit.skin = p.skin_report(sorted(skin_frames))
     if kit.skin and getattr(p, "breath_mm", None):  # how far the chest's front comes out on a breath in
         kit.skin["breath_mm"] = p.breath_mm
     kit.fighting = cameras.fighting(cams)  # faces in one plane that a camera sees: they would flicker

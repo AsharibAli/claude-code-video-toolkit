@@ -611,3 +611,59 @@ At eight samples per frame over 162 to 190, peak wrist travel rose from
 0.354 to 0.384 m/s and rotation from 101 to 107 degrees per second.
 The peaks over the full hold stayed at 1.733 m/s and 427 degrees per
 second. Compiler stretch fell from 3.61 to 3.59 with 20 passes.
+
+## Carry a mug into the room
+
+On the first fit the hand cleared the handle but crossed the shirt on
+304 of 662 whole frames. Check the walk, the seated hold, the return
+from opening the lid and the second lift. The mug leaves the hand at
+363 and comes back at 467. This is the opposite order to the two sip
+study.
+
+Use the first [profile](../../../examples/blender-kitchen/grips.json)
+as `set.mug.grip` with `skin_smooth` set to 11 on the cast member.
+The optional `put_down_first` object has three wrist paths and one
+optional elbow pole path. Each key gives the absolute frame and XYZ
+offset in metres along the target parent's axes. Refit the keys for
+another action or character.
+
+* Start `arrival` on the first frame. End at zero on an existing wrist
+  key at least two frames before release. Moving the hand forward in
+  the character's own axes keeps it clear as the body turns.
+* Start `departure` at zero on a wrist key at least two frames after
+  pickup. End on the last frame. Check the wrist orientation at whole
+  frames and the grip relative to the handle between frames.
+* Use `empty` between the withdrawal and the next approach. Leave both
+  ends at zero. A sideways move alone caught the desk. A lift of 45 mm
+  at 406 helped clear it.
+* Give `pole` the same start and end frames as `empty`, both at zero.
+  Lowering the elbow reduced the pull on the shirt. Without compensating
+  the wrist rotation, the fingers crossed the handle at 401.125.
+
+The compiler's regular skin samples missed the worst pull at 405. It
+now includes every whole frame of the empty hand path. With the new
+wrist path alone, stretch reached 5.36 and the shirt dent reached 8.2
+degrees. Twelve smoothing passes brought stretch down to 3.71 but
+increased the dent to 8.4 degrees. The elbow adjustment and eleven
+passes brought both below the limits. Check the cuff in the camera too.
+A pinched seam can still show at the wrist.
+
+Run the original and corrected walks with Blender on PATH.
+
+```bash
+uv run python -m unittest discover -s tests/python -p test_blender_spec.py \
+  -k invented_model -k walking_grip -v
+```
+
+For the dense probe above use `-- --dense` on the original action and
+`-- --check-skin --dense` on the calibrated build. The probe checks
+the shirt against the gripping hand and the mug on both fits.
+Eighth frame measurements on the first fit gave these peak speeds.
+
+| Frames | Wrist travel before and after, m/s | Rotation before and after, degrees per second |
+| --- | ---: | ---: |
+| 1 to 356 | 1.430 to 1.429 | 294 to 281 |
+| 349 to 379 | 0.961 to 0.961 | 467 to 467 |
+| 394 to 417 | 0.183 to 0.192 | 271 to 263 |
+| 452 to 482 | 0.956 to 0.956 | 537 to 537 |
+| 474 to 662 | 0.717 to 0.745 | 332 to 332 |

@@ -60,6 +60,27 @@ arm.constraints.append(SimpleNamespace(type="IK", target=None, pole_target=pole)
 reject("keyed elbow")
 pole.keyframe_insert("location", frame=79)
 reject("start and end on elbow")
+
+profile = json.loads(Path("examples/blender-kitchen/grips.json").read_text())["mara"]
+bpy.context.scene.frame_end = 662
+paths = profile["put_down_first"]
+def bad_path(message, **edits):
+    reject(message, pickup=467, release=363, put_down_first={**paths, **edits})
+
+bad_path("arrival, empty", extra=[])
+bad_path("start and finish together", pole=[[395, 0, 0, 0], [417, 0, 0, 0]])
+bad_path("zero offsets", pole=[[394, 0, 0, 0], [417, 0, 0, -.2]])
+bad_path("zero offsets", arrival=[[1, 0, 0, 0], [356, 0, .1, 0]])
+bad_path("zero offsets", departure=[[474, 0, .02, 0], [662, 0, 0, 0]])
+bad_path("increasing", empty=[[400, 0, 0, 0], [400, 0, 0, 0]])
+bad_path("increasing", empty=[[400, 0, 0, 0], [402, 0, False, 0]])
+bad_path("span the scene", arrival=[[2, 0, 0, 0], [356, 0, 0, 0]])
+bad_path("span the scene", departure=[[474, 0, 0, 0], [661, 0, 0, 0]])
+bad_path("both transfers", arrival=[[1, 0, 0, 0], [362, 0, 0, 0]])
+bad_path("both transfers", departure=[[468, 0, 0, 0], [662, 0, 0, 0]])
+bad_path("both transfers", empty=[[375, 0, 0, 0], [410, 0, 0, 0]])
+bad_path("both transfers", empty=[[395, 0, 0, 0], [455, 0, 0, 0]])
+reject("both transfers", pickup=363, release=467)
 print("contact checks passed")
 """)
 
