@@ -25,7 +25,7 @@ def reach(frame, delay):
     return smooth((t - 73) / 19) - smooth((t - 111) / 18)
 
 
-def animate(rig, t, delay, pose):
+def animate(rig, t, delay, pose, mouth=None):
     from math import atan2, degrees, hypot
     from mathutils import Vector
 
@@ -60,4 +60,4 @@ def animate(rig, t, delay, pose):
     pose("Elbow", (0, 1, 0), -24 * sin(pi * lift))
     pose("Wrist", (0, 1, 0), 0)
     pose("Eyes", (0, 0, 1), 0, (1, 1 - 0.88 * blink, 1))
-    pose("Smile", (0, 0, 1), 0, (1 - 0.5 * lift, 1 + 1.6 * lift, 1))
+    pose("Smile", (0, 0, 1), 0, mouth or (1 - 0.5 * lift, 1 + 1.6 * lift, 1))

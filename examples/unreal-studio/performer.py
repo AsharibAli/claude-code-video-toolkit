@@ -10,10 +10,23 @@ from mathutils import Quaternion, Vector
 
 out = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
 out.mkdir(parents=True, exist_ok=True)
-stepping = "--step" in sys.argv[sys.argv.index("--") + 2 :]
+options = sys.argv[sys.argv.index("--") + 2 :]
+stepping = "--step" in options
+speech = None
+if "--cues" in options and not stepping:
+    raise ValueError("Use --cues with --step")
 if stepping:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import step_motion
+
+    if "--cues" in options:
+        import step_speech
+
+        index = options.index("--cues")
+        if len(options) < index + 3:
+            raise ValueError("Provide --cues FILE START_FRAME")
+        data = json.loads(Path(options[index + 1]).read_text())
+        speech = step_speech.track(data["cues"], int(options[index + 2]))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.unit_settings.system = "METRIC"
@@ -157,7 +170,13 @@ for i in range(301):
     scene.frame_set(i + 1)
     t = frame % 150
     if stepping:
-        step_motion.animate(rig, t, 12 if frame >= 150 else 0, pose)
+        step_motion.animate(
+            rig,
+            t,
+            12 if frame >= 150 else 0,
+            pose,
+            step_speech.scale(speech, t) if speech else None,
+        )
     else:
         # Match the cue and initial glance. Delay only the response.
         beat = t - (20 if frame >= 150 else 0)
@@ -178,6 +197,8 @@ for i in range(301):
     bpy.context.view_layer.update()
     sample = {k: list(b.head) for k, b in rig.pose.bones.items()}
     if stepping:
+        if speech:
+            sample["DisplayScale"] = list(rig.pose.bones["Smile"].scale)
         wrist = rig.pose.bones["Wrist"]
         transform = wrist.matrix @ wrist.bone.matrix_local.inverted()
         if not i:
