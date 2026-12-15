@@ -62,7 +62,7 @@ uv run tools/qc.py --project scratch/unreal
 uv run tools/unreal.py sequence
 uv run tools/unreal.py render Arc_REPLACE_WITH_ID
 uv run tools/qc.py --render PATH_FROM_VIDEO_FIELD --allow-silent
-uv run tools/unreal.py stop
+uv run tools/unreal.py stop --wait
 ```
 
 Use the short Arc name preceding the dot in the sequence result. The demo keys an independent 28 to 74 degree arc on the saved Camera. It keeps the chosen lens and lighting. Rebuild the sequence after replacing its bound camera. Rendering requires an empty editor queue and writes a new 960 by 540 PNG directory. FFmpeg adds an H.264 MP4 when available. Run QC, inspect first, middle and last and check motion at speed. The optional `uv run tools/unreal_experiment.py preview --mode draft` creates a slower screenshot sequence with its own 29 mm lens. Use the queue for motion.
@@ -77,7 +77,7 @@ Only run this on a **disposable** editor. The test replaces the managed scene an
 uv run tools/unreal.py --project scratch/verification start
 # In another terminal
 RUN_UNREAL_STAGE_TEST=1 UNREAL_TEST_PROJECT=scratch/verification uv run python -m unittest discover -s tests/python -p test_unreal.py
-uv run tools/unreal.py --project scratch/verification stop
+uv run tools/unreal.py --project scratch/verification stop --wait
 ```
 
 If a command times out, check the last editor.log in Saved/Studio under the project and run inspect. A late operation can still finish. Stop the supervisor before restarting. Never post raw logs or project state to a public issue.
@@ -99,7 +99,7 @@ uv run tools/unreal.py --project scratch/ue-restored start
 uv run tools/unreal.py --project scratch/ue-restored inspect
 uv run tools/unreal.py --project scratch/ue-restored capture
 uv run tools/unreal.py --project scratch/ue-restored render Arc_REPLACE_WITH_ID
-uv run tools/unreal.py --project scratch/ue-restored stop
+uv run tools/unreal.py --project scratch/ue-restored stop --wait
 ```
 
 Choose a new project path under an existing directory. Inspect before loading anything. Compare the actors, imported speaker, lighting and movie against the accepted take. Only restore trusted snapshots. Hashes detect corruption and cannot establish authorship. Restore copies the data so editing a recovered asset leaves the store intact.
@@ -138,6 +138,22 @@ uv run tools/unreal_snapshot.py --store /vault/takes restore SNAPSHOT_ID --proje
 
 A repeat checks existing hashes and skips unchanged writes. The manifest is written last. See the [two-host test](../../docs/unreal/discoveries/stage-restore.md#replicating-across-data-centres). Store finished MP4s and review sheets separately.
 
+## Prepare a movie worker without a checkout
+
+Run the following on the laptop in a trusted checkout. Use a fresh filename. The ZIP contains 17 explicit toolkit inputs including the editor scripts, camera experiments, snapshot tools, example scenes and both image helpers. It includes no editor, FBX, user project or credentials. For the speaker, [export Product.fbx](#bring-in-the-speaker) separately using Blender. Record the ZIP hash from the JSON response and the FBX hash with `shasum -a 256 Product.fbx`.
+
+```sh
+uv run tools/unreal_smoke.py --worker-bundle scratch/movie-worker.zip
+```
+
+Transfer the ZIP over the private connection. After installing Python on the disposable graphics host, verify the expected hash from the laptop before extraction. Use a fresh directory, readable by ue4. Keep that user unprivileged. The smaller --bundle archive above only supports the lighting check with an installed editor.
+
+```sh
+echo "${EXPECTED_SHA256:?set the trusted ZIP digest}  movie-worker.zip" | sha256sum -c - &&
+    mkdir /opt/toolkit &&
+    python3 -m zipfile -e movie-worker.zip /opt/toolkit
+```
+
 ## Stage the pinned private editor
 
 These commands are for an authorised operator on **separate disposable Linux hosts**. Do not run staging on the laptop. Both hosts need an independently enforced provider deadline, a private volume mounted at /vault and no public ports. The examples require the matching 5.9.0 image. Requalify layer layout and tests before changing the pin.
@@ -162,7 +178,7 @@ If a transfer failed on a large file, wait for the registry cooldown, then rerun
 
 The test used a fresh Ubuntu 24.04 amd64 Pod, image `docker.io/library/ubuntu@sha256:b7521181b30c566b297c6b60a0a59124213353c05552c67c76285ffef2866486`. The following setup is for a disposable container only. Set NVIDIA_DRIVER_CAPABILITIES to graphics,utility,compute,video,display and NVIDIA_VISIBLE_DEVICES to all at creation. Use one GPU, 160 GB of temporary disk and a private global volume at /vault. No registry secret is needed for this worker. Leave ports closed and use a provider command session. Set a provider stop deadline and a shorter foreground lifetime such as `timeout 3420 sleep 3400` for a one-hour test. Recheck the deadline and ensure termination on exit. Terminate early when finished.
 
-Install these dependencies as the container administrator. Put a trusted copy of the toolkit in a directory the editor user can read. The smoke ZIP covers the initial check. For the movie use a trusted checkout including the experiment, review and snapshot tools. The test transferred only the required scripts and example files.
+Install these dependencies as the container administrator. Put a trusted copy of the toolkit in a directory the editor user can read. The smoke ZIP covers the initial check. For the movie use the [movie worker ZIP](#prepare-a-movie-worker-without-a-checkout) or a trusted checkout including the experiment, review and snapshot tools. The test transferred only the required scripts and example files.
 
 ```sh
 export DEBIAN_FRONTEND=noninteractive
@@ -227,10 +243,10 @@ python3 tools/unreal.py --project "$film" save
 python3 tools/unreal.py --project "$film" sequence
 # Set ARC to the generated Arc_ name without /Game/ or the dot suffix
 python3 tools/unreal.py --project "$film" render "${ARC:?set ARC}"
-python3 tools/unreal.py --project "$film" stop
+python3 tools/unreal.py --project "$film" stop --wait
 ```
 
-Wait for the supervisor to exit. Keep the MP4, key stills, camera report and sheet outside the disposable worker. Check their SHA256 after transfer. Run `uv run tools/qc.py --render downloaded.mp4 --allow-silent` on the laptop and inspect movement. With an approved private volume and one writer, save the project separately.
+The --wait option allows 30 seconds for the supervisor lock to clear. On timeout, check the supervisor before saving. A missing session.json alone does not establish that shutdown finished. Keep the MP4, key stills, camera report and sheet outside the disposable worker. Check their SHA256 after transfer. Run `uv run tools/qc.py --render downloaded.mp4 --allow-silent` on the laptop and inspect movement. With an approved private volume and one writer, save the project separately.
 
 ```sh
 mountpoint -q /vault && mkdir -p /vault/studio-takes || exit 1
@@ -241,3 +257,32 @@ python3 tools/unreal_snapshot.py --store /vault/studio-takes restore "$TAKE" --p
 ```
 
 Back up the snapshots directory and hash independently. Repeat the supervisor command with "$HOME/recovered" as the project. In session two run inspect, render and stop against that same project with the original ARC. Skip load so the saved scene is tested directly. Compare both movies and retrieve evidence before terminating the Pod. Check the Pod list, persistent storage and billing. See [measurements and limitations](../../docs/unreal/discoveries/linux-stage.md).
+
+## Compare two speaker leases
+
+See [live timings, frame comparisons and shutdown findings](../../docs/unreal/discoveries/speaker-leases.md).
+
+Use the same approved cache, bundle and build for both leases. The following replaces the primitive load on the first worker. Set SOURCE_SHA256 from the trusted Blender export and put that file in the home directory of ue4. Run from /opt/toolkit as ue4 after the editor is ready.
+
+```sh
+film="$HOME/film"
+echo "${SOURCE_SHA256:?set the trusted FBX digest}  $HOME/Product.fbx" | sha256sum -c - || exit 1
+cp "$HOME/Product.fbx" "$film/Product.fbx"
+python3 tools/unreal.py --project "$film" import
+python3 tools/unreal.py --project "$film" load examples/unreal-studio/product.json
+python3 tools/unreal.py --project "$film" capture
+python3 tools/unreal_experiment.py cameras --project "$film" --mode draft
+# Set REPORT to this camera report. Reproduce the Mac choice for comparison.
+python3 tools/unreal_experiment.py select --project "$film" --file "${REPORT:?set REPORT}" --label view4
+python3 tools/unreal.py --project "$film" set Key intensity 42
+python3 tools/unreal.py --project "$film" set Fill intensity 3
+python3 tools/unreal.py --project "$film" checkpoint goldFour
+```
+
+Continue from save in [the movie example](#render-and-recover-the-cloud-stage). Also retain the inspect result before rendering. After the snapshot replicates, retrieve a separate backup, first movie and records, then terminate and verify deletion. Record TAKE and ARC on the laptop. On the second worker extract the engine and restore TAKE into a fresh project **before** starting the supervisor. Only send the public worker ZIP to this host. The take includes Product.fbx. Inspect before making edits. Compare the actors, mesh, checkpoint, sequence and engine build. Render ARC directly, retrieve the movie, shut down and verify deletion.
+
+On the laptop, check both movies with QC and compare the decoded frames. This command requires FFmpeg and ffprobe. It checks matching dimensions and pixel format, 150 frames at 30 fps starting at zero, and reports the lowest scoring frame using zero-based numbering. Review that frame and the motion. There is no automatic artistic acceptance threshold.
+
+```sh
+uv run tools/unreal_benchmark.py compare-arc first.mp4 replay.mp4
+```

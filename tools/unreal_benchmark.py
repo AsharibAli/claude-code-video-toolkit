@@ -5,6 +5,7 @@ import base64
 import hashlib
 import io
 import json
+from fractions import Fraction
 import re
 import platform
 from pathlib import Path
@@ -229,10 +230,91 @@ def metrics(root, report, bill, seconds, useful, finished):
     )
 
 
+def arc_timing(path):
+    """Reject truncated or retimed stage movies before FFmpeg can repeat frames."""
+    if not path.is_file():
+        raise ValueError("Expected a local movie file")
+    probe = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height,time_base,pix_fmt:frame=best_effort_timestamp",
+            "-of",
+            "json",
+            str(path.resolve()),
+        ],
+        capture_output=True,
+        timeout=60,
+    )
+    if probe.returncode or probe.stderr:
+        raise ValueError("Cannot decode the stage movie")
+    data = json.loads(probe.stdout)
+    if len(data.get("streams", [])) != 1 or len(data.get("frames", [])) != 150:
+        raise ValueError("Expected exactly 150 video frames")
+    stream = data["streams"][0]
+    tick = Fraction(stream["time_base"])
+    for i, frame in enumerate(data["frames"]):
+        if tick * int(frame["best_effort_timestamp"]) != Fraction(i, 30):
+            raise ValueError("Expected 30 fps starting at zero")
+    return {k: stream[k] for k in ("width", "height", "pix_fmt")}
+
+
+def compare_arc(first, replay):
+    """Compare corresponding decoded frames. Similarity is evidence for review."""
+    info = arc_timing(first)
+    if arc_timing(replay) != info:
+        raise ValueError("Frame dimensions or pixel formats differ")
+    result = subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-xerror",
+            "-i",
+            str(first.resolve()),
+            "-i",
+            str(replay.resolve()),
+            "-filter_complex",
+            "[0:v:0][1:v:0]ssim=stats_file=-[scores]",
+            "-map",
+            "[scores]",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        timeout=90,
+        text=True,
+    )
+    scores = [float(v) for v in re.findall(r"\bAll:([-0-9.]+)", result.stdout)]
+    if result.returncode or len(scores) != 150 or not all(-1 <= v <= 1 for v in scores):
+        raise ValueError("Could not compare every frame")
+    return dict(
+        **info,
+        frames=len(scores),
+        fps=30,
+        mean_ssim=round(sum(scores) / len(scores), 6),
+        lowest_ssim=min(scores),
+        worst_frame_zero_based=scores.index(min(scores)),
+        reference_sha256=digest(first),
+        replay_sha256=digest(replay),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="op", required=True)
     sub.add_parser("probe")
+    comparison = sub.add_parser(
+        "compare-arc", help="Compare two 150-frame, 30 fps stage movies using FFmpeg"
+    )
+    comparison.add_argument("reference", type=Path)
+    comparison.add_argument("replay", type=Path)
     cache = sub.add_parser(
         "image-cache", help="Check all pinned slim image blobs in a Skopeo directory"
     )
@@ -265,6 +347,8 @@ def main():
             "--" + field, type=int if field == "seconds" else float, required=True
         )
     a = parser.parse_args()
+    if a.op == "compare-arc":
+        return compare_arc(a.reference, a.replay)
     if a.op == "image-cache":
         return image_cache(a.folder)
     if a.op == "verify-vulkan":

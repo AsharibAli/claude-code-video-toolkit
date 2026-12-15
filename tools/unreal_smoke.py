@@ -23,18 +23,32 @@ PAYLOAD = (
 )
 
 
-def bundle(dest):
-    """Package only the public probe inputs. No installed editor needed."""
+WORKER_PAYLOAD = PAYLOAD + (
+    "tools/unreal_experiment.py",
+    "tools/unreal_benchmark.py",
+    "tools/unreal_snapshot.py",
+    "tools/blender_experiment.py",
+    "tools/blender_review.py",
+    "examples/unreal-studio/restore_engine.py",
+    "examples/unreal-studio/stage_image.py",
+    "examples/unreal-studio/product.json",
+    "examples/unreal-studio/lighting.json",
+)
+
+
+def bundle(dest, *, worker=False):
+    """Only transport allowlisted toolkit files, never user projects or engines."""
+    inputs = WORKER_PAYLOAD if worker else PAYLOAD
+    sources = [studio.ROOT / name for name in inputs]
+    if any(src.resolve() != src or not src.is_file() for src in sources):
+        raise RuntimeError("Missing or linked bundle input")
     with zipfile.ZipFile(dest, "x") as archive:
-        for name in PAYLOAD:
-            source = studio.ROOT / name
-            if source.resolve() != source or not source.is_file():
-                raise RuntimeError("Missing or linked smoke input")
+        for name, source in zip(inputs, sources):
             entry = zipfile.ZipInfo(name)
             entry.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(entry, source.read_bytes())
     return {
-        "files": len(PAYLOAD),
+        "files": len(inputs),
         "bytes": dest.stat().st_size,
         "sha256": studio.digest(dest),
     }
@@ -172,6 +186,11 @@ def main():
         "--bundle", type=Path, help="Build a public test ZIP without launching"
     )
     action.add_argument("--out", type=Path, help="New private result directory")
+    action.add_argument(
+        "--worker-bundle",
+        type=Path,
+        help="Build a ZIP with Linux restore, camera and snapshot tools. Excludes FBX and engine",
+    )
     parser.add_argument(
         "--max-seconds",
         type=int,
@@ -181,7 +200,9 @@ def main():
     args = parser.parse_args()
     try:
         studio.number(args.max_seconds, 90, 1800)
-        if args.bundle:
+        if args.worker_bundle:
+            result = bundle(args.worker_bundle, worker=True)
+        elif args.bundle:
             result = bundle(args.bundle)
         else:
             result = preflight() if args.check else run(args.out, args.max_seconds)

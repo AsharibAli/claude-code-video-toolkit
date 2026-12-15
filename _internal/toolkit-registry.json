@@ -1246,7 +1246,7 @@
     },
     "unreal_smoke": {
       "path": "tools/unreal_smoke.py",
-      "description": "Check a private editor with a disposable scene, two lighting captures and verified shutdown",
+      "description": "Bundle the private worker tools or check an editor with two lighting captures and verified shutdown",
       "usage": "uv run tools/unreal_smoke.py --check",
       "status": "experimental"
     },
@@ -1258,7 +1258,7 @@
     },
     "unreal_benchmark": {
       "path": "tools/unreal_benchmark.py",
-      "description": "Check host graphics evidence, bound projected spend and compare private project manifests offline",
+      "description": "Check host graphics, bound projected spend and compare project manifests or rendered stage movies",
       "usage": "uv run tools/unreal_benchmark.py probe",
       "status": "experimental"
     },

@@ -254,6 +254,23 @@ def execute(args):
         return command(args)
 
 
+def wait_for_shutdown(root, timeout=30):
+    """The supervisor clears session.json before waiting for the editor to exit."""
+    deadline = clock() + timeout
+    while True:
+        try:
+            with lock(root / "session.lock"):
+                if (root / "session.json").exists():
+                    raise ValueError("Unexpected session record after shutdown")
+                return
+        except RuntimeError:
+            if clock() >= deadline:
+                raise RuntimeError(
+                    "Supervisor still busy. Check it before backup"
+                ) from None
+            time.sleep(0.1)
+
+
 def command(args):
     root, op = args.project.resolve(), args.op
     if op == "doctor":
@@ -274,6 +291,9 @@ def command(args):
         )
     if op == "stop":
         session(root).joinpath("stop").touch()
+        if getattr(args, "wait", False):
+            wait_for_shutdown(root)
+            return {"stop_requested": True, "lock_released": True}
         return {"stop_requested": True}
     if op == "status":
         session(root)
@@ -347,8 +367,13 @@ def main():
         "--project", type=Path, default=DEFAULT, help="Private stage directory"
     )
     sub = parser.add_subparsers(dest="op", required=True)
-    for op in ("doctor", "inspect", "save", "status", "stop", "sequence", "import"):
+    for op in ("doctor", "inspect", "save", "status", "sequence", "import"):
         sub.add_parser(op)
+    sub.add_parser("stop").add_argument(
+        "--wait",
+        action="store_true",
+        help="Wait up to 30 seconds for the supervisor to release the project lock",
+    )
     sub.add_parser(
         "render", help="Render a saved Arc through Movie Render Queue"
     ).add_argument("sequence")

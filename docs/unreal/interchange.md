@@ -1,6 +1,6 @@
 # Blender assets, Unreal stages
 
-**Observed** for a single static FBX only. See [measurements and material fixes](discoveries/metal-stage.md). Everything else here is research or a proposed acceptance test. Keep Blender and its rig as editable sources. Preserve independent engine materials and shot versions.
+**Observed** for a single static FBX only. See [Mac measurements and material fixes](discoveries/metal-stage.md) and [Linux import and replay](discoveries/speaker-leases.md). Everything else here is research or a proposed acceptance test. Keep Blender and its rig as editable sources. Preserve independent engine materials and shot versions.
 
 | Format | Intended handoff | Main risk and check |
 |---|---|---|

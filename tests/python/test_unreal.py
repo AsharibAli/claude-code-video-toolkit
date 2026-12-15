@@ -1,6 +1,7 @@
 """Offline controller tests. No Epic or provider account required."""
 
 import argparse
+import json
 from pathlib import Path
 import os
 import sys
@@ -62,6 +63,105 @@ class Studio(unittest.TestCase):
             self.assertIsNone(archive.testzip())
         with self.assertRaises(FileExistsError):
             smoke.bundle(first)
+
+    def test_worker_bundle_runs_without_checkout(self):
+        import subprocess
+        import zipfile
+
+        first = self.root / "worker.zip"
+        result = smoke.bundle(first, worker=True)
+        self.assertEqual(result, smoke.bundle(self.root / "second.zip", worker=True))
+        with zipfile.ZipFile(first) as archive:
+            self.assertEqual(len(archive.namelist()), 17)
+            self.assertTrue(
+                all(
+                    k.endswith((".py", ".uproject", ".json"))
+                    for k in archive.namelist()
+                )
+            )
+            archive.extractall(self.root)
+        for script in (
+            "examples/unreal-studio/restore_engine.py",
+            "tools/unreal_experiment.py",
+            "tools/unreal_snapshot.py",
+            "tools/unreal_smoke.py",
+        ):
+            with self.subTest(script=script):
+                result = subprocess.run(
+                    [sys.executable, "-E", script, "--help"],
+                    cwd=self.root,
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_worker_bundle_rejects_linked_source_before_writing(self):
+        link = self.root / "linked.py"
+        link.symlink_to(Path(smoke.__file__))
+        out = self.root / "worker.zip"
+        with (
+            patch.object(studio, "ROOT", self.root),
+            patch.object(smoke, "WORKER_PAYLOAD", (link.name,)),
+        ):
+            with self.assertRaises(RuntimeError):
+                smoke.bundle(out, worker=True)
+        self.assertFalse(out.exists())
+
+    def test_arc_requires_all_timestamps(self):
+        movie = self.root / "movie.mp4"
+        movie.touch()
+        stream = dict(width=960, height=540, pix_fmt="yuv420p", time_base="1/15360")
+        frames = [dict(best_effort_timestamp=i * 512) for i in range(150)]
+        with patch.object(benchmark.subprocess, "run") as probe:
+            probe.return_value = Mock(returncode=0, stderr=b"")
+            for count, last in [(149, 148), (150, 150), (150, 149)]:
+                frames[count - 1]["best_effort_timestamp"] = last * 512
+                probe.return_value.stdout = json.dumps(
+                    dict(streams=[stream], frames=frames[:count])
+                )
+                if last == 149:
+                    self.assertEqual(benchmark.arc_timing(movie)["width"], 960)
+                else:
+                    with self.assertRaises(ValueError):
+                        benchmark.arc_timing(movie)
+
+    def test_arc_compares_each_frame(self):
+        first, replay = self.root / "first", self.root / "replay"
+        first.write_bytes(b"first")
+        replay.write_bytes(b"second")
+        with (
+            patch.object(
+                benchmark, "arc_timing", return_value={"width": 960}
+            ) as timing,
+            patch.object(benchmark.subprocess, "run") as ffmpeg,
+        ):
+            result = Mock(returncode=0, stdout="All:1.0\n" * 149)
+            ffmpeg.return_value = result
+            with self.assertRaises(ValueError):
+                benchmark.compare_arc(first, replay)
+            result.stdout += "All:0.25\n"
+            score = benchmark.compare_arc(first, replay)
+            self.assertEqual(score["worst_frame_zero_based"], 149)
+            self.assertEqual(score["mean_ssim"], 0.995)
+            self.assertNotEqual(score["reference_sha256"], score["replay_sha256"])
+            timing.side_effect = [{"width": 960}, {"width": 640}]
+            with self.assertRaises(ValueError):
+                benchmark.compare_arc(first, replay)
+
+    def test_stop_waits_for_supervisor_lock(self):
+        box = self.root / "box"
+        box.mkdir()
+        with patch.object(studio, "session", return_value=box):
+            with studio.lock(self.root / "session.lock"):
+                self.assertEqual(self.cmd("stop"), {"stop_requested": True})
+                self.assertTrue((box / "stop").exists())
+                with self.assertRaisesRegex(RuntimeError, "Supervisor still busy"):
+                    studio.wait_for_shutdown(self.root, timeout=0)
+            self.assertTrue(self.cmd("stop", wait=True)["lock_released"])
+            (self.root / "session.json").touch()
+            with self.assertRaisesRegex(ValueError, "Unexpected session"):
+                studio.wait_for_shutdown(self.root)
 
     def test_smoke_preflight(self):
         with (

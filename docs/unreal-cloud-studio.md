@@ -8,7 +8,7 @@ Living specification and implementation plan, 15 December 2026. Target UE 5.9.0.
 |---|---|---|
 | Render the original product locally | [Install prerequisites and open a disposable stage](../examples/unreal-studio/README.md#start-a-private-stage) | [Mac editor results](unreal/discoveries/metal-stage.md) |
 | Check whether a host can change lighting | [Two-frame smoke command](../examples/unreal-studio/README.md#one-command-editor-check) | Compare both images and check the graphics adapter. A passing doctor only finds a build. |
-| Move a take between machines | [Save and restore](../examples/unreal-studio/README.md#restore-the-speaker-in-a-fresh-project), then [replicate](../examples/unreal-studio/README.md#copy-a-saved-take-to-private-storage) | [Real local project and synthetic cloud test](unreal/discoveries/stage-restore.md) |
+| Move a take between machines | [Save and restore](../examples/unreal-studio/README.md#restore-the-speaker-in-a-fresh-project), then [replicate](../examples/unreal-studio/README.md#copy-a-saved-take-to-private-storage) | [Blender speaker across two GPU leases](unreal/discoveries/speaker-leases.md) |
 | Evaluate a cloud editor | Read the [provider runbook](unreal/providers.md#private-deployment-runbook) and [known registry failures](unreal/discoveries/epic-images.md) before the [private staging procedure](../examples/unreal-studio/README.md#stage-the-pinned-private-editor) | [Runpod render and recovery](unreal/discoveries/linux-stage.md) passed for primitives. Budget and verify shutdown before renting anything. |
 
 ## Decision 1. Keep the editor on one machine
@@ -26,7 +26,7 @@ First prove a local round trip. Then qualify a private Linux host for graphics b
 1. Doctor identifies the editor build. An absent installation still permits offline planning and tests.
 2. On one editor PID inspect a level, change the key, check two different images, compare six views and save the choice. Restart and check scene and pixels.
 3. Export an original Blender prop, check its physical dimensions, material and orientation in the editor. Animate a camera for 150 frames at 30 fps. Inspect the clip and check it with QC.
-4. Repeat on a quoted, authorised worker. Measure time to local pixels, reconcile charges and verify termination. A Linux primitive stage passed. Measure laptop round trips and repeat with the Blender speaker.
+4. Repeat on a quoted, authorised worker. Measure time to local pixels, reconcile charges and verify termination. The Linux primitive and Blender speaker passed. Measure laptop round trips separately.
 
 ## What is ready
 
@@ -34,9 +34,9 @@ Start with the [walkthrough and rendered sheets](../examples/unreal-studio/READM
 
 | Question | Evidence and boundary |
 |---|---|
-| Can an agent drive a warm editor and see edits? | Yes on Mac and on one Linux RTX 4090. The controller inspected actors and assets, changed lights and camera parameters, captured different stills and restored a baseline on one PID. A human or multimodal agent must inspect the files. |
-| Can it use Blender assets and create a movie? | One original rigid FBX with reconstructed finishes, a Cine Camera Actor, a Level Sequence with camera cut and five seconds of Movie Render Queue footage passed local tests. No skeletal import claim. |
-| Can work survive shutdown? | Local map, sequence and JSON checkpoint survived. The [speaker snapshot](unreal/discoveries/stage-restore.md) restores saved packages into a fresh local project. A [synthetic snapshot](unreal/discoveries/stage-restore.md#replicating-across-data-centres) survived Pod deletion and a change of data centre. A fresh Linux editor on the same Pod also replayed a real snapshot. Cross-host editor replay and crash consistency remain open. |
+| Can an agent drive a warm editor and see edits? | Yes on Mac and Linux RTX 4090. The controller inspected actors and assets, changed lights and camera parameters, captured different stills and restored a baseline on one PID. A human or multimodal agent must inspect the files. |
+| Can it use Blender assets and create a movie? | One original rigid FBX with reconstructed finishes, a Cine Camera Actor, a Level Sequence with camera cut and five seconds of Movie Render Queue footage passed Mac and Linux tests. No skeletal import claim. |
+| Can work survive shutdown? | Local map, sequence and JSON checkpoint survived. The [speaker snapshot](unreal/discoveries/stage-restore.md) restores saved packages into a fresh local project. A [synthetic snapshot](unreal/discoveries/stage-restore.md#replicating-across-data-centres) survived Pod deletion and a change of data centre. A fresh Linux editor on the same Pod also replayed a real snapshot. A [speaker replay](unreal/discoveries/speaker-leases.md) after Pod deletion matched all eight actors and the original snapshot digest in a different data centre. Crash consistency remains open. |
 | Which provider, at what cost? | One [Runpod RTX 4090](unreal/discoveries/runpod-vulkan.md) returned a synthetic Vulkan image twice at $0.89 per GPU hour. The [cloud movie trial](unreal/discoveries/linux-stage.md) used about $0.28 of GPU and temporary disk at quoted rates. The SSH adapter assumes an existing supervised host. All automatic provision requests fail closed. |
 
 ### Repository baseline
@@ -56,7 +56,7 @@ Only the controller launches an installed full editor. The generated private pro
 
 ## Decision 3. Editor control and alternatives
 
-Research checked 15 December 2026 against [Epic's 5.9 release](https://www.unrealengine.com/news/unreal-engine-5-9-is-now-available?lang=en) and the installed build. Pin that exact build and plugin set for repeatability. Platform compatibility beyond the Mac remains a test, including the other bridges.
+Research checked 15 December 2026 against [Epic's 5.9 release](https://www.unrealengine.com/news/unreal-engine-5-9-is-now-available?lang=en) and the installed build. Pin that exact build and plugin set for repeatability. The product stage ran on Mac and Linux. Other bridges and Windows remain to be tested.
 
 | Interface | Use and trade-off |
 |---|---|
