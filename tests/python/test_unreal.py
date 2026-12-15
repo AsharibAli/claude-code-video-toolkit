@@ -299,6 +299,46 @@ class Studio(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "surface"):
             studio.validate(self.scene)
 
+    def test_render_checks_actual_size_and_profile(self):
+        frame = self.root / "shot_0000.png"
+        Image.new("RGB", (960, 540)).save(frame)
+        with (
+            patch.object(
+                studio, "request", return_value={"directory": str(self.root)}
+            ) as request,
+            patch.object(studio, "ARC_FRAMES", 1),
+            patch.object(studio.shutil, "which", return_value=None),
+        ):
+            with self.assertRaises(ValueError):
+                self.cmd("render", sequence="Example", profile="unknown")
+            request.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, "dimensions"):
+                self.cmd("render", sequence="Example", profile="hd")
+            self.assertEqual(request.call_args.kwargs["profile"], "hd")
+            self.assertEqual(self.cmd("render", sequence="Example")["profile"], "draft")
+            Image.new("RGB", (1920, 1080)).save(frame)
+            result = self.cmd("render", sequence="Example", profile="hd")
+            self.assertEqual((result["profile"], result["fps"]), ("hd", 30))
+            (self.root / "shot_0001.png").touch()
+            with self.assertRaisesRegex(RuntimeError, "Incomplete shot"):
+                self.cmd("render", sequence="Example", profile="hd")
+
+    def test_edit_before_editor_start(self):
+        from stage import check_edit
+
+        hd = dict(width=1920, height=1080, fps=30, first=0, stop=150)
+        cuts = [(0, "Wide"), (19, "Face"), (54, "Wide")]
+        sources = dict(Wide=hd, Face=hd)
+        check_edit("hd", cuts, sources)
+        for key, value in dict(width=960, height=540, fps=24, first=1, stop=149).items():
+            with self.assertRaises(ValueError):
+                check_edit("hd", cuts, dict(sources, Face={**hd, key: value}))
+        for invalid in ([], cuts[1:], cuts[::-1], cuts + [(150, "Wide")], [(0, "Lost")]):
+            with self.assertRaises(ValueError):
+                check_edit("hd", invalid, sources)
+        with self.assertRaises(ValueError):
+            check_edit("draft", cuts, sources)
+
     def test_closed_scene(self):
         for value in (True, float("inf"), float("nan"), -1, "secret", None):
             self.scene["Key"]["intensity"] = value

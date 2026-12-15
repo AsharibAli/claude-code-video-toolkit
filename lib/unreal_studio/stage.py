@@ -3,9 +3,29 @@
 import math
 import re
 
-# The example has one fixed shot profile shared by editor, controller and QC.
+# The example has one fixed time base shared by editor, controller and QC.
 ARC_FPS = 30
 ARC_FRAMES = 150
+RENDER_SIZES = {"draft": (960, 540), "hd": (1920, 1080)}
+
+
+def check_edit(profile, cuts, sources):
+    """Check declared full-length takes and zero-based cuts before starting UE."""
+    if profile not in RENDER_SIZES or not cuts:
+        raise ValueError("Choose a supported profile and at least one cut")
+    width, height = RENDER_SIZES[profile]
+    expected = dict(width=width, height=height, fps=ARC_FPS, first=0, stop=ARC_FRAMES)
+    previous = -1
+    for start, label in cuts:
+        if type(start) is not int or not previous < start < ARC_FRAMES:
+            raise ValueError("Expected strictly increasing cuts inside the shot")
+        if previous == -1 and start != 0:
+            raise ValueError("Start the edit at frame zero")
+        source = sources.get(label) if isinstance(label, str) else None
+        if source != expected or any(type(v) is not int for v in source.values()):
+            raise ValueError("Take dimensions, frame rate or range mismatch")
+        previous = start
+
 
 # Closed material presets for primitive sets. The second field enables emission.
 SURFACES = {

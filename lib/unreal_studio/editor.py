@@ -8,7 +8,7 @@ import re
 import traceback
 
 import unreal as ue
-from stage import ARC_FPS, ARC_FRAMES, SURFACES, validate, name
+from stage import ARC_FPS, ARC_FRAMES, RENDER_SIZES, SURFACES, validate, name
 
 root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 box = root / "Saved" / "Studio" / os.environ["STUDIO_RUN"]
@@ -245,7 +245,7 @@ def finished(executor, success):
     movie["success"] = bool(success)
 
 
-def render(token, label):
+def render(token, label, profile):
     global movie
     if not re.fullmatch("Arc_[0-9a-f]{10}", label):
         raise ValueError("Choose a generated Arc sequence")
@@ -265,7 +265,13 @@ def render(token, label):
         setting = job.get_configuration().find_or_add_setting_by_class
         output = setting(ue.MoviePipelineOutputSetting)
         output.output_directory = ue.DirectoryPath(str(dest))
-        output.output_resolution = ue.IntPoint(960, 540)
+        output.output_resolution = ue.IntPoint(*RENDER_SIZES[profile])
+        if profile == "hd":
+            aa = setting(ue.MoviePipelineAntiAliasingSetting)
+            aa.spatial_sample_count = 4
+            aa.temporal_sample_count = 1
+            aa.override_anti_aliasing = True
+            aa.anti_aliasing_method = ue.AntiAliasingMethod.AAM_NONE
         output.file_name_format = "shot_{frame_number}"
         output.zero_pad_frame_numbers = 4
         setting(ue.MoviePipelineDeferredPassBase)
@@ -284,7 +290,7 @@ def dispatch(req):
     global pending
     op = req["op"]
     if op == "render":
-        return render(req["id"], req["sequence"])
+        return render(req["id"], req["sequence"], req.get("profile", "draft"))
     if op == "sequence":
         return sequence(req["id"], req.get("degrees"), req.get("reading"))
     if op == "cast":

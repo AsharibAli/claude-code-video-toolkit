@@ -16,7 +16,7 @@ from blender_session import ROOT, lock, read, write, digest
 
 LIB = ROOT / "lib/unreal_studio"
 sys.path.insert(0, str(LIB))
-from stage import ARC_FPS, ARC_FRAMES, validate, name, number
+from stage import ARC_FPS, ARC_FRAMES, RENDER_SIZES, validate, name, number
 
 EXAMPLE = ROOT / "examples/unreal-studio"
 DEFAULT = ROOT / "scratch/unreal"
@@ -317,10 +317,23 @@ def command(args):
     if op in ("inspect", "save", "import", "cast"):
         return request(root, op)
     if op == "render":
-        result = request(root, "render", sequence=name(args.sequence), timeout=900)
+        from PIL import Image
+
+        profile = getattr(args, "profile", "draft")
+        if profile not in RENDER_SIZES:
+            raise ValueError("Unknown render profile")
+        result = request(
+            root, "render", sequence=name(args.sequence), profile=profile, timeout=900
+        )
         folder = Path(result["directory"])
-        if any(not (folder / f"shot_{i:04}.png").is_file() for i in range(ARC_FRAMES)):
+        expected = [folder / f"shot_{i:04}.png" for i in range(ARC_FRAMES)]
+        if sorted(folder.glob("shot_*.png")) != expected:
             raise RuntimeError("Incomplete shot. Inspect the render directory")
+        for path in expected:
+            with Image.open(path) as frame:
+                if frame.size != RENDER_SIZES[profile]:
+                    raise RuntimeError("Rendered frame dimensions do not match profile")
+        result.update(profile=profile, fps=ARC_FPS, frames=ARC_FRAMES)
         if shutil.which("ffmpeg"):
             clip = folder / "studio.mp4"
             subprocess.run(
@@ -401,9 +414,11 @@ def main():
         action="store_true",
         help="Wait up to 30 seconds for the supervisor to release the project lock",
     )
-    sub.add_parser(
+    render = sub.add_parser(
         "render", help="Render a saved Arc through Movie Render Queue"
-    ).add_argument("sequence")
+    )
+    render.add_argument("sequence")
+    render.add_argument("--profile", choices=RENDER_SIZES, default="draft")
     start = sub.add_parser("start", help="Run foreground editor supervisor")
     start.add_argument("--cloud", choices=["runpod", "modal", "aws", "azure", "gcp"])
     start.add_argument("--idle-timeout", type=int, default=600)

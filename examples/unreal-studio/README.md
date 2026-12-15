@@ -65,7 +65,9 @@ uv run tools/qc.py --render PATH_FROM_VIDEO_FIELD --allow-silent
 uv run tools/unreal_controller.py stop --wait
 ```
 
-Use the short Arc name preceding the dot in the sequence result. The demo keys an independent 28 to 74 degree arc on the saved Camera. It keeps the chosen lens and lighting. Rebuild the sequence after replacing its bound camera. Rendering requires an empty editor queue and writes a new 960 by 540 PNG directory. FFmpeg adds an H.264 MP4 when available. Run QC, inspect first, middle and last and check motion at speed. The optional `uv run tools/unreal_experiment.py preview --mode draft` creates a slower screenshot sequence with its own 29 mm lens. Use the queue for motion.
+Use the short Arc name preceding the dot in the sequence result. The demo keys an independent 28 to 74 degree arc on the saved Camera. It keeps the chosen lens and lighting. Rebuild the sequence after replacing its bound camera. Rendering requires an empty editor queue and writes a new PNG directory at 960 by 540 by default. FFmpeg adds an H.264 MP4 when available. Run QC, inspect first, middle and last and check motion at speed. The optional `uv run tools/unreal_experiment.py preview --mode draft` creates a slower screenshot sequence with its own 29 mm lens. Use the queue for motion.
+
+For a local HD review, append `--profile hd` to the render command. This requests native 1920 by 1080 with four spatial samples per frame. The default `--profile draft` keeps the original queue settings. Both use 150 frames at 30 fps. Restart an older editor supervisor before testing the new option. Keep the saved PNGs for colour work. The queue MP4 is a convenience preview. See [HD checks and limitations](../../docs/unreal/discoveries/hd-review.md).
 
 Wait for the first terminal to exit. Restart with the same folder and inspect before editing. Compare the saved labels, positions, arc, sidecar and new capture against the selected take. To isolate several studios, place `--project scratch/another` before the unreal_controller.py subcommand and pass the same directory to the experiment. Keep separate editor processes within machine limits.
 
