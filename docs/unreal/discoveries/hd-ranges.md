@@ -15,7 +15,7 @@ jobs = plan_ranges(cuts, starts, stop=300, before=6, after=2)
 assert jobs == {"wide": (0, 150), "detail": (86, 102), "next": (0, 150)}
 ```
 
-Cuts and setup starts are zero-based story frames at 30 fps. A setup starts where its sequence frame zero falls in the story. The --clip-start option indexes the source action, which can run on a different clock. Omit titles. Give each change of lighting, lens or performance offset its own label. The planner checks that every cut fits its 150-frame sequence before adding handles. Only the handles can be shortened at a boundary. Check the actual animation length when creating the sequence. The planner cannot inspect the source clip.
+Cuts and setup starts are zero-based story frames at 30 fps. A setup starts where its sequence frame zero falls in the story. The --clip-start option indexes the source action, which can run on a different clock. Use a continuous story timeline without gaps. Count from the first story frame after any opening title. Insert any internal titles in the edit after planning the uninterrupted action. Give each change of lighting, lens or performance offset its own label. The planner checks that every cut fits its 150-frame sequence before adding handles. Only the handles can be shortened at a boundary. Check the actual animation length when creating the sequence. The planner cannot inspect the source clip.
 
 ## Test one insert
 

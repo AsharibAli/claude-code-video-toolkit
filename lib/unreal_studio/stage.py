@@ -54,7 +54,7 @@ def plan_ranges(cuts, setup_starts, stop, before=0, after=0):
             raise ValueError("Expected increasing integer cuts before the end")
         offset = setup_starts.get(label) if isinstance(label, str) else None
         if type(offset) is not int or offset < 0:
-            raise ValueError("Each setup needs a nonnegative clip start")
+            raise ValueError("Each setup needs a nonnegative story start")
         first, last = start - offset, end - offset
         if first < 0 or last > ARC_FRAMES:
             raise ValueError("Cut extends outside the setup")
