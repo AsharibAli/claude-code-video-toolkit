@@ -2467,9 +2467,20 @@ class ClayPerson:
         ob = self.table
         corners = np.array([tuple(c) for c in ob.bound_box])
         lo, hi = corners.min(0), corners.max(0)
-        at = ob.matrix_world.inverted() @ self._hold_point(s)
-        over = (at.z - hi[2]) * ob.matrix_world.to_scale().z
-        return lo[0] < at.x < hi[0] and lo[1] < at.y < hi[1] and -0.02 < over < 0.12
+
+        def supported(point):
+            at = ob.matrix_world.inverted() @ point
+            over = (at.z - hi[2]) * ob.matrix_world.to_scale().z
+            return lo[0] < at.x < hi[0] and lo[1] < at.y < hi[1] and -0.02 < over < 0.12
+
+        if supported(self._hold_point(s)):
+            return True
+        # A flat hand can rest on the edge with its knuckles outside it.
+        if self.arm_pose == "table" and self.hand_shape_now[s] == "flat":
+            side = "L" if s > 0 else "R"
+            middle = self.rig.pose.bones.get(f"middle.b.{side}")
+            return middle is not None and supported(self.rig.matrix_world @ middle.tail)
+        return False
 
     def _stays(self, s, f, lay=None):
         """A target for _hands_path that keeps hand `s` where it is in the room on frame f, lying as it lies

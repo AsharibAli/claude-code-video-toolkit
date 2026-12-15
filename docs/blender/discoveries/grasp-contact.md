@@ -216,17 +216,53 @@ Check the returned names. The example expects five. A vertex count
 change fails the check. Reordering the same number of vertices can
 still corrupt drift.
 
+The following measurements come from ad512f9, before the seated release changed.
+
 | Scene | Ring finger inside mug body before pickup | Ring finger inside handle from pickup |
 | --- | --- | --- |
 | Kitchen example | 52.61 mm on frame 454 | 7.55 mm on frame 467 |
 | Second fitted hand | 52.73 mm on frame 43 | 7.46 mm on frame 128 |
 
 The first sample over 0.1 mm inside the mug body for the kitchen ring
-finger was on frame 367, four frames after put down. Inspect the resting
-hand and its path back to the mug before changing the final curl. The
-0.1 mm threshold here filters numerical noise for this measurement.
+finger was on frame 367, four frames after put down. Even vertices weighted
+only to the palm crossed the wall. Finger curl alone could never
+clear them. The 0.1 mm threshold filters numerical noise.
 The mug body is a capped cylinder. Depth describes the modelled solid,
 including the volume below the drink surface.
+
+In the original kitchen the ring finger was the worst
+of three crossing the mug body. The little finger reached 48.02 mm on
+frame 405 and the middle finger 29.60 mm on frame 454. The little finger
+also registered 14.08 mm on the open handle on frame 376. Near an open
+end the nearest normal can report an inward offset beyond the tube radius.
+Check the surface before interpreting that number as penetration.
+
+The largest drift was 23.66 mm on frame 504. The thumb produced that
+reading while its nearest sample was 83.39 mm from the handle. The mug
+tips during the sip. A moving reference and finger flexion can both
+change the measured offset. Diagnose slip only on a patch that should
+remain in contact.
+
+### Seated release in the kitchen
+
+When the mug occupies the hand's usual place, the hand draws back and
+rests its fingers on the near edge. The knuckles stay outside the desk.
+Checking the middle fingertip for support keeps the hand in place as the
+other arm opens the lid. On the way back to the mug the hand stays a
+radius away from the bar until the fingers start to close.
+
+On this fit the closest sampled finger was 5.60 mm from the mug body on
+frame 466. The [kitchen regression](../../../tests/fixtures/blender-contacts/kitchen_release.py)
+checks the palm and five fingers against the mug body, tabletop, lid and
+laptop base on frames 364 through 466. It also checks that the hand stays
+near the tabletop halfway through. Recheck that edge position for other
+hand sizes and set layouts.
+
+The handle still registered crossings on frames 364, 365 and 466. The
+ring finger crossed it throughout the next 57 frames. During the second
+fit's 198 sampled frames in hand the ring finger also crossed throughout,
+but the middle finger stayed at least 5.94 mm away. Check the gaps as well
+as the depths before choosing which fingers to move.
 
 For the second fit use the mug pickup and two sips from
 `test_a_mug_is_taken_by_its_handle_drunk_from_and_put_down_level` in

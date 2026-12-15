@@ -1301,6 +1301,9 @@ class BlenderCheckTests(unittest.TestCase):
             self.assertTrue(example['passed'], example)                    # the example passes outright: its
             self.assertLessEqual(example['skin']['stretch'], 4.0)          # sip is part height for the sleeve
             self.assertLessEqual(example['carried_tilt_deg'], 12.0)
+            release = ROOT / 'tests/fixtures/blender-contacts/kitchen_release.py'
+            subprocess.run([blender_render.find_blender(), '-b', '--factory-startup', '--disable-autoexec',
+                            tmp / 'film' / 'scene.blend', '--python-exit-code', '1', '-P', release], check=True)
             at_table = json.loads((tmp / 'kitchen.json').read_text())
             shut = {**at_table, 'beats': at_table['beats'] + [{'at': 'T9_claude+0.5', 'do': 'close_lid', 'by': 'mara'}]}
             (tmp / 'shut.json').write_text(json.dumps(shut))
