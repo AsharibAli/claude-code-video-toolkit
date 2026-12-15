@@ -10,6 +10,10 @@ from mathutils import Quaternion, Vector
 
 out = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
 out.mkdir(parents=True, exist_ok=True)
+stepping = "--step" in sys.argv[sys.argv.index("--") + 2 :]
+if stepping:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import step_motion
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.unit_settings.system = "METRIC"
@@ -44,6 +48,12 @@ bones = {
     "Elbow": ((22, 0, 33), "Shoulder"),
     "Wrist": ((22, 0, 17), "Elbow"),
 }
+if stepping:
+    bones["LeftArm"] = ((-22, 0, 49), "Chest")
+    bones["Pad"] = ((24, -2, 9.5), "Wrist")
+    for label, x in (("L", -10), ("R", 10)):
+        bones["Foot" + label] = ((x, 0, 0), "Anchor")
+        bones["Leg" + label] = ((x, 0, 8), "Anchor")
 parts = []
 
 
@@ -69,9 +79,12 @@ def part(bone, color, loc, size, bevel=1.5, sphere=False):
 
 
 for side in (-1, 1):
-    part("Anchor", "Graphite", (10 * side, -2, 4), (16, 22, 8), 3)
-    part("Anchor", "Lagoon", (10 * side, -2, 7), (15, 21, 6), 2)
-    part("Anchor", "Porcelain", (10 * side, 0, 17), (10, 11, 19), 3)
+    suffix = "R" if side == 1 else "L"
+    foot = "Foot" + suffix if stepping else "Anchor"
+    leg = "Leg" + suffix if stepping else "Anchor"
+    part(foot, "Graphite", (10 * side, -2, 4), (16, 22, 8), 3)
+    part(foot, "Lagoon", (10 * side, -2, 7), (15, 21, 6), 2)
+    part(leg, "Porcelain", (10 * side, 0, 17), (10, 11, 19), 3)
     part("Head", "Marigold", (24 * side, 0, 74), (7, 15, 18), 3)
     part("Eyes", "Ice", (9 * side, -15, 74), (4.5, 2, 9), 0.9)
 part("Anchor", "Graphite", (0, 0, 26), (30, 17, 9), 3)
@@ -93,6 +106,8 @@ part("Head", "Marigold", (13, 0, 101), (7, 7, 7), sphere=True)
 part("Smile", "Marigold", (0, -15, 67), (8, 1.8, 1.7), 0.7)
 for side in (-1, 1):
     arm, elbow, hand = ("Shoulder", "Elbow", "Wrist") if side == 1 else ("Chest",) * 3
+    if stepping and side == -1:
+        arm = elbow = hand = "LeftArm"
     x = side * 22
     part(arm, "Marigold", (x, 0, 49), (11, 12, 11), sphere=True)
     part(arm, "Porcelain", (x, 0, 41), (7, 8, 14), 2)
@@ -141,24 +156,40 @@ for i in range(301):
     frame = min(i, 299)
     scene.frame_set(i + 1)
     t = frame % 150
-    # Match the cue and initial glance. Delay only the response.
-    beat = t - (20 if frame >= 150 else 0)
-    look = ease(16, 32, t) - ease(100, 125, t)
-    lift = ease(31, 53, beat) - ease(90, 116, beat)
-    wave = math.sin((beat - 53) * math.pi / 12) * (
-        ease(50, 56, beat) - ease(87, 92, beat)
-    )
-    blink = ease(20, 23, t) - ease(23, 27, t)
-    pose("Anchor", (0, 0, 1), 0)
-    pose("Chest", (0, 0, 1), 7 * look)
-    pose("Head", (0, 0, 1), 19 * look)
-    pose("Shoulder", (0, 1, 0), -66 * lift)
-    pose("Elbow", (0, 1, 0), -104 * lift + 19 * wave)
-    pose("Wrist", (0, 1, 0), 10 * wave)
-    pose("Eyes", (0, 0, 1), 0, (1, 1 - 0.88 * blink, 1))
-    pose("Smile", (0, 0, 1), 0, (1 - 0.65 * lift, 1 + 1.6 * lift, 1))
+    if stepping:
+        step_motion.animate(rig, t, 12 if frame >= 150 else 0, pose)
+    else:
+        # Match the cue and initial glance. Delay only the response.
+        beat = t - (20 if frame >= 150 else 0)
+        look = ease(16, 32, t) - ease(100, 125, t)
+        lift = ease(31, 53, beat) - ease(90, 116, beat)
+        wave = math.sin((beat - 53) * math.pi / 12) * (
+            ease(50, 56, beat) - ease(87, 92, beat)
+        )
+        blink = ease(20, 23, t) - ease(23, 27, t)
+        pose("Anchor", (0, 0, 1), 0)
+        pose("Chest", (0, 0, 1), 7 * look)
+        pose("Head", (0, 0, 1), 19 * look)
+        pose("Shoulder", (0, 1, 0), -66 * lift)
+        pose("Elbow", (0, 1, 0), -104 * lift + 19 * wave)
+        pose("Wrist", (0, 1, 0), 10 * wave)
+        pose("Eyes", (0, 0, 1), 0, (1, 1 - 0.88 * blink, 1))
+        pose("Smile", (0, 0, 1), 0, (1 - 0.65 * lift, 1 + 1.6 * lift, 1))
     bpy.context.view_layer.update()
-    samples.append({k: list(b.head) for k, b in rig.pose.bones.items()})
+    sample = {k: list(b.head) for k, b in rig.pose.bones.items()}
+    if stepping:
+        wrist = rig.pose.bones["Wrist"]
+        transform = wrist.matrix @ wrist.bone.matrix_local.inverted()
+        if not i:
+            index = mesh.vertex_groups["Wrist"].index
+            hand = [
+                v.co.copy()
+                for v in mesh.data.vertices
+                if any(g.group == index for g in v.groups)
+            ]
+        point = max((transform @ v for v in hand), key=lambda p: p.x)
+        sample["Furthest"] = list(point)
+    samples.append(sample)
 scene.frame_set(1)
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.fbx(
