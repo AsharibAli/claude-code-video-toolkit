@@ -60,29 +60,75 @@ def relative_drift(prop_matrix, current, anchor):
     return (current - prop_matrix @ anchor).length
 
 
-def grip_samples(context, handle, fingers, frames, *, contact_start, contact_end):
+class _FingerPatch:
+    """Indices on one fitted mesh, fixed before animation is sampled."""
+
+    def __init__(self, body, indices):
+        self.body = body
+        self.indices = indices
+        self.count = len(body.data.vertices)
+
+    def points(self, graph):
+        evaluated = self.body.evaluated_get(graph)
+        vertices = evaluated.data.vertices
+        if len(vertices) != self.count:
+            raise ValueError(f"{self.body.name} changed vertex count during evaluation")
+        matrix = evaluated.matrix_world
+        return [matrix @ vertices[i].co for i in self.indices]
+
+
+def fitted_fingers(body, side):
+    """Group vertices by strongest weight on a toolkit fitted hand.
+
+    Both segments of each finger form one patch. Exclude vertices dominated
+    by the palm or another bone. Requires stable vertex order after evaluation.
+    """
+    if side not in ("left", "right"):
+        raise ValueError("Expected anatomical left or right")
+    suffix = "L" if side == "left" else "R"
+    patches = {name: [] for name in ("thumb", "index", "middle", "ring", "little")}
+    names = {f"{name}.{part}.{suffix}": name for name in patches for part in "ab"}
+    groups = {g.index: names[g.name] for g in body.vertex_groups if g.name in names}
+    for vertex in body.data.vertices:
+        dominant = max(vertex.groups, key=lambda g: g.weight, default=None)
+        if dominant and dominant.weight > 0 and dominant.group in groups:
+            patches[groups[dominant.group]].append(vertex.index)
+    if not any(patches.values()):
+        raise ValueError(f"No weighted {side} fingers on {body.name}")
+    return {name: _FingerPatch(body, ids) for name, ids in patches.items() if ids}
+
+
+def grip_samples(context, handle, fingers, frames, *, contact_start=None, contact_end=None):
     """Yield per-finger measurements for ordered (frame, phase) pairs in Blender.
 
-    Map finger names to mesh objects with stable evaluated vertex order. Include
-    the first contact frame. Drift tracks the largest vertex displacement in
+    Pass fitted_fingers(body, side) or a map of names to finger objects. Include
+    the first contact frame or omit both limits for an unlocked approach.
+    Drift tracks the largest vertex displacement in
     the rigid handle's frame during the inclusive locked interval. The scene
     stays on the sampled frame so callers can inspect the camera or wrist.
     """
-    if contact_start > contact_end:
+    if (contact_start is None) != (contact_end is None):
+        raise ValueError("Provide both contact limits or neither")
+    if contact_start is not None and contact_start > contact_end:
         raise ValueError("Contact ends before it starts")
     anchors = {}
     for frame, phase in frames:
         context.scene.frame_set(frame)
         graph = context.evaluated_depsgraph_get()
-        surface = Surface(handle, graph)
         matrix = handle.evaluated_get(graph).matrix_world
+        if matrix.to_3x3().determinant() == 0:
+            raise ValueError(f"{handle.name} has a singular transform at frame {frame}")
+        surface = Surface(handle, graph)
         if frame == contact_start:
             inverse = matrix.inverted()
         for name, finger in fingers.items():
-            points, _ = geometry(finger, graph)
+            if isinstance(finger, _FingerPatch):
+                points = finger.points(graph)
+            else:
+                points, _ = geometry(finger, graph)
             distances = surface.measure(points)
             drift = None
-            if contact_start <= frame <= contact_end:
+            if contact_start is not None and contact_start <= frame <= contact_end:
                 if frame == contact_start:
                     anchors[name] = [inverse @ point for point in points]
                 if name not in anchors:

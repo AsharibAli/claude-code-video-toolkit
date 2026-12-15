@@ -377,6 +377,11 @@ Set a tolerance from pad size. Check depth on every frame, then gap and
 drift only during intended contact. Inspect the named finger and adjacent
 frames from the render camera. Repeat the correction at a second hand size.
 
+For one skinned body, use [fitted_fingers](../../../docs/blender/discoveries/grasp-contact.md#fingers-on-a-single-fitted-mesh)
+with the anatomical side. Measure the mug body and handle before pickup,
+then switch to the carried copy. Anchor drift only after the grip closes.
+Check for gaps as well as penetration on a second fit.
+
 A wrist can twist while its centre stays still. For a fitted rig, run
 [joint_motion](../../../docs/blender/discoveries/joint-motion.md) on the
 child bones over one continuous action. Check bend and angular speed

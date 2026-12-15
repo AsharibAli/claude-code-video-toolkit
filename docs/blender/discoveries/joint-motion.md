@@ -76,3 +76,8 @@ The laptop hides most of the wrist in the closeup on frames 478 to 480.
 At frame 495 both eyes and the cup still read with the studio example's
 Later settings. The cup sits slightly lower. Older benchmark images use
 the original timing.
+
+The timing decision used the change in speed across frames 478 through
+480 and the end of the lift. No absolute speed limit was set for this
+action. The peak on frame 516 is a measurement for comparison. Inspect
+frame 495 too, since the mid shot still can hide the cup behind the laptop.

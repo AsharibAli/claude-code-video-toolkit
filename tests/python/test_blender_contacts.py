@@ -8,6 +8,67 @@ from pathlib import Path
 
 @unittest.skipUnless(shutil.which("blender"), "Blender required")
 class ContactTest(unittest.TestCase):
+    def test_fitted_fingers(self):
+        self.run_blender("""
+import bpy
+import sys
+import unittest
+sys.path.insert(0, "lib/blender")
+from contacts import fitted_fingers, grip_samples
+
+case = unittest.TestCase()
+handle = bpy.data.objects["Cube"]
+mesh = bpy.data.meshes.new("Skin")
+mesh.from_pydata([(1, 0, 0), (1.1, 0, 0), (0, 0, 0), (-.8, 0, 0), (0, 0, 0)], [], [])
+body = bpy.data.objects.new("Hands", mesh)
+bpy.context.scene.collection.objects.link(body)
+body.parent = handle
+body.vertex_groups.new(name="ring.a.L").add([0, 2], .4, "REPLACE")
+body.vertex_groups.new(name="ring.b.L").add([1], 1, "REPLACE")
+body.vertex_groups.new(name="hand.L").add([2], .6, "REPLACE")
+body.vertex_groups.new(name="ring.a.R").add([3], 1, "REPLACE")
+body.vertex_groups.new(name="thumb.a.L").add([4], 0, "REPLACE")
+body.shape_key_add(name="Basis")
+curl = body.shape_key_add(name="Curl")
+curl.data[1].co.x = .7
+for f, value in enumerate((0, 0, 1, 0), 1):
+    handle.location.z = f
+    handle.keyframe_insert("location", frame=f)
+    curl.value = value
+    curl.keyframe_insert("value", frame=f)
+
+left = fitted_fingers(body, "left")
+case.assertEqual(list(left), ["ring"])
+frames = [(1, "approach"), (2, "closure"), (3, "hold"), (4, "release")]
+def sample(pads, **limits):
+    return list(grip_samples(bpy.context, handle, pads, frames, **limits))
+
+rows = sample(left, contact_start=2, contact_end=3)
+case.assertIsNone(rows[0]["drift"])
+case.assertAlmostEqual(rows[1]["depth"], 0)
+case.assertAlmostEqual(rows[1]["gap"], 0)
+case.assertAlmostEqual(rows[2]["depth"], .3, places=5)
+case.assertAlmostEqual(rows[2]["drift"], .4, places=5)
+case.assertIsNone(rows[3]["drift"])
+for row in sample(fitted_fingers(body, "right")):
+    case.assertAlmostEqual(row["depth"], .2, places=5)
+    case.assertIsNone(row["drift"])
+with case.assertRaisesRegex(ValueError, "both contact"):
+    sample(left, contact_start=2)
+with case.assertRaisesRegex(ValueError, "No weighted"):
+    fitted_fingers(handle, "left")
+with case.assertRaisesRegex(ValueError, "anatomical"):
+    fitted_fingers(body, "L")
+handle.scale = (0, 0, 0)
+with case.assertRaisesRegex(ValueError, "Cube.*frame 1"):
+    sample(left)
+handle.scale = (1, 1, 1)
+body.modifiers.new("Double", "ARRAY").count = 2
+with case.assertRaisesRegex(ValueError, "vertex count"):
+    sample(left)
+print("contact checks passed")
+""")
+
     def test_flared_grip(self):
         fixture = Path(__file__).resolve().parents[1] / "fixtures/blender-contacts/flared_grip.py"
         self.run_blender(fixture.read_text(encoding="utf-8"))

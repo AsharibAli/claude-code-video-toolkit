@@ -23,6 +23,12 @@ uv run examples/blender-studio/benchmark.py scratch/studio-kitchen/out/scene.ble
 
 It creates its own session, runs both sheets, replays the pick, checks the changed pixels and restored image, then shuts down. Its elapsed time includes startup and shutdown. It excludes fitting and check.
 
+## Check the hand before the sip
+
+Use the [fitted finger check](../../docs/blender/discoveries/grasp-contact.md#fingers-on-a-single-fitted-mesh)
+on the saved kitchen scene. It measures each finger against the mug and
+handle from the release on the table through the next lift and sip.
+
 ## Direct the session yourself
 
 Leave the start terminal open. Wait for ready. In a second terminal run the following. The first request on a fresh process measures a cold frame. The next 17 measure repeated edits.
