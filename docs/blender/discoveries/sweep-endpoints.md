@@ -58,3 +58,27 @@ print("Five rings retained their radii, including both flat rims.")
 This checks local frame collapse. It does not prevent twist across sharp turns,
 close a loop or detect intersections between neighbouring rings. Check the
 mesh before subdivision and inspect the silhouette again after smoothing.
+
+## When the radius comes from NumPy
+
+A ring can fail before the mesh exists. On Blender 5.3.0 for macOS,
+`np.interp` returned a NumPy scalar. Putting it on the left in
+`radius * axis` produced an array. Adding that array to a mathutils centre
+raised `AttributeError: Vector addition: (Vector + numpy.ndarray) invalid type for this operation`.
+A single NumPy float32 radius had the same effect.
+
+Convert the interpolated radius to a Python float before constructing the
+offset. This example runs in Blender's text editor without changing the scene.
+
+```python
+import numpy as np
+from mathutils import Vector
+
+centre = Vector((1, 2, 3))
+axis = Vector((1, 0, 0))
+radius = np.interp(0.5, [0, 1], [1, 2])
+for value in (radius, np.float32(radius)):
+    point = centre + float(value) * axis
+    assert isinstance(point, Vector)
+    assert (point - Vector((2.5, 2, 3))).length < 1e-6
+```
