@@ -15,6 +15,9 @@ stepping = "--step" in options
 focus = "--focus" in options
 if focus and not stepping:
     raise ValueError("Use --focus with --step")
+listen = "--listen" in options
+if listen and (not focus or "--cues" in options):
+    raise ValueError("Use --listen with --step --focus and no speech cues")
 speech = None
 if "--cues" in options and not stepping:
     raise ValueError("Use --cues with --step")
@@ -24,6 +27,9 @@ if stepping:
 
     if focus:
         import focus_motion
+
+    if listen:
+        import listening
 
     if "--cues" in options:
         import step_speech
@@ -81,6 +87,10 @@ if focus:
         bones["Sight" + side] = ((x, -25, 74), "Eye" + side)
     for axis, point in zip("XYZ", ((32, 0, 17), (22, 10, 17), (22, 0, 27))):
         bones["Palm" + axis] = (point, "Wrist")
+if listen:
+    del bones["Smile"]
+    for j in range(7):
+        bones["Bit" + str(j)] = (((j - 3) * 1.85, -15, 66), "Head")
 parts = []
 
 
@@ -136,7 +146,12 @@ part("Head", "Porcelain", (0, 0, 74), (47, 26, 32), 7)
 part("Head", "Graphite", (0, -11, 74), (40, 7, 23), 3.4)
 part("Head", "Graphite", (13, 0, 94), (2, 2, 12), 0.6)
 part("Head", "Marigold", (13, 0, 101), (7, 7, 7), sphere=True)
-part("Smile", "Marigold", (0, -15, 67), (8, 1.8, 1.7), 0.7)
+if listen:
+    for j in range(7):
+        bit = "Bit" + str(j)
+        part(bit, "Marigold", bones[bit][0], (1.8, 1.8, 1.8), 0.45)
+else:
+    part("Smile", "Marigold", (0, -15, 67), (8, 1.8, 1.7), 0.7)
 for side in (-1, 1):
     arm, elbow, hand = ("Shoulder", "Elbow", "Wrist") if side == 1 else ("Chest",) * 3
     if stepping and side == -1:
@@ -191,7 +206,9 @@ for i in range(301):
     frame = min(i, 299)
     scene.frame_set(i + 1)
     t = frame % 150
-    if stepping:
+    if listen:
+        listening.direct(rig, t, frame >= 150, pose)
+    elif stepping:
         step_motion.animate(
             rig,
             t,
@@ -263,6 +280,8 @@ source = dict(colors=palette, samples=samples)
 if focus:
     stage = json.loads(Path(__file__).with_name("step.json").read_text())
     stage["Camera"].update(position=focus_motion.CAMERA, target=[0, 54, 51], lens=30)
+    if listen:
+        stage = listening.stage(stage)
     (out / "set.json").write_text(json.dumps(stage, indent=2))
     source["wrist_vertices"] = [list(v - Vector(bones["Wrist"][0])) for v in hand]
 (out / "source.json").write_text(json.dumps(source))
