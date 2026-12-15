@@ -31,7 +31,7 @@ is required. Reruns overwrite outputs via temporary files and `os.replace`; `--d
 - **Pick the mode by content.** `blur` (default) fits the whole frame over a blurred copy, so
   nothing is cut: right for slides and screen recordings. `crop` fills the frame by cutting the
   sides: right for talking heads and single-subject shots; `--focus 0-1` (or `@FOCUS` per
-  segment) picks what to keep. `pad` is `blur` over a solid colour (`--brand` uses `bgDark`).
+  segment) picks what to keep. `pad` is `blur` over a solid colour (`--brand` uses `bgDark`, for the subtitle plates as well).
 - **A subject that crosses the frame.** Try `--mode track` first: it follows a face that is in frame when the
   segment starts. When the thing to keep is not the face (a mug set down, a laptop lid), or the subject walks in
   after the start, give the segment several focus values and the crop moves through them, evenly spaced in time:
@@ -64,7 +64,9 @@ is required. Reruns overwrite outputs via temporary files and `os.replace`; `--d
   height above the bottom edge, clear of the app's own caption and buttons; `--subtitle-bottom`
   moves them. `--subtitle-font` takes a TTF or OTF file (a bold system sans by default, which has Latin, Greek
   and Cyrillic: name a font for any other script or for emoji, or they come out as empty boxes), and
-  `--subtitle-color` and `--subtitle-plate` take the brand's colours. The logo goes over the
+  `--brand name` sets the plate in the brand's `bgDark`, the colour pad mode takes, with white text, or the
+  brand's `textDark` where the ground is light. `--subtitle-color` and `--subtitle-plate` set either by hand
+  and win over the brand; text that is hard to read on its plate (under 3 to 1) is warned about. The logo goes over the
   plates. This is drawn with Pillow and laid on as one input, so it needs neither the `subtitles`
   nor the `ass` filter, which many ffmpeg builds leave out. For karaoke captions inside a Remotion
   video, see `docs/captions.md` instead.

@@ -205,15 +205,44 @@ def subtitle_bottom(args, fmt: str) -> int:
     return round(FORMATS[fmt][1] * (.2 if fmt == "9:16" else .08))
 
 
-def brand_pad_color(brand: str) -> str:
+def brand_colors(brand: str) -> tuple[Path, dict]:
     path = Path(__file__).resolve().parent.parent / "brands" / brand / "brand.json"
     if not path.exists():
         raise ValueError(f"brand not found: {path}")
-    colors = json.loads(path.read_text(encoding="utf-8")).get("colors", {})
+    return path, json.loads(path.read_text(encoding="utf-8")).get("colors", {})
+
+
+def brand_pad_color(brand: str) -> str:
+    path, colors = brand_colors(brand)
     for key in ("bgDark", "background", "primary"):
         if isinstance(colors.get(key), str) and colors[key].startswith("#"):
             return parse_hex(colors[key])
     raise ValueError(f"{path} has no hex bgDark/background/primary colour")
+
+
+def contrast(one: str, other: str) -> float:
+    """WCAG contrast ratio of two 0xRRGGBB colours, from 1 (the same) to 21 (black on white)."""
+    def luminance(colour: str) -> float:
+        parts = [c / 255 for c in rgb(colour)]
+        r, g, b = (c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in parts)
+        return .2126 * r + .7152 * g + .0722 * b
+    light, dark = sorted((luminance(one), luminance(other)), reverse=True)
+    return (light + .05) / (dark + .05)
+
+
+def brand_subtitle_colors(brand: str, plate: str | None = None) -> tuple[str, str]:
+    """Text and plate for a brand's subtitles: the plate is the colour pad mode takes,
+    unless one is given, and the text is white or the brand's textDark, whichever reads
+    better on that plate."""
+    plate = plate or brand_pad_color(brand)
+    choices = ["0xFFFFFF"]
+    dark = brand_colors(brand)[1].get("textDark")
+    if isinstance(dark, str) and dark.startswith("#"):
+        try:
+            choices.append(parse_hex(dark))
+        except ValueError:
+            pass
+    return max(choices, key=lambda colour: contrast(colour, plate)), plate
 
 
 def probe(path: Path) -> Source:
@@ -465,7 +494,8 @@ Platforms (default format, short-form length limit):
     cut.add_argument("--start", type=arg_type(parse_time), help="Keep from this time")
     parser.add_argument("--end", type=arg_type(parse_time), help="Keep until this time (with --start, or alone)")
     parser.add_argument("--pad-color", type=arg_type(parse_hex), help="pad mode background, #RRGGBB (default black)")
-    parser.add_argument("--brand", help="pad mode: use brands/<name>/brand.json bgDark as the background")
+    parser.add_argument("--brand", help="Take colours from brands/<name>/brand.json: bgDark as the pad mode "
+                                        "background and, with --subtitles, as the plate behind each line")
     parser.add_argument("--overlay", help="PNG laid over the whole frame (scaled to it), e.g. a branded frame")
     parser.add_argument("--logo", help="PNG with transparency set in one corner of every output, e.g. a channel mark")
     parser.add_argument("--logo-corner", choices=sorted(CORNERS), default="top-right",
@@ -488,10 +518,10 @@ Platforms (default format, short-form length limit):
                         help="Distance of the lowest plate from the bottom edge, in output pixels "
                              "(default a fifth of the height in 9:16, clear of the app's own caption, else 8%%)")
     parser.add_argument("--subtitle-font", help="TTF or OTF file for the subtitles (default: a bold system sans)")
-    parser.add_argument("--subtitle-color", type=arg_type(parse_hex), default="#FFFFFF",
-                        help="Subtitle text colour, #RRGGBB (default white)")
-    parser.add_argument("--subtitle-plate", type=arg_type(parse_hex), default="#101014",
-                        help="Colour of the plate behind each line, #RRGGBB (default near-black)")
+    parser.add_argument("--subtitle-color", type=arg_type(parse_hex),
+                        help="Subtitle text colour, #RRGGBB (default white, or what reads best on a --brand plate)")
+    parser.add_argument("--subtitle-plate", type=arg_type(parse_hex),
+                        help="Colour of the plate behind each line, #RRGGBB (default near-black, or the --brand's bgDark)")
     parser.add_argument("--crf", type=int, default=18, help="x264 quality, lower is better (default 18)")
     parser.add_argument("--preset", default="medium", help="x264 preset (default medium)")
     parser.add_argument("--dry-run", action="store_true", help="Print the ffmpeg commands without running them")
@@ -537,9 +567,14 @@ Platforms (default format, short-form length limit):
             parser.error("pass --brand or --pad-color, not both")
         try:
             args.pad_color = brand_pad_color(args.brand)
+            # A colour given by hand stays; the brand fills in what is left
+            text, args.subtitle_plate = brand_subtitle_colors(args.brand, args.subtitle_plate)
+            args.subtitle_color = args.subtitle_color or text
         except ValueError as e:
             parser.error(str(e))
     args.pad_color = args.pad_color or "0x000000"
+    args.subtitle_color = args.subtitle_color or "0xFFFFFF"
+    args.subtitle_plate = args.subtitle_plate or "0x101014"
     if not args.format:
         args.format = [PLATFORMS[args.platform][0] if args.platform else "9:16"]
     args.format = list(dict.fromkeys(args.format))
@@ -633,6 +668,10 @@ def main(argv=None) -> int:
     if args.logo and args.logo_height + 2 * args.logo_inset > min(FORMATS[f][1] for f in args.format):
         warnings.append(f"a {args.logo_height}px logo inset {args.logo_inset}px reaches past the middle "
                         f"of the frame; lower --logo-height or --logo-inset")
+    if args.subtitles and contrast(args.subtitle_color, args.subtitle_plate) < 3:
+        warnings.append(f"the subtitle text #{args.subtitle_color[2:]} is hard to read on the plate "
+                        f"#{args.subtitle_plate[2:]} (contrast {contrast(args.subtitle_color, args.subtitle_plate):.1f} "
+                        f"to 1); --subtitle-color or --subtitle-plate changes one of them")
     if args.subtitles and not args.subtitle_cues:
         warnings.append("no subtitle is burned in: no cue of the file falls inside the cut")
     if args.mode in ("blur", "pad") and args.zoom == 1.0:
@@ -675,7 +714,8 @@ def main(argv=None) -> int:
                               "windows": [[round(a, 3), round(b, 3)]
                                           for a, b in logo_windows(args.logo_window, duration)]}
         if args.subtitles:
-            result["subtitles"] = {"file": args.subtitles, "cues": len(args.subtitle_cues),
+            result["subtitles"] = {"file": args.subtitles, "color": "#" + args.subtitle_color[2:],
+                                   "plate": "#" + args.subtitle_plate[2:], "cues": len(args.subtitle_cues),
                                    "outside": outside, "bottom": subtitle_bottom(args, fmt)}
         if args.dry_run:
             result["command"] = cmd

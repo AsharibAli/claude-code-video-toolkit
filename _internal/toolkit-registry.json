@@ -478,10 +478,10 @@
         "track-smoothing": "Smoothing factor .001-1, default .2",
         "max-pan-speed": "Maximum source pixels per second, default 600",
         "logo": "PNG with transparency set in one corner of every output, laid on last, over --overlay as well: --logo-corner (top-right by default), --logo-height and --logo-inset in output pixels, --logo-fade; --logo-window START-END, repeatable, limits it to part of the finished cut-down rather than the source",
-        "subtitles": "SRT or VTT of the source video burned in, each line on a rounded plate (Pillow, no subtitles or ass filter needed); cue times are the source's and follow the cuts; --subtitle-size (48 output pixels), --subtitle-bottom, --subtitle-font, --subtitle-color, --subtitle-plate"
+        "subtitles": "SRT or VTT of the source video burned in, each line on a rounded plate (Pillow, no subtitles or ass filter needed); cue times are the source's and follow the cuts; --subtitle-size (48 output pixels), --subtitle-bottom, --subtitle-font; --brand sets the plate in the brand's bgDark with text that reads on it, --subtitle-color and --subtitle-plate set either by hand"
       },
       "created": "2026-10-12",
-      "updated": "2026-12-11"
+      "updated": "2026-12-15"
     },
     "highlights": {
       "path": "tools/highlights.py",
