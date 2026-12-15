@@ -138,9 +138,19 @@ def verify(example, folder):
         raise ValueError("Events changed")
     report = compare_frames(example, a["frames"], read(live / "samples.json"), read(rebuilt / "samples.json"))
     center = WINDOWS[example][0]
-    report["rgb"] = {f: pixels(live / f"{f}.png", rebuilt / f"{f}.png") for f in range(center - 1, center + 2)}
+    selected = range(center - 1, center + 2)
+    report["rgb"] = {f: pixels(live / f"{f}.png", rebuilt / f"{f}.png") for f in selected}
+    checks = list(report["rgb"].values())
+    if example == "kitchen":
+        # Measure the two sources of variation independently. Keep the direct
+        # comparison as a separate limit on outliers and the affected area.
+        checks = []
+        for label, source in [("relative_to_absolute", live), ("absolute_to_rebuilt", rebuilt)]:
+            report[label] = {f: pixels(live / f"absolute-{f}.png", source / f"{f}.png") for f in selected}
+            checks.extend(report[label].values())
     (folder / "comparison.json").write_text(json.dumps(report, indent=2))
-    if any(row["peak"] > 32 or row["mean"] > .02 for row in report["rgb"].values()):
+    if (any(row["peak"] > 32 or row["mean"] > .02 for row in checks)
+            or any(row["peak"] > 32 or row["pixels_over_one"] > 230 for row in report["rgb"].values())):
         raise ValueError("Inspect the selected images. RGB differences exceeded the example limits")
     return report
 

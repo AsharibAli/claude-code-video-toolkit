@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -49,6 +50,16 @@ def main():
     (out / "samples.json").write_text(json.dumps(frames, allow_nan=False))
     for frame in selected:
         render(scene, dict(frame=frame, mode="inspect", edits=edits, seed=17), False, out / f"{frame}.png")
+    if kitchen and edits:
+        # Isolate a relative versus absolute rotation on the same fitted mesh.
+        # These keys exist only in this process, after the live images are saved.
+        for frame in selected:
+            scene.frame_set(frame)
+            actor = scene.objects[neck]
+            actor.rotation_euler.x = math.radians(2)
+            actor.keyframe_insert("rotation_euler", frame=frame)
+        for frame in selected:
+            render(scene, dict(frame=frame, mode="inspect", edits={}, seed=17), False, out / f"absolute-{frame}.png")
 
 
 if __name__ == "__main__":

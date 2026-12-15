@@ -74,3 +74,30 @@ class ReplayTest(unittest.TestCase):
             (d / "checks.json").write_text(json.dumps(checks))
             with self.assertRaisesRegex(ValueError, "timing"):
                 replay.verify("desk", folder)
+
+    def test_kitchen_separates_pose_from_rebuild(self):
+        checks = dict(passed=True, frames=662, fps=24, duration=27.6, shots=[])
+        sample = dict(cam="cam", lens=48, camera=[0], neck=[0], fingers=[[0, 0, 0]], handle=[0], depth=0)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for d in (folder / "live", folder / "rebuilt"):
+                d.mkdir()
+                (d / "checks.json").write_text(json.dumps(checks))
+                (d / "events.json").write_text("[]")
+                (d / "samples.json").write_text(json.dumps({f: sample for f in range(1, 663)}))
+                for f in range(494, 497):
+                    Image.new("RGB", (640, 360)).save(d / f"{f}.png")
+                    Image.new("RGB", (640, 360)).save(folder / "live" / f"absolute-{f}.png")
+            replay.verify("kitchen", folder)
+            # A bad control must fail even with identical live and rebuilt images.
+            control = folder / "live/absolute-495.png"
+            Image.new("RGB", (640, 360), (1, 1, 1)).save(control)
+            with self.assertRaisesRegex(ValueError, "RGB"):
+                replay.verify("kitchen", folder)
+            Image.new("RGB", (640, 360)).save(control)
+            # Low mean and low peak, but too many pixels differ by two levels.
+            diffuse = Image.new("RGB", (640, 360))
+            diffuse.paste((2, 0, 0), (0, 0, 231, 1))
+            diffuse.save(folder / "rebuilt/496.png")
+            with self.assertRaisesRegex(ValueError, "RGB"):
+                replay.verify("kitchen", folder)
