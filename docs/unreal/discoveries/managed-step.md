@@ -44,3 +44,5 @@ Both regions must score above 0.5 at zero and beat every other tested shift. The
 ### Negative controls
 
 The Mac trial used the two reviewed step renders and FFmpeg libx264 at CRF 20 for modified copies. A contrast change to 0.87 with brightness 0.02 kept both regions aligned at zero with scores above 0.994. Swapping the two movies failed the hand comparison. Dropping frame zero and repeating the last frame gave a best shift of plus one. Repeating frame zero and dropping the last gave minus one. Holding the first frame throughout failed both regions. All controls retained the full duration. These are local perturbations. Cross-host agreement still requires actual worker movies.
+
+Use the [face and eye-line check](step-face.md) for the blink, projected eye positions and expression on each reading.
