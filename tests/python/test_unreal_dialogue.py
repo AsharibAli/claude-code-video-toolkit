@@ -63,6 +63,9 @@ class Dialogue(unittest.TestCase):
             ]
             + [dict(media_type="video", pts=i * 3000) for i in range(2)],
         )
+        data["frames"].insert(1, {})
+        timing(data, 2)
+        data["frames"].pop(1)
         timing(data, 2)
         for f in data["frames"]:
             f["pts"] += 1

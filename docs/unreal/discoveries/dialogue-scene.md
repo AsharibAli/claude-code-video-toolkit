@@ -22,3 +22,7 @@ uv run examples/unreal-studio/check_dialogue.py cut.mp4 300 \
 The check requires one 30 fps picture track and one 48 kHz audio track with consecutive decoded timestamps from zero and matching stream durations. It compares mono waveforms at complete reference positions within three frames of each cue. The strongest normalised match must reach 0.70 and fall within 80 samples of the expected start. Those are local tolerances for clear dialogue. Repeated sounds can give ambiguous results. Pitch changes, time stretching and heavy effects can break the match.
 
 In a local AAC test encode, ten dry lines matched at zero sample offset with correlations above 0.97. Moving each expected cue one frame early and late failed all twenty controls. This checks sound placement against the cue sheet. Review the picture separately for gaze, speech motion and how the pauses feel at normal speed.
+
+## Optional subtitles
+
+Adding a mov_text track to the HD delivery exposed a difference from the audio test encode. FFprobe returned subtitle records without a frame media type. Indexing the missing field stopped the check before it reached the voice matches. Skip unrelated records and still require complete audio and picture timelines. Run the check on the final mux, including optional subtitles.
