@@ -1,0 +1,191 @@
+"""Offline cost bounds, host graphics evidence and incremental project manifests."""
+
+import argparse
+import json
+import re
+import platform
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+
+from unreal import DEFAULT, digest, read, number
+
+
+def manifest(root, previous):
+    if not (root / "Stage.uproject").is_file() or not isinstance(previous, dict):
+        raise ValueError(
+            "Choose a prepared Stage project and a valid previous manifest"
+        )
+    files = {}
+    for part in [
+        "Content",
+        "Config",
+        "Plugins",
+        "Source",
+        "Stage.uproject",
+        "Product.fbx",
+        "stage-state.json",
+        "checkpoints",
+    ]:
+        base = root / part
+        if base.is_symlink():
+            raise ValueError("No linked asset roots")
+        for path in [base] if base.is_file() else base.rglob("*"):
+            if path.is_symlink():
+                raise ValueError("No symlinks inside project inputs")
+            if path.is_file() and not set(path.relative_to(root).parts).intersection(
+                {"__pycache__", "Intermediate", "Binaries"}
+            ):
+                files[path.relative_to(root).as_posix()] = dict(
+                    sha256=digest(path), bytes=path.stat().st_size
+                )
+    changed = [k for k in files if files[k] != previous.get(k)]
+    return dict(
+        files=files,
+        changed=changed,
+        removed=sorted(previous.keys() - files.keys()),
+        upload_bytes=sum(files[k]["bytes"] for k in changed),
+    )
+
+
+def estimate(rate, seconds, budget, storage, transfer):
+    number(rate, 0.000001, 10000)
+    number(seconds, 1, 14400)
+    number(budget, 0.000001, 100000)
+    total = (
+        rate * seconds / 3600 + number(storage, 0, 100000) + number(transfer, 0, 100000)
+    )
+    if total > budget:
+        raise ValueError("Estimate exceeds budget")
+    return dict(
+        estimate_usd=total, remaining_usd=budget - total, provisioning_enabled=False
+    )
+
+
+def probe():
+    result = {
+        "system": platform.system(),
+        "arch": platform.machine(),
+        "graphics_verified": False,
+    }
+    for cmd in [
+        [
+            "nvidia-smi",
+            "--query-gpu=name,driver_version,memory.total,memory.used,utilization.gpu",
+            "--format=csv",
+        ],
+        ["vulkaninfo", "--summary"],
+    ]:
+        lines = []
+        if shutil.which(cmd[0]):
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+            if proc.returncode == 0:
+                lines = [
+                    line.strip()
+                    for line in proc.stdout.splitlines()
+                    if cmd[0] == "nvidia-smi"
+                    or line.strip().startswith(
+                        (
+                            "deviceName",
+                            "driverName",
+                            "driverInfo",
+                            "apiVersion",
+                            "deviceType",
+                        )
+                    )
+                ]
+        result[cmd[0]] = lines
+    return result
+
+
+def metrics(root, report, bill, seconds, useful, finished):
+    """Combine measured inputs without projecting a short run to ten minutes."""
+    data = read(report)
+    takes = data["takes"]
+    if not isinstance(takes, list) or not takes:
+        raise ValueError("Need a report containing takes")
+    complete = [
+        t for t in takes if "png" in t and "elapsed_s" in t and not t.get("error")
+    ]
+    number(useful, 0, len(complete))
+    number(seconds, 0.001, 1e8)
+    number(finished, 0, 1e8)
+    if seconds < data["wall_s"]:
+        raise ValueError("Measurement window cannot be shorter than the experiment")
+    if bill is not None:
+        number(bill, 0, 1e8)
+    run = data["run"]
+    if not isinstance(run, str) or not re.fullmatch("[0-9a-f]{32}", run):
+        raise ValueError("Invalid run id")
+    box = root / "Saved/Studio" / run
+    ready = read(box / "ready.json")
+    from blender_experiment import summary
+
+    return dict(
+        engine=ready["version"],
+        run=run,
+        mode=data["mode"],
+        attempts=len(takes),
+        completed=len(complete),
+        useful=useful,
+        window_s=seconds,
+        captures=summary([number(t["elapsed_s"], 0, 1e8) for t in complete])
+        if complete
+        else None,
+        experiment_s=data["wall_s"],
+        posted_usd=bill,
+        usd_per_useful=bill / useful if useful and bill is not None else None,
+        usd_per_finished_min=bill * 60 / finished
+        if finished and bill is not None
+        else None,
+        ten_minute_count=useful if seconds == 600 else None,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="op", required=True)
+    sub.add_parser("probe")
+    files = sub.add_parser("manifest")
+    files.add_argument("--project", type=Path, default=DEFAULT)
+    files.add_argument("--previous", type=Path)
+    measure = sub.add_parser(
+        "report", help="Summarise one measured experiment with optional posted costs"
+    )
+    measure.add_argument("file", type=Path)
+    measure.add_argument("--project", type=Path, default=DEFAULT)
+    measure.add_argument(
+        "--useful", type=int, required=True, help="Count accepted after visual review"
+    )
+    measure.add_argument(
+        "--window", type=float, required=True, help="Observed seconds including review"
+    )
+    measure.add_argument("--posted-usd", type=float)
+    measure.add_argument("--finished-seconds", type=float, default=0)
+    plan = sub.add_parser("estimate")
+    for field in ("hourly", "seconds", "budget", "storage", "transfer"):
+        plan.add_argument(
+            "--" + field, type=int if field == "seconds" else float, required=True
+        )
+    a = parser.parse_args()
+    if a.op == "report":
+        return metrics(
+            a.project, a.file, a.posted_usd, a.window, a.useful, a.finished_seconds
+        )
+    if a.op == "estimate":
+        return estimate(a.hourly, a.seconds, a.budget, a.storage, a.transfer)
+    if a.op == "manifest":
+        return manifest(a.project, read(a.previous)["files"] if a.previous else {})
+    return probe()
+
+
+if __name__ == "__main__":
+    try:
+        print(json.dumps(main()))
+    except (ValueError, TypeError, KeyError, OSError, subprocess.TimeoutExpired) as e:
+        print(
+            json.dumps({"error": str(e) if type(e) == ValueError else type(e).__name__})
+        )
+        sys.exit(1)

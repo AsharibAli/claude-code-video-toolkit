@@ -1,0 +1,262 @@
+"""Offline controller tests. No Epic or provider account required."""
+
+import argparse
+from pathlib import Path
+import os
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch, Mock
+
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import unreal as studio
+import unreal_experiment as experiment
+import unreal_benchmark as benchmark
+
+
+class Studio(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.scene = studio.read(studio.EXAMPLE / "stage.json")
+
+    def cmd(self, op, **kwargs):
+        return studio.command(argparse.Namespace(project=self.root, op=op, **kwargs))
+
+    def test_missing_and_version(self):
+        exe = self.root / "Engine/Binaries/Linux/UnrealEditor"
+        with patch.dict(os.environ, UNREAL_EDITOR=str(exe)):
+            with self.assertRaises(RuntimeError):
+                studio.discover()
+            exe.parent.mkdir(parents=True)
+            exe.touch(mode=0o700)
+            build = self.root / "Engine/Build"
+            build.mkdir()
+            studio.write(
+                build / "Build.version",
+                dict(MajorVersion=5, MinorVersion=9, PatchVersion=0, Changelist=12),
+            )
+            self.assertEqual(studio.discover()["version"], "5.9.0")
+
+    def test_closed_scene(self):
+        for value in (True, float("inf"), float("nan"), -1, "secret", None):
+            self.scene["Key"]["intensity"] = value
+            with self.assertRaises(ValueError) as err:
+                studio.validate(self.scene)
+            self.assertNotIn("secret", str(err.exception))
+        for bad in ("../a", "a/b", "", None):
+            with self.assertRaises(ValueError):
+                studio.name(bad)
+        with self.assertRaises(ValueError):
+            studio.validate({"Camera": dict(self.scene["Camera"], script="arbitrary")})
+
+    def test_controller_failure(self):
+        with self.assertRaises(RuntimeError):
+            studio.request(self.root, "inspect")
+        with self.assertRaises(ValueError):
+            self.cmd("start", cloud="runpod")
+        (self.root / "untouched").touch()
+        with self.assertRaises(ValueError):
+            studio.prepare(self.root)
+
+    def test_timeout_and_late_request(self):
+        with patch.object(studio, "session", return_value=self.root):
+            with self.assertRaises(RuntimeError):
+                studio.request(self.root, "inspect", timeout=0)
+            with self.assertRaisesRegex(RuntimeError, "pending"):
+                studio.request(self.root, "inspect")
+
+    def test_supervisor_deadline(self):
+        proc = Mock()
+        proc.poll.return_value = None
+        with (
+            patch.object(studio, "discover", return_value={"editor": "unreal"}),
+            patch.object(studio.subprocess, "Popen", return_value=proc),
+            patch.object(studio, "clock", side_effect=[0, 5, 6]),
+        ):
+            studio.supervise(self.root, 2, 4, 3)
+        proc.terminate.assert_called_once()
+        proc.wait.assert_called_once()
+        self.assertFalse((self.root / "session.json").exists())
+
+    def test_checkpoint(self):
+        with patch.object(
+            studio, "request", return_value={"scene": self.scene}
+        ) as call:
+            self.cmd("checkpoint", label="take1")
+            with self.assertRaises(FileExistsError):
+                self.cmd("checkpoint", label="take1")
+            self.cmd("restore", label="take1")
+            call.assert_called_with(self.root, "apply", scene=self.scene)
+
+    def test_experiment_isolation(self):
+        captures = []
+
+        def fake(root, op, **data):
+            if op == "inspect":
+                return {"scene": self.scene}
+            if op == "capture":
+                captures.append(data["scene"])
+                path = root / "test.png"
+                image = Image.new("RGB", (32, 18))
+                ImageDraw.Draw(image).point((2, 2), fill="white")
+                image.save(path)
+                return dict(png=str(path), elapsed_s=0.5)
+            self.assertEqual(data["scene"], self.scene)
+
+        with (
+            patch.object(experiment, "session", return_value=self.root),
+            patch.object(experiment, "request", side_effect=fake),
+        ):
+            r = experiment.run(
+                self.root, [("dim", {"Key": {"intensity": 1}}), ("base", {})], "inspect"
+            )
+            self.assertTrue((Path(r["directory"]) / "sheet.png").exists())
+            self.assertNotEqual(captures[0], captures[1])
+            self.assertEqual(captures[1], self.scene)
+            with self.assertRaises(ValueError):
+                experiment.run(self.root, [("bad", {"Camera": {"lens": 0}})], "inspect")
+
+    def test_cost(self):
+        for rate in (-1, float("nan"), 999):
+            with self.assertRaises(ValueError):
+                benchmark.estimate(rate, 3600, 1, 0, 0)
+        with self.assertRaises(ValueError):
+            benchmark.estimate(1, 3600, 1, 0.1, 0.1)
+        self.assertFalse(
+            benchmark.estimate(1, 3600, 2, 0.1, 0.1)["provisioning_enabled"]
+        )
+
+    def test_delta(self):
+        studio.prepare(self.root)
+        (self.root / "Saved").mkdir()
+        (self.root / "Saved/log").touch()
+        first = benchmark.manifest(self.root, {})
+        self.assertNotIn("Saved/log", first["files"])
+        self.assertEqual(
+            benchmark.manifest(self.root, first["files"])["upload_bytes"], 0
+        )
+        (self.root / "Content/bad").symlink_to(self.root / "Saved")
+        with self.assertRaises(ValueError):
+            benchmark.manifest(self.root, {})
+
+    def test_remote_envelope(self):
+        import unreal_remote as remote
+
+        for op in ("start", "shell", "script", "render", "import"):
+            with self.assertRaises(ValueError):
+                remote.dispatch({"op": op})
+        with patch.object(remote.subprocess, "run") as call:
+            for host in ("-oProxyCommand=x", "host;bad", ""):
+                with self.assertRaises(ValueError):
+                    remote.exchange(host, {"op": "inspect"})
+            call.assert_not_called()
+            call.return_value = Mock(returncode=1, stderr=b"private token")
+            with self.assertRaises(RuntimeError) as error:
+                remote.exchange("worker", {"op": "inspect"})
+            self.assertNotIn("private", str(error.exception))
+            self.assertIn("-oStrictHostKeyChecking=yes", call.call_args.args[0])
+            self.assertNotIn("inspect", call.call_args.args[0][-1])
+
+    def test_remote_pixels(self):
+        import unreal_remote as remote
+        import base64
+        import hashlib
+        import json
+
+        png = self.root / "source.png"
+        Image.new("RGB", (640, 360), "red").save(png)
+        source = png.read_bytes()
+        reply = dict(
+            image=base64.b64encode(source).decode(),
+            sha256=hashlib.sha256(source).hexdigest(),
+        )
+        with (
+            patch.object(remote, "DEFAULT", self.root / "studio"),
+            patch.object(remote.subprocess, "run") as proc,
+        ):
+            proc.return_value = Mock(returncode=0, stdout=json.dumps(reply).encode())
+            msg = dict(op="capture", mode="inspect")
+            result = remote.exchange("studio", msg)
+            self.assertEqual(Path(result["png"]).read_bytes(), source)
+            reply["sha256"] = "wrong"
+            proc.return_value.stdout = json.dumps(reply).encode()
+            with self.assertRaises(RuntimeError):
+                remote.exchange("studio", msg)
+
+    def test_idle_termination(self):
+        proc = Mock(pid=14)
+        proc.poll.return_value = None
+
+        def fake_process(*args, **kwargs):
+            box = self.root / "Saved/Studio" / kwargs["env"]["STUDIO_RUN"]
+            studio.write(box / "ready.json", {})
+            return proc
+
+        with (
+            patch.object(studio, "discover", return_value={"editor": "unreal"}),
+            patch.object(studio.subprocess, "Popen", side_effect=fake_process),
+            patch.object(studio, "clock", side_effect=[0, 1, 7, 8]),
+        ):
+            result = studio.supervise(self.root, 5, 100, 10)
+        self.assertEqual(result["elapsed_s"], 8)
+        proc.terminate.assert_called_once()
+
+    @unittest.skipUnless(
+        os.getenv("RUN_UNREAL_STAGE_TEST") == "1",
+        "needs a disposable running Stage editor",
+    )
+    def test_live_stage(self):
+        root = Path(os.environ["UNREAL_TEST_PROJECT"]).resolve()
+        result = studio.request(root, "apply", scene=self.scene)
+        self.assertEqual(len(result["actors"]), len(self.scene))
+        ref = studio.request(
+            root, "capture", scene=self.scene, camera="Camera", mode="inspect"
+        )
+        self.scene["Key"]["color"] = [0.1, 1, 0.2]
+        changed = studio.request(
+            root, "capture", scene=self.scene, camera="Camera", mode="inspect"
+        )
+        self.assertNotEqual(ref["sha256"], changed["sha256"])
+        state = studio.request(root, "inspect")
+        self.assertEqual(result["pid"], state["pid"])
+        self.assertEqual(self.scene, state["scene"])
+
+    def test_measured_costs_do_not_extrapolate(self):
+        run = "a" * 32
+        box = self.root / "Saved/Studio" / run
+        box.mkdir(parents=True)
+        studio.write(box / "ready.json", {"version": "5.9"})
+        file = self.root / "report.json"
+        studio.write(
+            file,
+            dict(
+                run=run,
+                mode="draft",
+                wall_s=1,
+                takes=[dict(png="a.png", elapsed_s=0.5)],
+            ),
+        )
+        result = benchmark.metrics(self.root, file, None, 10, 1, 0)
+        self.assertIsNone(result["ten_minute_count"])
+        self.assertIsNone(result["usd_per_useful"])
+        result = benchmark.metrics(self.root, file, 2, 600, 1, 5)
+        self.assertEqual(result["ten_minute_count"], 1)
+        self.assertEqual(result["usd_per_finished_min"], 24)
+        with self.assertRaises(ValueError):
+            benchmark.metrics(self.root, file, 2, 600, 2, 5)
+
+    def test_environment(self):
+        with patch.dict(
+            os.environ,
+            RUNPOD_API_KEY="hidden",
+            AWS_SESSION_TOKEN="secret",
+            R2_SECRET="hidden",
+        ):
+            env = studio.editor_env("run")
+        self.assertEqual(env["STUDIO_RUN"], "run")
+        for key in ("RUNPOD_API_KEY", "AWS_SESSION_TOKEN", "R2_SECRET"):
+            self.assertNotIn(key, env)

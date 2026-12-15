@@ -1,0 +1,397 @@
+"""Operate a private product stage. Run start in one terminal and commands in another."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import re
+import subprocess
+import sys
+import time
+import uuid
+
+from blender_session import ROOT, lock, read, write, digest
+
+LIB = ROOT / "lib/unreal_studio"
+sys.path.insert(0, str(LIB))
+from stage import validate, name, number
+
+EXAMPLE = ROOT / "examples/unreal-studio"
+DEFAULT = ROOT / "scratch/unreal"
+clock = time.monotonic
+
+
+def discover():
+    override = os.getenv("UNREAL_EDITOR")
+    candidates = (
+        [Path(override)]
+        if override
+        else [
+            Path(
+                "/Users/Shared/Epic Games/UE_5.9/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+            ),
+            Path(
+                "C:/Program Files/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe"
+            ),
+            Path("/opt/UnrealEngine/Engine/Binaries/Linux/UnrealEditor"),
+        ]
+    )
+    if not override and shutil.which("UnrealEditor"):
+        candidates.append(Path(shutil.which("UnrealEditor")))
+    for path in candidates:
+        if path.is_file() and os.access(path, os.X_OK):
+            for parent in path.resolve().parents:
+                version = parent / "Build/Build.version"
+                if version.is_file():
+                    v = read(version)
+                    return {
+                        "editor": str(path.resolve()),
+                        "version": ".".join(
+                            str(v[k + "Version"]) for k in ("Major", "Minor", "Patch")
+                        ),
+                        "build": v["Changelist"],
+                    }
+    raise RuntimeError(
+        "Set UNREAL_EDITOR to an installed UnrealEditor executable with Build.version"
+    )
+
+
+def prepare(root):
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    marker = root / ".studio"
+    if not marker.exists() and any(p.name != "session.lock" for p in root.iterdir()):
+        raise ValueError("Choose an empty private project folder")
+    for path in (
+        "Content",
+        "Content/Python",
+        "Config",
+        "Saved",
+        "Saved/Studio",
+        "Stage.uproject",
+        "Config/DefaultEditorPerProjectUserSettings.ini",
+        "Content/Python/init_unreal.py",
+        "Content/Python/editor.py",
+        "Content/Python/stage.py",
+        ".studio",
+    ):
+        if (root / path).is_symlink():
+            raise ValueError("Use a private project without links")
+    marker.touch()
+    (root / "Config").mkdir(exist_ok=True)
+    (root / "Config/DefaultEditorPerProjectUserSettings.ini").write_text(
+        "[/Script/ModelContextProtocol.ModelContextProtocolSettings]\nbAutoStartServer=False\n"
+    )
+    scripts = root / "Content/Python"
+    scripts.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(EXAMPLE / "Stage.uproject", root / "Stage.uproject")
+    for src in ("editor.py", "stage.py"):
+        shutil.copyfile(LIB / src, scripts / src)
+    (scripts / "init_unreal.py").write_text(
+        'import os\nif os.getenv("STUDIO_RUN"):\n    import editor\n'
+    )
+
+
+def editor_env(run):
+    # The editor only needs the platform and graphics environment.
+    blocked = (
+        "RUNPOD_",
+        "AWS_",
+        "R2_",
+        "MODAL_",
+        "GITHUB_",
+        "GH_",
+        "OPENAI_",
+        "ANTHROPIC_",
+        "AZURE_",
+        "GOOGLE_",
+    )
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.upper().startswith(blocked)
+        and not k.upper().endswith(("_TOKEN", "_API_KEY", "_PASSWORD", "_SECRET"))
+    }
+    return dict(env, STUDIO_RUN=run)
+
+
+def supervise(root, idle, maximum, startup):
+    engine = discover()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with lock(root / "session.lock"):
+        prepare(root)
+        (root / "session.json").unlink(missing_ok=True)
+        run = uuid.uuid4().hex
+        box = root / "Saved/Studio" / run
+        box.mkdir(parents=True)
+        started = clock()
+        cmd = [
+            engine["editor"],
+            str(root / "Stage.uproject"),
+            "-unattended",
+            "-NoSound",
+            "-NoSplash",
+            "-NoP4",
+            "-NoAnalytics",
+            "-RenderOffscreen",
+            "-stdout",
+            "-FullStdOutLogOutput",
+            "-NoLiveCoding",
+        ]
+        with (box / "editor.log").open("w") as log:
+            proc = subprocess.Popen(
+                cmd,
+                env=editor_env(run),
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
+        state = root / "session.json"
+        try:
+            last = None
+            while proc.poll() is None:
+                now = clock()
+                (box / "heartbeat").touch()
+                if (box / "stop").exists() or now - started >= maximum:
+                    break
+                if last is None:
+                    if (box / "reply.json").exists() or now - started > startup:
+                        raise RuntimeError(
+                            "Startup failed or timed out. Inspect the private editor.log"
+                        )
+                    if (box / "ready.json").exists():
+                        last = now
+                        data = dict(
+                            run=run, startup_s=now - started, **engine, pid=proc.pid
+                        )
+                        write(state, data)
+                        print(json.dumps(data), flush=True)
+                else:
+                    reply = box / "reply.json"
+                    if (box / "request.json").exists():
+                        last = now
+                    else:
+                        try:
+                            modified = reply.stat().st_mtime
+                        except FileNotFoundError:
+                            pass  # The client removes the previous reply before posting.
+                        else:
+                            last = max(last, now - max(0, time.time() - modified))
+                    if now - last >= idle:
+                        break
+                time.sleep(0.2)
+            if proc.poll() is not None:
+                raise RuntimeError("Editor exited. Inspect the private editor.log")
+        finally:
+            state.unlink(missing_ok=True)
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+        return {"stopped": run, "elapsed_s": clock() - started}
+
+
+def session(root):
+    if not (root / "session.json").exists():
+        raise RuntimeError(
+            "No ready session. Start the editor and wait for its ready record"
+        )
+    state = read(root / "session.json")
+    if not re.fullmatch("[0-9a-f]{32}", state["run"]):
+        raise RuntimeError("Invalid run id")
+    box = root / "Saved/Studio" / state["run"]
+    if time.time() - (box / "heartbeat").stat().st_mtime > 10:
+        raise RuntimeError("Stale controller. Check the editor before restarting")
+    return box
+
+
+def request(root, op, timeout=90, **kwargs):
+    box = session(root)
+    start = clock()
+    token = uuid.uuid4().hex
+    with lock(box / "client.lock"):
+        if (box / "request.json").exists():
+            raise RuntimeError(
+                "Previous request still pending. Inspect or stop the session"
+            )
+        reply = box / "reply.json"
+        reply.unlink(missing_ok=True)
+        write(box / "request.json", dict(op=op, id=token, **kwargs))
+        while not reply.exists():
+            if clock() - start > timeout or not (root / "session.json").exists():
+                raise RuntimeError(
+                    "No reply. Check editor.log and inspect state before retrying"
+                )
+            time.sleep(0.05)
+        data = read(reply)
+        if not data.get("ok") or data.get("id") != token:
+            raise RuntimeError("Editor rejected request. Inspect private editor.log")
+        result = data["result"]
+        if op == "capture":
+            from PIL import Image, ImageStat
+
+            path = box / (token + ".png")
+            with Image.open(path) as im:
+                if (
+                    im.size
+                    != {"inspect": (640, 360), "draft": (960, 540)}[kwargs["mode"]]
+                    or max(ImageStat.Stat(im.convert("RGB")).stddev) < 1
+                ):
+                    raise RuntimeError("Blank or incorrectly sized frame")
+            result.update(png=str(path), sha256=digest(path))
+        return dict(result, elapsed_s=clock() - start)
+
+
+def execute(args):
+    # A CLI edit and an entire comparison each own the session until restoration.
+    if args.op in ("doctor", "status", "stop", "start"):
+        return command(args)
+    with lock(session(args.project.resolve()) / "experiment.lock"):
+        return command(args)
+
+
+def command(args):
+    root, op = args.project.resolve(), args.op
+    if op == "doctor":
+        return discover()
+    if op == "start":
+        if args.cloud:
+            raise ValueError(
+                "Provisioning disabled. Qualify graphics and obtain an approved lease first"
+            )
+        for sig in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+            if sig is not None:
+                signal.signal(sig, lambda *_: sys.exit(1))
+        return supervise(
+            root,
+            number(args.idle_timeout, 1, 3600),
+            number(args.max_seconds, 1, 7200),
+            number(args.startup, 1, 1800),
+        )
+    if op == "stop":
+        session(root).joinpath("stop").touch()
+        return {"stop_requested": True}
+    if op == "status":
+        session(root)
+        return read(root / "session.json")
+    if op in ("inspect", "save", "sequence", "import"):
+        return request(root, op)
+    if op == "render":
+        result = request(root, "render", sequence=name(args.sequence), timeout=900)
+        folder = Path(result["directory"])
+        if any(not (folder / f"shot_{i:04}.png").is_file() for i in range(150)):
+            raise RuntimeError("Incomplete shot. Inspect the render directory")
+        if shutil.which("ffmpeg"):
+            clip = folder / "studio.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-nostdin",
+                    "-framerate",
+                    "30",
+                    "-i",
+                    str(folder / "shot_%04d.png"),
+                    "-c:v",
+                    "libx264",
+                    "-crf",
+                    "16",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-movflags",
+                    "+faststart",
+                    str(clip),
+                ],
+                check=True,
+            )
+            result["video"] = str(clip)
+        return result
+    if op == "load":
+        scene = read(args.file)
+    elif op == "restore":
+        scene = read(root / "checkpoints" / (name(args.label) + ".json"))
+    else:
+        scene = request(root, "inspect")["scene"]
+        if op != "create":
+            validate(scene)
+        if op == "checkpoint":
+            path = root / "checkpoints" / (name(args.label) + ".json")
+            path.parent.mkdir(exist_ok=True)
+            with path.open("x") as f:
+                json.dump(scene, f, indent=2)
+            return {"checkpoint": str(path)}
+        if op == "capture":
+            return request(
+                root, op, scene=scene, camera=name(args.camera), mode=args.mode
+            )
+        if op == "create":
+            if name(args.label) in scene:
+                raise ValueError("Actor exists")
+            scene[args.label] = json.loads(args.actor)
+        if op == "set":
+            actor = scene[name(args.label)]
+            if args.property == "type" or args.property not in actor:
+                raise ValueError("Choose an existing editable actor property")
+            actor[args.property] = json.loads(args.value)
+    return request(root, "apply", scene=validate(scene))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--project", type=Path, default=DEFAULT, help="Private stage directory"
+    )
+    sub = parser.add_subparsers(dest="op", required=True)
+    for op in ("doctor", "inspect", "save", "status", "stop", "sequence", "import"):
+        sub.add_parser(op)
+    sub.add_parser(
+        "render", help="Render a saved Arc through Movie Render Queue"
+    ).add_argument("sequence")
+    start = sub.add_parser("start", help="Run foreground editor supervisor")
+    start.add_argument("--cloud", choices=["runpod", "modal", "aws", "azure", "gcp"])
+    start.add_argument("--idle-timeout", type=int, default=600)
+    start.add_argument("--max-seconds", type=int, default=1800)
+    start.add_argument("--startup", type=int, default=600)
+    sub.add_parser("load").add_argument(
+        "file", type=Path, nargs="?", default=EXAMPLE / "stage.json"
+    )
+    for op in ("checkpoint", "restore", "create", "set"):
+        p = sub.add_parser(op)
+        p.add_argument("label")
+        if op == "create":
+            p.add_argument("actor", help="JSON actor as in stage.json")
+        if op == "set":
+            p.add_argument("property")
+            p.add_argument("value", help="JSON value")
+    capture = sub.add_parser("capture")
+    capture.add_argument("--camera", default="Camera")
+    capture.add_argument("--mode", choices=["inspect", "draft"], default="draft")
+    try:
+        print(json.dumps({"ok": True, **execute(parser.parse_args())}, allow_nan=False))
+    except (
+        RuntimeError,
+        ValueError,
+        OSError,
+        KeyError,
+        TypeError,
+        subprocess.CalledProcessError,
+    ) as exc:
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": str(exc)
+                    if type(exc) in (RuntimeError, ValueError)
+                    else type(exc).__name__,
+                }
+            )
+        )
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

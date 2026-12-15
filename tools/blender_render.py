@@ -222,9 +222,9 @@ def mark_colours(png: Path, mark: dict) -> list[str]:
 
 def contact_sheet(stills: list[tuple[str, Path, list[str]]], dest: Path, cols: int = 2):
     from PIL import Image, ImageDraw
-    first = Image.open(stills[0][1])
     w = 640
-    h, pad, bar = round(w * first.height / first.width), 8, 26
+    with Image.open(stills[0][1]) as first:
+        h, pad, bar = round(w * first.height / first.width), 8, 26
     rows = (len(stills) + cols - 1) // cols
     sheet = Image.new("RGB", (cols * (w + pad) + pad, rows * (h + bar + pad) + pad), (18, 18, 20))
     d = ImageDraw.Draw(sheet)
