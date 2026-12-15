@@ -117,10 +117,11 @@ def fitted_fingers(body, side):
 def grip_samples(context, handle, fingers, frames, *, contact_start=None, contact_end=None, check_faces=False):
     """Yield per-finger measurements for ordered (frame, phase) pairs in Blender.
 
-    Pass fitted_fingers(body, side) or a map of names to finger objects. Include
-    the first contact frame or omit both limits for an unlocked approach.
     With check_faces, face_overlap flags surface intersections between samples
     or is None without complete faces. Fitted meshes must retain their topology.
+
+    Pass fitted_fingers(body, side) or a map of names to finger objects. Include
+    the first contact frame or omit both limits for an unlocked approach.
     Drift tracks the largest vertex displacement in
     the rigid handle's frame during the inclusive locked interval. The scene
     stays on the sampled frame so callers can inspect the camera or wrist.
