@@ -46,7 +46,7 @@ Let the shot finish. If there is no clear moment, leave it unmarked.</p>
   const byId = id => document.getElementById(id)
   const film = byId('film'), start = byId('start'), mark = byId('mark')
   const advance = byId('next'), message = byId('status')
-  const smileOnly = location.hash === '#smile'
+  const smileOnly = location.hash === '#2'
   const [left, right] = smileOnly ? ['C', 'D'] : ['A', 'B']
   const order = Math.random() < 0.5 ? [left, right] : [right, left]
   const marks = {}

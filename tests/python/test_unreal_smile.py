@@ -7,11 +7,17 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/unreal-studio"))
-from check_smile import FIXED, source_lock, curvature, check_picture
+from check_smile import FIXED, source_lock, curvature, check_picture, check_crossings
 from listening import beats
 
 
 class Smile(unittest.TestCase):
+    def test_measured_separation(self):
+        check_crossings([107.5, 125.5])
+        for pair in ([106, 126], [108, 124], [107, 125.5], [109, 127]):
+            with self.assertRaisesRegex(ValueError, "crossings"):
+                check_crossings(pair)
+
     def test_only_smile_delayed(self):
         for frame in range(150):
             original = beats(frame, False)

@@ -125,6 +125,14 @@ def check_picture(first, second):
     return dict(outside_peak=outside_peak, eyes_peak=eyes_peak)
 
 
+def check_crossings(frames):
+    if (
+        not np.allclose(frames, [107, 125], atol=1, rtol=0)
+        or frames[1] - frames[0] != 18
+    ):
+        raise ValueError(f"Check smile crossings {frames}")
+
+
 def check(root):
     def read(name):
         return json.loads((root / name).read_text())
@@ -148,8 +156,7 @@ def check(root):
     matched_audio(audio(one), audio(two))
     picture = check_picture(decode(one), decode(two))
     frames = [crossing(one), crossing(two)]
-    if not np.allclose(frames, [107, 125], atol=1, rtol=0):
-        raise ValueError(f"Check smile crossings {frames}")
+    check_crossings(frames)
     return dict(
         eyes=eyes,
         max_eye_difference_cm=paired_eyes(imported["samples"]),
