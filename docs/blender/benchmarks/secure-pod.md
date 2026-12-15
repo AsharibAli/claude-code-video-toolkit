@@ -4,7 +4,7 @@
 macOS 27.0.1, four CPU render threads, and one Runpod Secure RTX 4090 in EU-RO-1, driver
 595.112.13. Blender 5.3.0 build 02f0899d78e3 on both, Cycles inspect at 640 × 360,
 two samples, denoising, seed 24, persistent data. The local baseline uses CPU.
-Apple Metal and production resolutions remain unmeasured.
+For Apple Metal at production resolution see the [portrait comparison](portrait.md).
 
 ## What to repeat
 
