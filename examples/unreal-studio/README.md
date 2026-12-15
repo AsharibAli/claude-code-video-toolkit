@@ -360,6 +360,8 @@ uv run tools/unreal_controller.py --project "$PROJECT" sequence --reading prompt
 uv run tools/unreal_controller.py --project "$PROJECT" sequence --reading pause
 ```
 
+**Longer actions.** Use `sequence --clip-start 150` to take the second five seconds of an imported 30 fps action. Add `--degrees 8` for a small camera move. Keep `--reading` for the two named, locked comparisons. See [local shot timing and the one-frame test](../../docs/unreal/discoveries/performance-ranges.md).
+
 **Private worker.** The laptop needs no editor. Quote first and use the [lease controls](#operate-a-saved-take-from-the-laptop) with --blank. Obtain separate approval for transferring the FBX. Set SHA to the approved digest. The perform command accepts one trusted binary export named Beacon.fbx up to 2 MiB. It sends the file to the disposable worker and checks the bytes there. Use only a new blank stage. The command stages both readings, checks the imported rig and returns two Arc names and two private journals. Render the Arc names without the /Game/ prefix.
 
 ```sh

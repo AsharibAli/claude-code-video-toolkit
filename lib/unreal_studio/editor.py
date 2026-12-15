@@ -208,9 +208,17 @@ def import_product():
     }
 
 
-def sequence(token, degrees=None, reading=None):
+def sequence(token, degrees=None, reading=None, clip_start=None):
     from stage import camera, selected_view
 
+    if clip_start is not None:
+        import performer
+        from stage import clip_ticks
+
+        if reading is not None:
+            raise ValueError("Choose one action offset")
+        _, clip = performer.action(actors, asset)
+        clip_ticks(clip_start, clip.get_play_length(), ARC_FPS, 1)
     start = current["Camera"]
     if degrees is not None:
         selected_view(start, 0, degrees)
@@ -250,13 +258,15 @@ def sequence(token, degrees=None, reading=None):
             channels, view["position"] + [r.roll, r.pitch, yaw, 1, 1, 1]
         ):
             channel.add_key(ue.FrameNumber(i), float(value))
-    if reading:
+    if reading or clip_start is not None:
         import performer
 
-        performer.bind(seq, actors, asset, reading)
+        performer.bind(seq, actors, asset, reading, clip_start)
     if not asset.save_loaded_asset(seq):
         raise RuntimeError("Sequence save failed")
     result = {"sequence": seq.get_path_name(), "frames": ARC_FRAMES}
+    if clip_start is not None:
+        result["clip_start"] = clip_start
     if degrees is not None:
         result.update(first=start, last=view, degrees=degrees)
     return result
@@ -335,7 +345,9 @@ def dispatch(req):
             req["id"], req["sequence"], req.get("profile", "draft"), req.get("bounds")
         )
     if op == "sequence":
-        return sequence(req["id"], req.get("degrees"), req.get("reading"))
+        return sequence(
+            req["id"], req.get("degrees"), req.get("reading"), req.get("clip_start")
+        )
     if op == "sample":
         import performer
 

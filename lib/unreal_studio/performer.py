@@ -90,18 +90,25 @@ def sample(actors, asset):
     return dict(samples=samples)
 
 
-def bind(seq, actors, asset, reading):
+def bind(seq, actors, asset, reading, clip_start=None):
+    from stage import ARC_FPS, ARC_FRAMES, clip_ticks
+
     actor, clip = action(actors, asset)
     binding = seq.add_possessable(actor)
     track = binding.add_track(ue.MovieSceneSkeletalAnimationTrack)
     section = track.add_section()
-    section.set_range(0, 150)
+    section.set_range(0, ARC_FRAMES)
     settings = section.get_editor_property("params")
     settings.set_editor_property("animation", clip)
     rate = seq.get_tick_resolution()
-    offset = {"prompt": 0, "pause": 5}[reading]
+    first = (
+        {"prompt": 0, "pause": 5 * ARC_FPS}[reading]
+        if clip_start is None
+        else clip_start
+    )
+    offset = clip_ticks(first, clip.get_play_length(), rate.numerator, rate.denominator)
     settings.set_editor_property(
         "start_frame_offset",
-        ue.FrameNumber(round(offset * rate.numerator / rate.denominator)),
+        ue.FrameNumber(offset),
     )
     section.set_editor_property("params", settings)
