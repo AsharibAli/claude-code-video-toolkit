@@ -142,3 +142,16 @@ blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
 ```
 
 Compare [the measurements and failed take](../../docs/blender/discoveries/speech-cues.md#when-a-smile-keeps-the-lips-apart).
+
+## Carry a live pitch edit into the source
+
+Run either command at the toolkit root with Blender 5.3.0 on PATH. Pick a new directory each time. The desk example needs no fitted model. The kitchen example also fits the public character and runs the dense grip test, which can take several minutes.
+
+```bash
+uv run examples/blender-studio/replay.py desk scratch/desk-replay
+uv run examples/blender-studio/replay.py kitchen scratch/kitchen-replay
+```
+
+Open `live.json` and `rebuilt.json` side by side. The live render adds a five degree chin lift at three frames. The rebuilt spec puts the new pitch and the return into two look beats. Its render uses an empty edit map. Both builds start with the same scene inputs. The kitchen specs share the fitted file and the character JSON beside them. Keep those files with the spec.
+
+Inspect the numbered PNGs under `live/` and `rebuilt/`, and read `comparison.json`. Both subdirectories include their own scene, events, compiler checks and sampled transforms. The script stops on a failed check. The [replay notes](../../docs/blender/performance-review.md#check-a-second-scene-with-a-held-prop) explain the thresholds and why a small change in pose can affect individual pixels.

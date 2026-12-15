@@ -96,3 +96,22 @@ ranges stayed fixed. This example tests a seated reaction. On a reach
 or a lift, repeat the [contact checks](discoveries/grasp-contact.md)
 before carrying a choice into production. Leave the performance decision
 with the director.
+
+## Check a second scene with a held prop
+
+[Replay both examples](../../examples/blender-studio/README.md#carry-a-live-pitch-edit-into-the-source) using only the public fixtures. The desk example reconstructs the choice above. The kitchen is a separate test of the same technique. Mara starts at seven degrees. A five degree lift takes her to two. The shot calls for a partial sip.
+
+```json
+[
+  {"at": "T6_sip+1.85", "do": "look", "target": 2, "dur": 0.25},
+  {"at": "T6_sip+2.55", "do": "look", "target": 7, "dur": 0.3}
+]
+```
+
+For another choice, measure the original pitch at each selected frame. If the pitch varies, a single target may flatten the performance. Keep the edit relative during review and make it absolute in the source. Pick a return frame before the next action. Check for intervening neck keys. The example assumes a level roll and zero yaw. A look can also change those axes.
+
+The checks compare shot boundaries, event data, camera names, focal lengths and world matrices on all 540 desk frames and 662 kitchen frames. Neck matrices must match on the selected frames and outside the intended transitions. The desk allows easing inside frames 134 to 167 and the kitchen inside 488 to 510. Compare the handle and all sampled finger positions on frames 467 through 523. The matrix and coordinate tolerance is 0.000001. The separate [grip probe](discoveries/grasp-contact.md) checks the rebuilt skin, contact and clearance between whole frames.
+
+For local Cycles CPU inspect renders at 640 by 360, two samples and seed 17, the example flags peak differences above 32 or mean absolute differences above 0.02 RGB levels out of 255. Inspect any change near the eyes or contact even when the average passes. The limits are specific to these poses and render settings.
+
+**Observed on Blender 5.3.0, 15 December 2026.** The three desk frames matched the selected images within one level. On the kitchen shot, the original scene with a relative pitch evaluated to 2.00000084 degrees. A two degree absolute key in the same scene reproduced the sparse differences at the mug and eye on 494 and 496. The peaks were 19 and 29. That control matched the source rebuild within one level. The handle and sampled finger positions matched exactly on all 57 frames. Keep the five degree intent in the spec. Tuning an angle to match a particular rounding error would make the choice harder to reproduce.
