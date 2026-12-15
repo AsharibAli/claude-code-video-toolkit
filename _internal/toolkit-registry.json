@@ -2085,6 +2085,13 @@
       "complexity": "advanced",
       "created": "2026-11-11"
     },
+    "unreal-studio": {
+      "path": "examples/unreal-studio/",
+      "description": "Build an original speaker in Blender, import it into Unreal Editor 5.9, compare six cameras and render a five second Sequencer arc",
+      "stack": "unreal",
+      "complexity": "intermediate",
+      "created": "2026-12-15"
+    },
     "blender-studio": {
       "path": "examples/blender-studio/",
       "description": "A fitted character hearing something as she reaches for tea. Compare neck motion, lens, light and timing in a persistent Blender session",
