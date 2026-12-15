@@ -485,8 +485,8 @@ def put_down(p, ob_hand, ob_table, spot, f0: int, f1: int, hand: str = "left", l
     """The hand that carries `ob_hand` takes it to `spot` (a point in the room: the middle of the thing as it
     stands there) by f1 and lets go: from then `ob_table` stands there and the hand goes back to the side. The
     chest leans to it a little. Raises if the arm is too short from where they stand. Someone sitting at a
-    table has no side to drop a hand to (the table is over it): with `rest(side)`, a point on the table top,
-    the hand lies flat there afterwards, and the other hand stays where it lies on the table while the chest
+    table has no side to drop a hand to (the table is over it). The hand lies flat at `rest(side)`, or at
+    `rest(side, edge=True)` if the mug occupies that spot. The other hand stays where it lies while the chest
     leans (it hangs from the chest, and went down through the table top with it)."""
     s = _side(hand)
     sc = bpy.context.scene
@@ -576,13 +576,18 @@ def put_down(p, ob_hand, ob_table, spot, f0: int, f1: int, hand: str = "left", l
     key(ob_table, "scale", f1, (0, 0, 0))
     key(ob_table, "scale", f1 + 1, (1, 1, 1))
     p.events.append({"frame": f1, "kind": "put_down"})
-    # let go, and back to the side
+    seated = p.posture == "sit" and rest is not None and p.fingers.get(s) and p.table is not None
+    # When the mug occupies the hand's usual place, withdraw towards the actor
+    # before the fingers unfold, then rest just the fingers on the near edge.
+    home = rest(s) if seated else None
+    crowded = seated and ob_hand.get("handle") and (home.xy - spot.xy).length < ob_hand["rim"] + p.hand_len
+    withdrawn = f1 + n(6 if crowded else 3)
+    retreat = Vector((-s * 0.045, 0.105, 0.015)) if crowded else Vector((0, 0.02, 0.01))
     p.hand_shape(f1 + n(1), f1 + n(5), "relaxed", hand)
-    p._arm_key(s, f1 + n(3), at + Vector((0, 0.02, 0.01)), pole, lay)
+    p._arm_key(s, withdrawn, at + retreat, pole, lay)
     p.busy.discard(s)
     if p.carry_spans.get(s):
         p.carry_spans[s][-1][1] = f1
-    seated = p.posture == "sit" and rest is not None and p.fingers.get(s) and p.table is not None
     if not seated:
         down, elbow = p._down(s)
         # (out round the belly on the way back to the side, not through it)
@@ -596,9 +601,9 @@ def put_down(p, ob_hand, ob_table, spot, f0: int, f1: int, hand: str = "left", l
         if p._on_table(-s, f0 - lag):  # the other hand stays on the table under the leaning chest
             stay, other = p._stays(-s, f0 - lag), p._hands_now(f0 - lag)[-s][1]
             p._hands_path({-s: [(f0 - lag, stay, other, 0), (end, stay, other, 0)]})
-        lie = p._flat_on(s, rest(s))
-        now, was = p._hands_now(f1 + n(3))[s]
-        p._hands_path({s: [(f1 + n(3), now, was, 0), (f1 + n(14), lie, (1, 0.3, -0.8), 0.04), (end, lie, (1, 0.3, -0.8), 0)]})
+        lie = p._flat_on(s, rest(s, edge=True) if crowded else home)
+        now, was = p._hands_now(withdrawn)[s]
+        p._hands_path({s: [(withdrawn, now, was, 0), (f1 + n(14), lie, (1, 0.3, -0.8), 0.04), (end, lie, (1, 0.3, -0.8), 0)]})
         p.hand_shape(f1 + n(5), f1 + n(12), "flat", hand)
         p.arm_pose = "table"
     p.swung = {}
@@ -755,7 +760,8 @@ def take_up(p, ob_hand, ob_table, f0: int, f1: int, hand: str = "left", lift: bo
     spot = ob_table.matrix_world.translation.copy()
     sh = p.spine.matrix_world @ Vector(p.SH[s])
     if handle:
-        if ob_table.animation_data is None or not any(fc.data_path == "scale" for fc in kit.fcurves(ob_table)):
+        returning = ob_table.animation_data is not None and any(fc.data_path == "scale" for fc in kit.fcurves(ob_table))
+        if not returning:
             to = spot - sh
             ob_table.rotation_euler = (0, 0, math.atan2(-to.y, -to.x) - math.radians(18 * s))  # (a little off the line: a wrist is not a rod)
             bpy.context.view_layer.update()
@@ -820,9 +826,14 @@ def take_up(p, ob_hand, ob_table, f0: int, f1: int, hand: str = "left", lift: bo
     p.holding[s] = False
     # to the handle: up off the table and round to it from the handle's side, the hand opening, then closing on it
     back = inv @ (-way * 0.07 + Vector((0, 0, 0.035)))
+    # A returned mug keeps its turn. Stay a radius back from the bar until
+    # the closing fingers can pass beside the wall of the cup.
+    clear = inv @ (-way * ob_hand["rim"]) if handle and returning and seated and not held else None
     for f in range(f0 + 1, f1):
         u = _ease((f - f0) / (f1 - f0))
         off = back * math.sin(math.pi * u) * (1 - u) * (0.0 if held else 2.0)   # (most of it early: up, then round to the handle)
+        if clear is not None:
+            off += clear * _ease(2 * (f - f0) / (f1 - f0)) * _ease((f1 - f) / n(3))
         p._arm_key(s, f, start.lerp(at, u) + off, pole, reach_lay)
     p._arm_key(s, f1, at, pole, reach_lay)
     bone = p.rig.pose.bones["hand." + ("L" if s > 0 else "R")]

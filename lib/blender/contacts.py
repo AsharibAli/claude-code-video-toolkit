@@ -103,8 +103,9 @@ def grip_samples(context, handle, fingers, frames, *, contact_start=None, contac
 
     Pass fitted_fingers(body, side) or a map of names to finger objects. Include
     the first contact frame or omit both limits for an unlocked approach.
-    Drift tracks the largest vertex displacement in
-    the rigid handle's frame during the inclusive locked interval. The scene
+    Drift tracks the largest vertex displacement in the rigid handle's frame
+    during the inclusive locked interval. Singular transforms fail, but a
+    copy hidden by a small nonzero scale can still be sampled. The scene
     stays on the sampled frame so callers can inspect the camera or wrist.
     """
     if (contact_start is None) != (contact_end is None):
