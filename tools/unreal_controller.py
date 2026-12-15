@@ -317,6 +317,17 @@ def command(args):
         session(root)
         return read(root / "session.json")
     if op == "sequence":
+        first = getattr(args, "clip_start", None)
+        if first is not None:
+            if args.reading is not None or type(first) is not int or first < 0:
+                raise ValueError("Choose one nonnegative clip start or a named reading")
+            degrees = 0 if args.degrees is None else number(args.degrees, -45, 45)
+            result = request(root, op, degrees=degrees, clip_start=first)
+            if result.get("clip_start") != first:
+                raise RuntimeError(
+                    "Editor did not confirm the action offset. Check the supervisor version"
+                )
+            return result
         if args.reading and args.degrees not in (0, None):
             raise ValueError("Keep the camera locked for matched readings")
         return request(
@@ -446,7 +457,13 @@ def main():
     sub.add_parser("sample", help="Sample the imported Beacon contact action")
     sub.add_parser("cast", help="Import the example Beacon.fbx from the project")
     seq = sub.add_parser("sequence")
-    seq.add_argument("--reading", choices=["prompt", "pause"])
+    source = seq.add_mutually_exclusive_group()
+    source.add_argument("--reading", choices=["prompt", "pause"])
+    source.add_argument(
+        "--clip-start",
+        type=int,
+        help="First action frame at 30 fps, counting from zero",
+    )
     seq.add_argument(
         "--degrees", type=float, help="Orbit from the saved Camera by up to 45 degrees"
     )

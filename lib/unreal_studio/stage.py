@@ -9,6 +9,23 @@ ARC_FRAMES = 150
 RENDER_SIZES = {"draft": (960, 540), "hd": (1920, 1080), "exr": (1920, 1080)}
 
 
+def clip_ticks(first, seconds, numerator, denominator):
+    """Convert a 30 fps source in-point to exact Sequencer ticks."""
+    if (
+        type(first) is not int
+        or first < 0
+        or not math.isfinite(seconds)
+        or first + ARC_FRAMES > seconds * ARC_FPS + 1e-4
+    ):
+        raise ValueError("Choose 150 complete source frames inside the action")
+    if not all(type(v) is int and v > 0 for v in (numerator, denominator)):
+        raise ValueError("Expected positive tick resolution")
+    offset, remainder = divmod(first * numerator, ARC_FPS * denominator)
+    if remainder or offset > 2147483647:
+        raise ValueError("Source frame cannot be represented in sequence ticks")
+    return offset
+
+
 def render_range(profile, bounds=None):
     if profile not in RENDER_SIZES:
         raise ValueError("Unknown render profile")
