@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 import numpy as np
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/unreal-studio"))
 from check_linear import fixture, measure, read_rgb, CHART
@@ -25,8 +26,37 @@ class Linear(unittest.TestCase):
         for invalid in ([3, 3], [2, 1], [True, 10], [-1, 8], [0, 151], [3], [0, 1.0]):
             with self.assertRaises(ValueError):
                 render_range("exr", invalid)
+        self.assertEqual(render_range("hd", [149, 150]), (149, 150))
         with self.assertRaises(ValueError):
-            render_range("hd", [3, 6])
+            render_range("draft", [3, 6])
+
+    def test_hd_preview_keeps_source_numbers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            args = argparse.Namespace(
+                project=root,
+                op="render",
+                profile="hd",
+                bounds=[92, 94],
+                sequence="Test",
+            )
+            with (
+                patch.object(studio, "request", return_value={"directory": tmp}),
+                patch.object(studio.shutil, "which", return_value="ffmpeg"),
+                patch.object(studio.subprocess, "run") as encode,
+            ):
+                Image.new("RGB", (1920, 1080)).save(root / "shot_0092.png")
+                with self.assertRaisesRegex(RuntimeError, "Incomplete"):
+                    studio.command(args)
+                encode.assert_not_called()
+                Image.new("RGB", (1920, 1080)).save(root / "shot_0093.png")
+                result = studio.command(args)
+                self.assertEqual(
+                    (result["first"], result["stop"], result["frames"]), (92, 94, 2)
+                )
+                cmd = encode.call_args.args[0]
+                self.assertEqual(cmd[cmd.index("-start_number") + 1], "92")
+                self.assertLess(cmd.index("-start_number"), cmd.index("-i"))
 
     def test_fixed_camera_only(self):
         validate(fixture())
@@ -71,7 +101,9 @@ class Linear(unittest.TestCase):
             }
 
             def write(data):
-                OpenEXR.File(dict(data), {"RGB": rgb}).write(str(root / "shot_0008.exr"))
+                OpenEXR.File(dict(data), {"RGB": rgb}).write(
+                    str(root / "shot_0008.exr")
+                )
 
             with patch.object(studio, "request", return_value={"directory": tmp}):
                 write(header)

@@ -400,6 +400,8 @@ def command(args):
                     "-nostdin",
                     "-framerate",
                     str(ARC_FPS),
+                    "-start_number",
+                    str(first),
                     "-i",
                     str(folder / "shot_%04d.png"),
                     "-c:v",
@@ -415,6 +417,8 @@ def command(args):
                 check=True,
             )
             result["video"] = str(clip)
+        if bounds is not None:
+            result.update(first=first, stop=stop)
         return result
     if op == "apply":
         scene = json.loads("".join(args.parts))
@@ -487,7 +491,7 @@ def main():
         type=int,
         nargs=2,
         metavar=("FIRST", "STOP"),
-        help="EXR frames, stop exclusive",
+        help="HD or EXR frames, stop exclusive",
     )
     start = sub.add_parser("start", help="Run foreground editor supervisor")
     start.add_argument("--cloud", choices=["runpod", "modal", "aws", "azure", "gcp"])
