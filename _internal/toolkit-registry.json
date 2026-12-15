@@ -1226,6 +1226,42 @@
         "dry-run": "Validate and print report without writing outputs"
       }
     },
+    "unreal": {
+      "path": "tools/unreal_controller.py",
+      "description": "Keep a private Unreal 5.9 product stage open, direct cameras and lights and render the fixed 150-frame Sequencer arc at 30 fps locally",
+      "usage": "uv run tools/unreal_controller.py doctor",
+      "status": "experimental"
+    },
+    "unreal_experiment": {
+      "path": "tools/unreal_experiment.py",
+      "description": "Compare camera or lighting changes, collect timings and save a chosen stage",
+      "usage": "uv run tools/unreal_experiment.py cameras",
+      "status": "experimental"
+    },
+    "unreal_remote": {
+      "path": "tools/unreal_remote.py",
+      "description": "Relay stage edits and retrieve checked PNGs from an existing private editor over SSH",
+      "usage": "uv run tools/unreal_remote.py status --host studio",
+      "status": "experimental"
+    },
+    "unreal_smoke": {
+      "path": "tools/unreal_smoke.py",
+      "description": "Bundle the private worker tools or check an editor with two lighting captures and verified shutdown",
+      "usage": "uv run tools/unreal_smoke.py --check",
+      "status": "experimental"
+    },
+    "unreal_snapshot": {
+      "path": "tools/unreal_snapshot.py",
+      "description": "Save a stopped speaker stage, replicate it to private storage and verify a fresh restore",
+      "usage": "uv run tools/unreal_snapshot.py --store scratch/stage-store save",
+      "status": "experimental"
+    },
+    "unreal_benchmark": {
+      "path": "tools/unreal_benchmark.py",
+      "description": "Check host graphics, bound projected spend and compare project manifests or 150-frame stage movies at 30 fps",
+      "usage": "uv run tools/unreal_benchmark.py probe",
+      "status": "experimental"
+    },
     "blender_session": {
       "path": "tools/blender_session.py",
       "description": "Keep a checked Blender scene open for incremental edits, diagnostic frames and ranges, and named checkpoints. Local CPU or an explicitly approved Runpod lease",
@@ -2060,6 +2096,13 @@
       "description": "23.5s Remotion video with Blender elements: a Terminal scene hard-cuts to itself on a 3D laptop and the camera pulls back to the character typing it, then a transparent character acts beside the list of spec beats it is acting, and a title sits behind it with confetti in front",
       "complexity": "advanced",
       "created": "2026-11-11"
+    },
+    "unreal-studio": {
+      "path": "examples/unreal-studio/",
+      "description": "Build an original speaker in Blender, import it into Unreal Editor 5.9, compare six cameras and render a five second Sequencer arc",
+      "stack": "unreal",
+      "complexity": "intermediate",
+      "created": "2026-12-15"
     },
     "blender-studio": {
       "path": "examples/blender-studio/",

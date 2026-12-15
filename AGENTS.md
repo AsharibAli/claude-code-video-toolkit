@@ -10,6 +10,8 @@ source, a data chart, a sprint review or a marketing demo as a working `session`
 `uv run tools/video_job.py catalog` lists every template, example build, brand and design source from the registry
 with demo links.
 
+For Unreal work start with [the studio specification](docs/unreal-cloud-studio.md). Record reusable observations and failed attempts in docs/unreal/discoveries/ in the same change. Keep private assets and logs out of Git.
+
 ## Codex setup
 
 Codex can use the toolkit instructions and skills directly from this checkout. If you want the skills and
