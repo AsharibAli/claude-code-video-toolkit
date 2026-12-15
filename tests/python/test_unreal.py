@@ -29,6 +29,16 @@ class Studio(unittest.TestCase):
     def cmd(self, op, **kwargs):
         return studio.command(argparse.Namespace(project=self.root, op=op, **kwargs))
 
+    def test_focus_sampling_requires_updated_editor(self):
+        with patch.object(studio, "request", return_value={"samples": []}) as request:
+            self.cmd("sample")
+            request.assert_called_once_with(self.root, "sample")
+            with self.assertRaisesRegex(RuntimeError, "focus-capable"):
+                self.cmd("sample", focus=True)
+            request.assert_called_with(self.root, "sample", focus=True)
+            request.return_value = {"subdivisions": 8}
+            self.assertEqual(self.cmd("sample", focus=True)["subdivisions"], 8)
+
     def test_missing_and_version(self):
         exe = self.root / "Engine/Binaries/Linux/UnrealEditor"
         with patch.dict(os.environ, UNREAL_EDITOR=str(exe)):

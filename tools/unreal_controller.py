@@ -333,6 +333,11 @@ def command(args):
         return request(
             root, op, degrees=0 if args.reading else args.degrees, reading=args.reading
         )
+    if op == "sample" and getattr(args, "focus", False):
+        result = request(root, op, focus=True)
+        if result.get("subdivisions") != 8:
+            raise RuntimeError("Restart with a focus-capable supervisor")
+        return result
     if op in ("inspect", "save", "import", "cast", "sample"):
         return request(root, op)
     if op == "render":
@@ -458,7 +463,9 @@ def main():
         "--project", type=Path, default=DEFAULT, help="Private stage directory"
     )
     sub = parser.add_subparsers(dest="op", required=True)
-    sub.add_parser("sample", help="Sample the imported Beacon contact action")
+    sub.add_parser("sample", help="Sample the imported Beacon contact action").add_argument(
+        "--focus", action="store_true", help="Sample the focus rig at 240 Hz"
+    )
     sub.add_parser("cast", help="Import the example Beacon.fbx from the project")
     seq = sub.add_parser("sequence")
     source = seq.add_mutually_exclusive_group()

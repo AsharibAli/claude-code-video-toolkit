@@ -352,7 +352,7 @@ def dispatch(req):
     if op == "sample":
         import performer
 
-        return performer.sample(actors, asset)
+        return performer.sample(actors, asset, req.get('focus', False))
     if op == "cast":
         import performer
 

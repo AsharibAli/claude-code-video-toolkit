@@ -340,7 +340,7 @@ uv run tools/unreal_benchmark.py compare-arc "$MOVIE" "$REPLAY"
 
 ## Compare two Beacon performances
 
-[Beacon](performer.py) is an original mechanical character built with Blender primitives. The feet stay planted. A blink and turn precede a wave. A second reading delays the arm and mouth by 20 frames. Both use a single skeletal mesh, a single ten second action and a locked camera. This tests a rigid jointed character. For a separate local moving-root trial see [four steps and a touch](../../docs/unreal/discoveries/step-contact.md). For a local timed line, use the [speech cue handoff](../../docs/unreal/discoveries/step-speech.md). Retargeting and human gait remain open.
+[Beacon](performer.py) is an original mechanical character built with Blender primitives. The feet stay planted. A blink and turn precede a wave. A second reading delays the arm and mouth by 20 frames. Both use a single skeletal mesh, a single ten second action and a locked camera. This tests a rigid jointed character. For a separate local moving-root trial see [four steps and a touch](../../docs/unreal/discoveries/step-contact.md). For independent pupils, a glance into the lens and a 240 Hz hand check see [A moment of doubt](../../docs/unreal/discoveries/focus.md). For a local timed line, use the [speech cue handoff](../../docs/unreal/discoveries/step-speech.md). Retargeting and human gait remain open.
 
 Use a new private directory and Blender 5.3. The export writes Beacon.blend, Beacon.fbx and source.json with the material palette and joint positions. Preserve all three separately. Use the actual path to your Blender binary.
 

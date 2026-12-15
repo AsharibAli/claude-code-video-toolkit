@@ -66,16 +66,26 @@ def action(actors, asset):
     return actor, clips[0]
 
 
-def sample(actors, asset):
+def sample(actors, asset, focus=False):
     actor, clip = action(actors, asset)
     keys = ("Anchor", "FootL", "FootR", "Wrist", "Pad")
+    if focus:
+        if abs(clip.get_play_length() - 10) > 0.0001:
+            raise ValueError("Expected the ten second focus action")
+        keys += ("EyeL", "EyeR", "SightL", "SightR", "PalmX", "PalmY", "PalmZ")
     options = ue.AnimPoseEvaluationOptions()
     options.set_editor_property("evaluation_type", ue.AnimDataEvalType.COMPRESSED)
     ext = ue.AnimPoseExtensions
     samples = []
     transform = actor.get_actor_transform()
-    for i in range(300):
-        pose = ext.get_anim_pose_at_frame(clip, i, options)
+    for i in range(2400 if focus else 300):
+        if focus:
+            # Exclude the reset between readings and the closing key.
+            if i % 1200 > 149 * 8:
+                continue
+            pose = ext.get_anim_pose_at_time(clip, i / 240, options)
+        else:
+            pose = ext.get_anim_pose_at_frame(clip, i, options)
         if i == 0 and not set(keys).issubset(map(str, ext.get_bone_names(pose))):
             raise ValueError("Use the step action")
         sample = {}
@@ -86,7 +96,11 @@ def sample(actors, asset):
                     transform, bone.translation
                 ).to_tuple()
             )
+        if focus:
+            sample["tick"] = i
         samples.append(sample)
+    if focus:
+        return dict(samples=samples, subdivisions=8)
     return dict(samples=samples)
 
 
