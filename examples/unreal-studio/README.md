@@ -12,8 +12,8 @@ Run from the toolkit root. Use a disposable folder owned by one trusted user. Ne
 
 ```sh
 uv sync
-uv run tools/unreal.py doctor
-uv run tools/unreal.py start --idle-timeout 600 --max-seconds 1800
+uv run tools/unreal_controller.py doctor
+uv run tools/unreal_controller.py start --idle-timeout 600 --max-seconds 1800
 ```
 
 If necessary set UNREAL_EDITOR to the full executable path. On Mac this is inside the app under Contents/MacOS. The example pins 5.9, with Python, editor utilities, Sequencer scripting and Movie Render Queue. Check the build before starting. The first shader build may need a higher startup limit. Idle and maximum limits end the editor process only. No provider is contacted by the controller.
@@ -21,18 +21,18 @@ If necessary set UNREAL_EDITOR to the full executable path. On Mac this is insid
 In terminal two try the primitive version with no Blender dependency. Keep the reference and the next PNG side by side. Inspect the dial, the shadow and the separation from the wall.
 
 ```sh
-uv run tools/unreal.py status
-uv run tools/unreal.py load
-uv run tools/unreal.py inspect
-uv run tools/unreal.py capture --mode inspect
-uv run tools/unreal.py set Key intensity 5
-uv run tools/unreal.py capture
-uv run tools/unreal.py create Bounce '{"type":"light","position":[-50,80,40],"color":[1,0.2,0.1],"intensity":3}'
-uv run tools/unreal.py checkpoint lowKey
-uv run tools/unreal.py save
+uv run tools/unreal_controller.py status
+uv run tools/unreal_controller.py load
+uv run tools/unreal_controller.py inspect
+uv run tools/unreal_controller.py capture --mode inspect
+uv run tools/unreal_controller.py set Key intensity 5
+uv run tools/unreal_controller.py capture
+uv run tools/unreal_controller.py create Bounce '{"type":"light","position":[-50,80,40],"color":[1,0.2,0.1],"intensity":3}'
+uv run tools/unreal_controller.py checkpoint lowKey
+uv run tools/unreal_controller.py save
 ```
 
-Use a new checkpoint name every time. A checkpoint stores the managed scene JSON, including camera and lights. Save writes the current level and its scene sidecar. Changes to imported assets or materials require a separate project snapshot. Restore a checkpoint with `uv run tools/unreal.py restore lowKey`. A full load replaces managed actors, including Bounce.
+Use a new checkpoint name every time. A checkpoint stores the managed scene JSON, including camera and lights. Save writes the current level and its scene sidecar. Changes to imported assets or materials require a separate project snapshot. Restore a checkpoint with `uv run tools/unreal_controller.py restore lowKey`. A full load replaces managed actors, including Bounce.
 
 ## Bring in the speaker
 
@@ -40,9 +40,9 @@ With Blender 5.3 installed, export into the running project. The optional refere
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 --python examples/unreal-studio/export.py -- scratch/unreal/Product.fbx --reference
-uv run tools/unreal.py import
-uv run tools/unreal.py load examples/unreal-studio/product.json
-uv run tools/unreal.py capture
+uv run tools/unreal_controller.py import
+uv run tools/unreal_controller.py load examples/unreal-studio/product.json
+uv run tools/unreal_controller.py capture
 uv run tools/unreal_experiment.py cameras --mode draft
 uv run tools/unreal_experiment.py variants --file examples/unreal-studio/lighting.json
 ```
@@ -54,30 +54,30 @@ Each experiment prints its own directory. Open sheet.png there, inspect the full
 
 ```sh
 uv run tools/unreal_experiment.py select --file CAMERA_DIRECTORY/report.json --label view4
-uv run tools/unreal.py set Key intensity 42
-uv run tools/unreal.py set Fill intensity 3
-uv run tools/unreal.py checkpoint goldFour
-uv run tools/unreal.py save
+uv run tools/unreal_controller.py set Key intensity 42
+uv run tools/unreal_controller.py set Fill intensity 3
+uv run tools/unreal_controller.py checkpoint goldFour
+uv run tools/unreal_controller.py save
 uv run tools/qc.py --project scratch/unreal
-uv run tools/unreal.py sequence
-uv run tools/unreal.py render Arc_REPLACE_WITH_ID
+uv run tools/unreal_controller.py sequence
+uv run tools/unreal_controller.py render Arc_REPLACE_WITH_ID
 uv run tools/qc.py --render PATH_FROM_VIDEO_FIELD --allow-silent
-uv run tools/unreal.py stop --wait
+uv run tools/unreal_controller.py stop --wait
 ```
 
 Use the short Arc name preceding the dot in the sequence result. The demo keys an independent 28 to 74 degree arc on the saved Camera. It keeps the chosen lens and lighting. Rebuild the sequence after replacing its bound camera. Rendering requires an empty editor queue and writes a new 960 by 540 PNG directory. FFmpeg adds an H.264 MP4 when available. Run QC, inspect first, middle and last and check motion at speed. The optional `uv run tools/unreal_experiment.py preview --mode draft` creates a slower screenshot sequence with its own 29 mm lens. Use the queue for motion.
 
-Wait for the first terminal to exit. Restart with the same folder and inspect before editing. Compare the saved labels, positions, arc, sidecar and new capture against the selected take. To isolate several studios, place `--project scratch/another` before the unreal.py command and pass the same directory to the experiment. Keep separate editor processes within machine limits.
+Wait for the first terminal to exit. Restart with the same folder and inspect before editing. Compare the saved labels, positions, arc, sidecar and new capture against the selected take. To isolate several studios, place `--project scratch/another` before the unreal_controller.py subcommand and pass the same directory to the experiment. Keep separate editor processes within machine limits.
 
 ## Automated smoke test
 
 Only run this on a **disposable** editor. The test replaces the managed scene and checks that changing the key from orange to green shifts the actual pixel colours in one PID. It needs no production assets.
 
 ```sh
-uv run tools/unreal.py --project scratch/verification start
+uv run tools/unreal_controller.py --project scratch/verification start
 # In another terminal
 RUN_UNREAL_STAGE_TEST=1 UNREAL_TEST_PROJECT=scratch/verification uv run python -m unittest discover -s tests/python -p test_unreal.py
-uv run tools/unreal.py --project scratch/verification stop --wait
+uv run tools/unreal_controller.py --project scratch/verification stop --wait
 ```
 
 If a command times out, check the last editor.log in Saved/Studio under the project and run inspect. A late operation can still finish. Stop the supervisor before restarting. Never post raw logs or project state to a public issue.
@@ -94,12 +94,12 @@ Save the map and build the sequence first. Record the Arc name, toolkit revision
 uv run tools/unreal_snapshot.py --store scratch/stage-store save --project scratch/unreal --expect-sequence Arc_REPLACE_WITH_ID
 # Repeat to check new_asset_bytes is zero. Substitute the returned snapshot ID below.
 uv run tools/unreal_snapshot.py --store scratch/stage-store restore SNAPSHOT_ID --project scratch/ue-restored
-uv run tools/unreal.py --project scratch/ue-restored start
+uv run tools/unreal_controller.py --project scratch/ue-restored start
 # From another terminal
-uv run tools/unreal.py --project scratch/ue-restored inspect
-uv run tools/unreal.py --project scratch/ue-restored capture
-uv run tools/unreal.py --project scratch/ue-restored render Arc_REPLACE_WITH_ID
-uv run tools/unreal.py --project scratch/ue-restored stop --wait
+uv run tools/unreal_controller.py --project scratch/ue-restored inspect
+uv run tools/unreal_controller.py --project scratch/ue-restored capture
+uv run tools/unreal_controller.py --project scratch/ue-restored render Arc_REPLACE_WITH_ID
+uv run tools/unreal_controller.py --project scratch/ue-restored stop --wait
 ```
 
 Choose a new project path under an existing directory. Inspect before loading anything. Compare the actors, imported speaker, lighting and movie against the accepted take. Only restore trusted snapshots. Hashes detect corruption and cannot establish authorship. Restore copies the data so editing a recovered asset leaves the store intact.
@@ -227,23 +227,23 @@ Review both PNGs and the selected graphics adapter. Keep an independent project 
 Use two private command sessions as ue4 on the graphics worker. In each, start in /opt/toolkit and export UNREAL_EDITOR as above. Keep the supervisor attached in the first session. Wait for its ready record. The timeout covers this editor only. Check the remaining Pod lifetime independently.
 
 ```sh
-python3 tools/unreal.py --project "$HOME/film" start --idle-timeout 420 --max-seconds 1500
+python3 tools/unreal_controller.py --project "$HOME/film" start --idle-timeout 420 --max-seconds 1500
 ```
 
 In the second session run the following. Inspect the returned sheet.png before choosing a label. Set REPORT to the full report.json path from this camera run. The example uses view2. The sequence uses its own fixed arc starting at the same azimuth as view2.
 
 ```sh
 film="$HOME/film"
-python3 tools/unreal.py --project "$film" load
-python3 tools/unreal.py --project "$film" inspect
+python3 tools/unreal_controller.py --project "$film" load
+python3 tools/unreal_controller.py --project "$film" inspect
 python3 tools/unreal_experiment.py cameras --project "$film" --mode draft
 # Set REPORT after reviewing the sheet
 python3 tools/unreal_experiment.py select --project "$film" --file "${REPORT:?set REPORT}" --label view2
-python3 tools/unreal.py --project "$film" save
-python3 tools/unreal.py --project "$film" sequence
+python3 tools/unreal_controller.py --project "$film" save
+python3 tools/unreal_controller.py --project "$film" sequence
 # Set ARC to the generated Arc_ name without /Game/ or the dot suffix
-python3 tools/unreal.py --project "$film" render "${ARC:?set ARC}"
-python3 tools/unreal.py --project "$film" stop --wait
+python3 tools/unreal_controller.py --project "$film" render "${ARC:?set ARC}"
+python3 tools/unreal_controller.py --project "$film" stop --wait
 ```
 
 The --wait option allows 30 seconds for the supervisor lock to clear. On timeout, check the supervisor before saving. A missing session.json alone does not establish that shutdown finished. Keep the MP4, key stills, camera report and sheet outside the disposable worker. Check their SHA256 after transfer. Run `uv run tools/qc.py --render downloaded.mp4 --allow-silent` on the laptop and inspect movement. With an approved private volume and one writer, save the project separately.
@@ -268,15 +268,15 @@ Use the same approved cache, bundle and build for both leases. The following rep
 film="$HOME/film"
 echo "${SOURCE_SHA256:?set the trusted FBX digest}  $HOME/Product.fbx" | sha256sum -c - || exit 1
 cp "$HOME/Product.fbx" "$film/Product.fbx"
-python3 tools/unreal.py --project "$film" import
-python3 tools/unreal.py --project "$film" load examples/unreal-studio/product.json
-python3 tools/unreal.py --project "$film" capture
+python3 tools/unreal_controller.py --project "$film" import
+python3 tools/unreal_controller.py --project "$film" load examples/unreal-studio/product.json
+python3 tools/unreal_controller.py --project "$film" capture
 python3 tools/unreal_experiment.py cameras --project "$film" --mode draft
 # Set REPORT to this camera report. Reproduce the Mac choice for comparison.
 python3 tools/unreal_experiment.py select --project "$film" --file "${REPORT:?set REPORT}" --label view4
-python3 tools/unreal.py --project "$film" set Key intensity 42
-python3 tools/unreal.py --project "$film" set Fill intensity 3
-python3 tools/unreal.py --project "$film" checkpoint goldFour
+python3 tools/unreal_controller.py --project "$film" set Key intensity 42
+python3 tools/unreal_controller.py --project "$film" set Fill intensity 3
+python3 tools/unreal_controller.py --project "$film" checkpoint goldFour
 ```
 
 Continue from save in [the movie example](#render-and-recover-the-cloud-stage). Also retain the inspect result before rendering. After the snapshot replicates, retrieve a separate backup, first movie and records, then terminate and verify deletion. Record TAKE and ARC on the laptop. On the second worker extract the engine and restore TAKE into a fresh project **before** starting the supervisor. Only send the public worker ZIP to this host. The take includes Product.fbx. Inspect before making edits. Compare the actors, mesh, checkpoint, sequence and engine build. Render ARC directly, retrieve the movie, shut down and verify deletion.

@@ -48,3 +48,11 @@ ffmpeg -i first/studio.mp4 -i replay/studio.mp4 -lavfi ssim -f null -
 ## One command host acceptance
 
 **Observed locally on 15 December 2026**, base 1c2ff61 plus the [smoke command](../../../examples/unreal-studio/README.md#one-command-editor-check). MacBook Air M4, Metal, UE 5.9.0 build 61469031, Pillow 11.3.0. With a fresh disposable project and a 240 second limit, startup took 86.55 s, first capture 6.48 s, second capture 0.70 s and the full process including shutdown 103.88 s. Both 640 by 360 images showed the same primitive model and framing. The left highlight and base changed from orange to green. Mean green minus red increased by 103.64 code values on one editor PID with ten actors. The supervisor exited successfully. This was a single run on a machine with existing caches. Keep both captures and include startup time in the provider deadline. The remote container still needs its own test.
+
+## Review follow-up, 15 December 2026
+
+The laptop entry point is now tools/unreal_controller.py. Use `import unreal_controller` in toolkit helpers. The name `unreal` belongs to Epic inside the editor. Rebuild worker ZIPs after updating. A prior ZIP still has its original entry point. The fixed 150-frame, 30 fps example profile lives in lib/unreal_studio/stage.py.
+
+To reproduce the selection failure offline, make the apply request raise while selecting a completed take. The previous implementation had already written the final checkpoint and blocked retries. Selection now validates and stages the JSON locally, applies the scene and publishes the checkpoint only after success. An existing label fails before any editor operation. Use a private local filesystem with hard links for the working project. If an editor response is lost, inspect its current scene before retrying.
+
+The renamed controller passed the two-frame smoke test on macOS with build 61469031. Startup took 27.04 s. Captures took 1.68 and 0.38 s on one PID. The green minus red mean increased by 103.64. Visual comparison confirmed the lighting change and the supervisor reported shutdown.

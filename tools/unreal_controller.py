@@ -16,7 +16,7 @@ from blender_session import ROOT, lock, read, write, digest
 
 LIB = ROOT / "lib/unreal_studio"
 sys.path.insert(0, str(LIB))
-from stage import validate, name, number
+from stage import ARC_FPS, ARC_FRAMES, validate, name, number
 
 EXAMPLE = ROOT / "examples/unreal-studio"
 DEFAULT = ROOT / "scratch/unreal"
@@ -303,7 +303,7 @@ def command(args):
     if op == "render":
         result = request(root, "render", sequence=name(args.sequence), timeout=900)
         folder = Path(result["directory"])
-        if any(not (folder / f"shot_{i:04}.png").is_file() for i in range(150)):
+        if any(not (folder / f"shot_{i:04}.png").is_file() for i in range(ARC_FRAMES)):
             raise RuntimeError("Incomplete shot. Inspect the render directory")
         if shutil.which("ffmpeg"):
             clip = folder / "studio.mp4"
@@ -314,7 +314,7 @@ def command(args):
                     "error",
                     "-nostdin",
                     "-framerate",
-                    "30",
+                    str(ARC_FPS),
                     "-i",
                     str(folder / "shot_%04d.png"),
                     "-c:v",
@@ -406,16 +406,12 @@ def main():
         TypeError,
         subprocess.CalledProcessError,
     ) as exc:
-        print(
-            json.dumps(
-                {
-                    "ok": False,
-                    "error": str(exc)
-                    if type(exc) in (RuntimeError, ValueError)
-                    else type(exc).__name__,
-                }
-            )
+        message = (
+            str(exc) if type(exc) in (RuntimeError, ValueError) else type(exc).__name__
         )
+        if isinstance(exc, OSError) and exc.filename:
+            message = f"{message}: {exc.filename}"
+        print(json.dumps({"ok": False, "error": message}))
         return 1
 
 

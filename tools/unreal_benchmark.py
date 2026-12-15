@@ -14,7 +14,8 @@ import subprocess
 import sys
 
 
-from unreal import DEFAULT, digest, read, number
+from unreal_controller import DEFAULT, digest, read, number
+from stage import ARC_FPS, ARC_FRAMES
 
 
 SLIM_DIGEST = "24aec43b98e8adce5608901e80f7ae69c1374ff897cc9be93110b8117f49211d"
@@ -253,12 +254,12 @@ def arc_timing(path):
     if probe.returncode or probe.stderr:
         raise ValueError("Cannot decode the stage movie")
     data = json.loads(probe.stdout)
-    if len(data.get("streams", [])) != 1 or len(data.get("frames", [])) != 150:
+    if len(data.get("streams", [])) != 1 or len(data.get("frames", [])) != ARC_FRAMES:
         raise ValueError("Expected exactly 150 video frames")
     stream = data["streams"][0]
     tick = Fraction(stream["time_base"])
     for i, frame in enumerate(data["frames"]):
-        if tick * int(frame["best_effort_timestamp"]) != Fraction(i, 30):
+        if tick * int(frame["best_effort_timestamp"]) != Fraction(i, ARC_FPS):
             raise ValueError("Expected 30 fps starting at zero")
     return {k: stream[k] for k in ("width", "height", "pix_fmt")}
 
@@ -292,12 +293,16 @@ def compare_arc(first, replay):
         text=True,
     )
     scores = [float(v) for v in re.findall(r"\bAll:([-0-9.]+)", result.stdout)]
-    if result.returncode or len(scores) != 150 or not all(-1 <= v <= 1 for v in scores):
+    if (
+        result.returncode
+        or len(scores) != ARC_FRAMES
+        or not all(-1 <= v <= 1 for v in scores)
+    ):
         raise ValueError("Could not compare every frame")
     return dict(
         **info,
         frames=len(scores),
-        fps=30,
+        fps=ARC_FPS,
         mean_ssim=round(sum(scores) / len(scores), 6),
         lowest_ssim=min(scores),
         worst_frame_zero_based=scores.index(min(scores)),

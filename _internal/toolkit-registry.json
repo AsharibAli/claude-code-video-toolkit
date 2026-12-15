@@ -1227,9 +1227,9 @@
       }
     },
     "unreal": {
-      "path": "tools/unreal.py",
-      "description": "Keep a private Unreal 5.9 product stage open, direct cameras and lights and render a saved Sequencer arc locally",
-      "usage": "uv run tools/unreal.py doctor",
+      "path": "tools/unreal_controller.py",
+      "description": "Keep a private Unreal 5.9 product stage open, direct cameras and lights and render the fixed 150-frame Sequencer arc at 30 fps locally",
+      "usage": "uv run tools/unreal_controller.py doctor",
       "status": "experimental"
     },
     "unreal_experiment": {
@@ -1258,7 +1258,7 @@
     },
     "unreal_benchmark": {
       "path": "tools/unreal_benchmark.py",
-      "description": "Check host graphics, bound projected spend and compare project manifests or rendered stage movies",
+      "description": "Check host graphics, bound projected spend and compare project manifests or 150-frame stage movies at 30 fps",
       "usage": "uv run tools/unreal_benchmark.py probe",
       "status": "experimental"
     },
