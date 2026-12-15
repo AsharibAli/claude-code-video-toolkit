@@ -96,3 +96,26 @@ ranges stayed fixed. This example tests a seated reaction. On a reach
 or a lift, repeat the [contact checks](discoveries/grasp-contact.md)
 before carrying a choice into production. Leave the performance decision
 with the director.
+
+## Check a second scene with a held prop
+
+[Replay both examples](../../examples/blender-studio/README.md#carry-a-live-pitch-edit-into-the-source) using only the public fixtures. The desk example reconstructs the choice above. The kitchen is a separate test of the same technique. Mara starts at seven degrees. A five degree lift takes her to two. The shot calls for a partial sip.
+
+```json
+[
+  {"at": "T6_sip+1.85", "do": "look", "target": 2, "dur": 0.25},
+  {"at": "T6_sip+2.55", "do": "look", "target": 7, "dur": 0.3}
+]
+```
+
+For another choice, measure the original pitch at each selected frame. If the pitch varies, a single target may flatten the performance. Keep the edit relative during review and make it absolute in the source. Pick a return frame before the next action. Check for intervening neck keys. The example assumes a level roll and zero yaw. A look can also change those axes.
+
+The checks compare shot boundaries, event data, camera names, focal lengths and world matrices on all 540 desk frames and 662 kitchen frames. Neck matrices must match on the selected frames and outside the intended transitions. The desk allows easing inside frames 134 to 167 and the kitchen inside 488 to 510. Compare the handle and all sampled finger positions on frames 467 through 523. The matrix and coordinate tolerance is 0.000001. The separate [grip probe](discoveries/grasp-contact.md) checks the rebuilt skin, contact and clearance between whole frames.
+
+For local Cycles CPU inspect renders at 640 by 360, two samples and seed 17, the direct comparison flags a peak above 32 RGB levels or more than 230 pixels with any channel differing by over one level. That covers about 0.1% of the image. Inspect changes near the eyes and contact even when the average passes. The limits are specific to these poses and render settings.
+
+The desk comparison also flags a mean absolute difference above 0.02 levels out of 255. In the kitchen, check that mean separately for two steps. The first compares the relative edit to a two degree absolute key in the original scene. The second compares that absolute pose to the source rebuild. Both steps also use the peak limit. The control keys exist in memory only, after the live render.
+
+**Observed on Blender 5.3.0, 15 December 2026.** The three desk frames matched the selected images within one level. In the kitchen, relative pitch evaluated to 2.00000084 degrees. A two degree absolute key in the same scene reproduced the sparse 19 and 29 level differences at the mug and eye on 494 and 496. The handle and sampled finger positions matched exactly on all 57 frames.
+
+In a fresh fit, the direct mean reached 0.0208 on 496. Rerendering each saved scene with four threads reproduced its images exactly. The absolute control and rebuild had identical evaluated mesh coordinates and object matrices on 496, but their pixels still differed. Mean differences were 0.0031 for the pitch change and 0.0189 for the rebuild. The direct comparison counted 133 pixels over one level. A single mean limit for both effects rejected this take. Keep the two measurements and inspect the images before attributing a difference to acting.

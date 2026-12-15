@@ -63,6 +63,7 @@ before each comparison. Inspect, record the evidence and critique, and honour th
 For short English lines try `tools/blender_speech.py` locally. Compare the lip seals with the waveform.
 For a two-person reaction, check eye lead, neck and shoulder timing and the lip surfaces on the saved take.
 The [silent exchange](../../../examples/blender-studio/README.md#check-a-two-person-exchange) shows a smile that breaks a seal even with the speech controls at zero.
+After a choice, [rebuild the edit from the spec](../../../examples/blender-studio/README.md#carry-a-live-pitch-edit-into-the-source). Check the original and return poses, cameras, events, contacts and selected frames with the live offset removed from the rebuild.
 
 ## What the render is for
 
