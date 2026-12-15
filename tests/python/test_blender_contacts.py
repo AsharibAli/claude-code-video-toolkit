@@ -107,6 +107,31 @@ for parts in (pads, {"ring": body}):
 print("contact checks passed")
 """)
 
+    def test_mug_calibration(self):
+        self.run_blender("""
+import json
+import sys
+import unittest
+from pathlib import Path
+sys.path.insert(0, "lib/blender")
+from mug_grip import validate
+from timeline import SpecError
+
+case = unittest.TestCase()
+profiles = json.loads(Path("examples/blender-kitchen/grips.json").read_text())
+for profile in profiles.values():
+    validate(profile)
+p = profiles["conal"]
+for changes in ({"curl": {"ring": [4]}}, {"path": [True, 0, 0]}, {"extra": 0},
+                {"frames": dict(p["frames"], span=4)}, {"align_pickup": "false"},
+                {"free_hand": [[1, 0, 0, 0], [1, 0, 0, 0]]},
+                {"free_hand": [[1, 0, 0, 0], [3, 1, 0, 0]]},
+                {"fold": dict(p["fold"], axis=[0, 0, 0])}, {"ring_tip": [[0, 1], [0, 2]]}):
+    with case.assertRaisesRegex(SpecError, "mug.grip"):
+        validate(dict(p, **changes))
+print("contact checks passed")
+""")
+
     def test_flared_grip(self):
         fixture = Path(__file__).resolve().parents[1] / "fixtures/blender-contacts/flared_grip.py"
         self.run_blender(fixture.read_text(encoding="utf-8"))

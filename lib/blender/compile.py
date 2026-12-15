@@ -1022,6 +1022,11 @@ def build(spec, args):
 
     if kind == "kitchen":
         acting.mug_handoffs(room.cup_hand, room.cup_table)
+        if "grip" in room.mug_cfg:
+            import mug_grip
+            actor = cast[default_who]
+            mug_grip.calibrate(actor.rig, actor.hand_t, room.cup_hand, room.cup_table,
+                               actor.events, room.mug_cfg["grip"])
 
     # cameras last, so the solver checks them against the finished acting
     reports, cams = [], []
