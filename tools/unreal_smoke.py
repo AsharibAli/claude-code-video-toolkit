@@ -6,9 +6,38 @@ import os
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 import unreal as studio
+
+PAYLOAD = (
+    "tools/unreal.py",
+    "tools/unreal_smoke.py",
+    "tools/blender_session.py",
+    "tools/blender_render.py",
+    "lib/unreal_studio/editor.py",
+    "lib/unreal_studio/stage.py",
+    "examples/unreal-studio/Stage.uproject",
+    "examples/unreal-studio/stage.json",
+)
+
+
+def bundle(dest):
+    """Package only the public probe inputs. No installed editor needed."""
+    with zipfile.ZipFile(dest, "x") as archive:
+        for name in PAYLOAD:
+            source = studio.ROOT / name
+            if source.resolve() != source or not source.is_file():
+                raise RuntimeError("Missing or linked smoke input")
+            entry = zipfile.ZipInfo(name)
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(entry, source.read_bytes())
+    return {
+        "files": len(PAYLOAD),
+        "bytes": dest.stat().st_size,
+        "sha256": studio.digest(dest),
+    }
 
 
 def preflight():
@@ -139,6 +168,9 @@ def main():
         action="store_true",
         help="Check user and installed dependencies without launching",
     )
+    action.add_argument(
+        "--bundle", type=Path, help="Build a public test ZIP without launching"
+    )
     action.add_argument("--out", type=Path, help="New private result directory")
     parser.add_argument(
         "--max-seconds",
@@ -149,7 +181,10 @@ def main():
     args = parser.parse_args()
     try:
         studio.number(args.max_seconds, 90, 1800)
-        result = preflight() if args.check else run(args.out, args.max_seconds)
+        if args.bundle:
+            result = bundle(args.bundle)
+        else:
+            result = preflight() if args.check else run(args.out, args.max_seconds)
         print(json.dumps(dict(ok=True, **result)))
     except (
         RuntimeError,

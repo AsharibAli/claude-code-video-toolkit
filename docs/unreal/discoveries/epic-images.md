@@ -30,3 +30,18 @@ docker buildx imagetools inspect --format '{{json .Image}}' ghcr.io/epicgames/un
 **Deployment plan.** Use a bounded foreground command because an unattached shell can exit. Confirm the effective UID, available disk, actual editor executable, Python and Pillow before testing. The controller now checks the candidate path /home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealEditor. The config alone cannot verify its presence. Check mounted driver libraries and the selected Vulkan device in the private logs. Run the [two-frame check](../../../examples/unreal-studio/README.md#one-command-editor-check). Leave all ports closed for a provider command session.
 
 Use a separate short-lived [read:packages credential](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) in [Runpod Container Registry Auth](https://docs.runpod.io/get-started/credentials). Scope applies across readable packages. Keep it out of the Pod environment, build arguments and toolkit. Remove the credential and revoke the token after the trial. A local GitHub CLI login does not authenticate the provider.
+
+## Two Runpod pulls stopped at the registry
+
+**Observed 15 December 2026, 10:11 to 10:17 UTC, toolkit 3af00bc.** Runpod v2 registry creation accepts a name, username and password. The Pod takes the credential ID and a fully qualified image separately. The [console guide](https://docs.runpod.io/get-started/credentials) also mentioned a URL field, absent in the operator's form. Use the ghcr.io prefix on the image. No default registry assumption is needed.
+
+Both attempts used one Secure RTX 4090 at $0.89 per GPU hour, 120 GB ephemeral container disk, no mounts or ports, a 25 minute provider deadline and a sleep command limited to 1390 seconds with restart policy NEVER and termination on exit. Verified the provider settings after creation. Two earlier capacity rejections produced no Pod. A RUNNING allocation can still return HTTP 409 for a command while its image downloads.
+
+| Placement | Private pull result | Creation request through confirmed cleanup |
+|---|---|---|
+| US-IL-1 | Digest pull downloaded and extracted layers, then repeated TOOMANYREQUESTS | 123 seconds |
+| EU-RO-1 | Same error. Checked that dev-slim-5.9.0 matched the digest, then changed to that tag on the same Pod. More layers verified before the rate limit recurred. | 221 seconds |
+
+Both deletes returned 204 and each subsequent list was empty. These intervals include API time. At the quoted rate plus [temporary disk](https://docs.runpod.io/pods/pricing), charging every second would cost about $0.087 combined. Neither Pod had a posted billing row on the initial checks. Reconcile by ID in the private ledger. No editor process, toolkit payload, GPU rendering or full image pull was verified. The logs do not establish which quota fired.
+
+**Proposed next experiment.** Avoid more direct GPU pulls until the staging path changes. On a private authorised Linux host, test a single concurrent layer transfer with bounded backoff and digest verification. [Skopeo copy](https://github.com/podman-container-tools/skopeo/blob/main/docs/skopeo-copy.1.md) supports --image-parallel-copies and --retry-times. [Docker](https://docs.docker.com/reference/cli/docker/image/pull/) exposes download concurrency on the daemon. The Runpod Pod request did not expose a daemon setting. A private staging destination needs separate approval, a storage and transfer quote, a retention limit and a plan for getting the image onto the final worker. Never publish the engine to a public registry. This recovery path is untested.

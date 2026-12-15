@@ -114,3 +114,13 @@ uv run tools/unreal_smoke.py --out scratch/first-editor --max-seconds 600
 ```
 
 Inspect reference.png and green.png alongside report.json in the output directory. Confirm a change in the key light on the same object. The report records both image hashes, mean green minus red change, startup, capture and total times. A shift above ten code values and one editor PID are required. The supervisor stops on completion or error. Its runtime limit only covers the editor. Set a separate provider deadline before any lease. On failure keep supervisor.log and stage/Saved/Studio private. Check the actual graphics adapter separately. Read the [image investigation](../../docs/unreal/discoveries/epic-images.md) before attempting a remote run.
+
+To prepare the test without transferring a checkout, use a clean trusted revision and a new ZIP path. The eight explicit inputs include the primitive scene and controller. Review the files before transfer. Verify the printed SHA256 at the destination before extracting into a new private directory. The host still needs Python, Pillow and its own licensed editor.
+
+```sh
+uv run tools/unreal_smoke.py --bundle scratch/editor-check.zip
+# On the authorised host after transfer and verification
+python3 -m zipfile -e editor-check.zip editor-check
+python3 editor-check/tools/unreal_smoke.py --check
+python3 editor-check/tools/unreal_smoke.py --out result
+```

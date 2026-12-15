@@ -43,6 +43,26 @@ class Studio(unittest.TestCase):
             )
             self.assertEqual(studio.discover()["version"], "5.9.0")
 
+    def test_smoke_bundle_is_repeatable_and_private_inputs_stay_out(self):
+        import zipfile
+
+        first = self.root / "probe.zip"
+        with patch.object(studio, "discover", side_effect=AssertionError):
+            result = smoke.bundle(first)
+            self.assertEqual(result, smoke.bundle(self.root / "again.zip"))
+        with zipfile.ZipFile(first) as archive:
+            self.assertEqual(len(archive.namelist()), 8)
+            self.assertIn("examples/unreal-studio/stage.json", archive.namelist())
+            self.assertTrue(
+                all(
+                    k.endswith((".py", ".uproject", "stage.json"))
+                    for k in archive.namelist()
+                )
+            )
+            self.assertIsNone(archive.testzip())
+        with self.assertRaises(FileExistsError):
+            smoke.bundle(first)
+
     def test_smoke_preflight(self):
         with (
             patch.object(smoke.sys, "platform", "linux"),
