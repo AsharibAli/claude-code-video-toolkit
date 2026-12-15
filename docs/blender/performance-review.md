@@ -60,3 +60,39 @@ The default budget of zero means local work only. The integrated experiment path
 The journal has no credentials, never provisions and does not inspect a provider invoice. It cannot police a different folder or a process that bypasses it. Apply the [session and project spending controls](../blender-cloud-studio.md) independently, including authorisation, provider shutdown and cleanup.
 
 For dialogue, use the [speech example](../../examples/blender-studio/README.md#check-a-line-of-dialogue) and [findings on speech timing](discoveries/speech-cues.md).
+
+## Rebuild a live neck offset from the shot spec
+
+**Verified with Blender 5.3.0 on macOS, 15 December 2026.** A second
+character test used the [desk example](../../examples/blender-disk-panic/spec.json).
+At frame 152 the neck pitch was already negative two degrees. A session
+offset of negative five therefore needs an absolute target of negative
+seven degrees. A glance changes the pupils. Use a look to move the neck.
+
+1. Check the original spec. Save its scene, timing and camera checks.
+   In a local session render frames 151 through 153 at inspect quality with
+   seed 17 and `{"dev_neck.pitch": -5}`. Checkpoint the edits, reset, restore
+   with `--restart` and render the same range without additional offsets.
+2. In a separate spec add the two beats below in time order among the
+   existing beats. The first reaches the pose before the measured range.
+   The second brings the pitch back before the gulp.
+3. Check the new spec in a fresh output directory. Compare shot boundaries,
+   camera transforms, lens and neck pose. Render the same range from the
+   rebuilt scene using the same profile and seed with an empty edit map.
+   Applying the old offset again would double the change.
+
+```json
+[
+  {"at": "S3_face", "do": "look", "target": -7, "dur": 0.5},
+  {"at": "S3_face+1.05", "do": "look", "target": -2, "dur": 0.4}
+]
+```
+
+All three RGB images matched exactly after restart. After recompilation
+the camera transforms matched and each neck matrix element differed by
+less than 0.000001. The largest RGB difference was one level out of 255.
+The original neck pose returned on frames 177 and 217. All eight shot
+ranges stayed fixed. This example tests a seated reaction. On a reach
+or a lift, repeat the [contact checks](discoveries/grasp-contact.md)
+before carrying a choice into production. Leave the performance decision
+with the director.
