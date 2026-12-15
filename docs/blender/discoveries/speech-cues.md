@@ -47,3 +47,20 @@ for f in range(round(first_frame), round(last_frame) + 1):
 **Verified.** A 50 ms M from 1.10 to 1.15 seconds was treated as shorter than 50 ms because binary subtraction produced 0.04999999999999982. One centre cue and a small anticipation put the closed shape one frame early. A check allowing the neighbouring frame masked the miss. Compare duration at the precision of the emitted cues before choosing a hold or a glide. The regression test `test_exact_phone_boundaries_survive_trim` covers both choices.
 
 When inspecting a baked rig, sample the actual evaluated lip edges during the aligned interval. Also inspect adjacent frames for a natural lead into contact. Log any interval that contains no frame sample separately. A measured closure verifies geometry against the estimated timing. It cannot verify pronunciation or acting.
+
+## When a smile keeps the lips apart
+
+**Observed, 15 December 2026.** In the [two-person exchange](../../../examples/blender-studio/README.md#check-a-two-person-exchange), the fitted speaker's `happy` expression adds 0.4 to the open shape. At frame 31 the M cue set all three speech controls to zero, yet the middle of the mouth stayed 6.91 mm open. The same thing happened at rest. Changing the expression to `content` kept the smile and closed the lips.
+
+On Blender 5.3.0, local Cycles CPU at 24 fps, the saved take gave these results.
+
+| Frames | What to watch | Measurement |
+| --- | --- | --- |
+| 9 to 21, 34 to 46 | Each actor looks at the other | After three frames each pair of pupils had turned 25° while each neck had turned less than 1°. Horizontal aim stayed within 2.14° and 3.74° of the partner's head from the end of each turn. |
+| 21 to 26, 46 to 51 | Shoulders follow as the head settles | The neck turned back 2.33° and 2.74° while the chest continued another 0.41° and 0.48°. |
+| 28, 31, 37, 43, 49 | Open, seal, open, round, rest | At the seal and at rest all nine central lip pairs overlapped by 0.63 to 0.84 mm. The openings exceeded 16 mm on both open vowels and 10 mm on the rounded cue. |
+| 50 to 62 | Dev hears the line before smiling | The first angle hid the reaction in profile. The second shows the frown through 55 and the smile at 62. |
+
+The broken take also starts Dev's turn at 46 and the smile at 36. It misses the planned eye lead, aim and follow-through windows and smiles before turning. The test checks those windows against the original timing. Run `uv run python -m unittest discover -s tests/python -p test_blender_spec.py -k character_exchange` with Blender and FFmpeg installed to rebuild and test both takes.
+
+The gap uses world vertical between opposing ring vertices on this 660-vertex mouth. It allows up to 2 mm of overlap for the stylised seal. Recheck the axis, vertex order and limits for another head or pose. The gaze estimate uses the rig's horizontal pupil travel and the partner's head centre. Check vertical gaze, eyelids and timing against any real recording separately.

@@ -1291,6 +1291,30 @@ class BlenderCheckTests(unittest.TestCase):
 
     MARA = ROOT / 'tests' / 'fixtures' / 'blender-fitted'
 
+    def test_character_exchange_after_reopening(self):
+        script = ROOT / 'examples' / 'blender-studio' / 'exchange.py'
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            shutil.copy(self.MARA / 'mara.json', tmp)
+            args = mock.Mock(model=str(self.MARA / 'mara.glb'), fit=str(self.MARA / 'fit.json'),
+                             out=str(tmp / 'mara-fitted.blend'), preview=None)
+            self.assertEqual(blender_render.fit(args), 0)
+            cmd = [blender_render.find_blender(), '-b', '--factory-startup', '--disable-autoexec',
+                   '--python-exit-code', '1', '-P', str(script), '--', str(tmp)]
+            subprocess.run([*cmd, str(tmp / 'good')], check=True)
+            report = json.loads((tmp / 'good' / 'checks.json').read_text())
+            self.assertEqual(report['failures'], [])
+            self.assertEqual(len(report['frames']), 72)
+            self.assertLessEqual(max(report['frames']['31']['gap_mm']), 0)
+            bad = subprocess.run([*cmd, str(tmp / 'bad'), '--broken'], capture_output=True)
+            self.assertEqual(bad.returncode, 1)
+            report = json.loads((tmp / 'bad' / 'checks.json').read_text())
+            self.assertEqual(report['frames']['31']['speech'], [0, 0, 0])
+            self.assertGreater(report['frames']['31']['gap_mm'][4], 6)
+            self.assertCountEqual(report['failures'], [
+                'dev turn timing', 'dev eye lead', 'dev horizontal aim', 'dev follow-through',
+                'lip contact at M', 'lip contact at rest', 'listener response'])
+
     def test_walking_grip_clears_the_shirt_and_laptop(self):
         kitchen = ROOT / 'examples' / 'blender-kitchen'
         spec = json.loads((kitchen / 'spec.json').read_text())

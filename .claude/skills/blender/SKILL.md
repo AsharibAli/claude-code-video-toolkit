@@ -61,6 +61,8 @@ For autonomous refinement agree on the baseline, time, takes, budget and what th
 Follow [the review loop](../../../docs/blender/performance-review.md). Run `tools/blender_review.py`
 before each comparison. Inspect, record the evidence and critique, and honour the first stop condition.
 For short English lines try `tools/blender_speech.py` locally. Compare the lip seals with the waveform.
+For a two-person reaction, check eye lead, neck and shoulder timing and the lip surfaces on the saved take.
+The [silent exchange](../../../examples/blender-studio/README.md#check-a-two-person-exchange) shows a smile that breaks a seal even with the speech controls at zero.
 
 ## What the render is for
 
