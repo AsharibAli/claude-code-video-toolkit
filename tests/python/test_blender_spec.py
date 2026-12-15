@@ -1291,6 +1291,26 @@ class BlenderCheckTests(unittest.TestCase):
 
     MARA = ROOT / 'tests' / 'fixtures' / 'blender-fitted'
 
+    def test_walking_grip_clears_the_shirt_and_laptop(self):
+        kitchen = ROOT / 'examples' / 'blender-kitchen'
+        spec = json.loads((kitchen / 'spec.json').read_text())
+        spec['cast'][0].update({'from': 'mara.json', 'skin_smooth': 11})
+        spec['set']['mug']['grip'] = json.loads((kitchen / 'grips.json').read_text())['mara']
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            shutil.copy(self.MARA / 'mara.json', tmp / 'mara.json')
+            args = mock.Mock(model=str(self.MARA / 'mara.glb'), fit=str(self.MARA / 'fit.json'),
+                             out=str(tmp / 'mara-fitted.blend'), preview=None)
+            self.assertEqual(blender_render.fit(args), 0)
+            (tmp / 'walk.json').write_text(json.dumps(spec))
+            checks = blender_render.run_compiler(tmp / 'walk.json', tmp / 'out', 'check', '480x270', None)
+            self.assertTrue(checks['passed'], checks.get('body_problems'))
+            # Regular scene samples miss the worst pull during the lid return.
+            self.assertIn(checks['skin']['frame'], range(394, 418))
+            self.assertLessEqual(checks['skin']['stretch'], 4)
+            self.assertLessEqual(checks['skin']['dent_deg'], 8)
+            self.check_fitted_grip(tmp / 'out' / 'scene.blend', '--check-skin')
+
     def test_an_invented_model_is_fitted_with_a_face_and_fingers_and_acts(self):
         """Mara (tests/fixtures/blender-fitted, made up, not a likeness) goes through the fit as anyone's model
         would: five fingers found on each hand, sized to her own, the wrist put at the cuff, the thumb laid in to
