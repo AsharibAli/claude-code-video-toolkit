@@ -1,6 +1,6 @@
 # A 14-frame Blender test on Apple Metal and a rented RTX 5090
 
-For a single pose, start on the Mac. For a sequence, measure the time until the last PNG reaches the editor. A warm frame took 6 seconds on the 5090 and 19 on the Mac. The successful lease took 245 seconds, including startup. Local frame times added up to 273 seconds before Blender launch time. Two failed starts added another 486 seconds to the cloud experiment.
+For a single pose, start on the Mac. For a sequence, measure the time until the last PNG reaches the editor. A warm frame took 6 seconds on the 5090 and 19 on the Mac. The successful lease took 245 seconds, including startup. The Mac took 273 seconds to render the frames, excluding Blender startup. Two failed starts added another 486 seconds to the cloud experiment.
 
 ## What we measured
 
@@ -17,9 +17,21 @@ The local clock includes pose evaluation, rendering and writing the PNG. The rem
 
 ## Where the savings went
 
-The successful lease took 244.56 seconds. It took 137.21 seconds to connect and 12.49 seconds to sync. Starting both Blender processes, closing them and other overhead accounted for about eight more seconds. The Mac figure excludes launching Blender. Local load varied. A later production pass on the Mac averaged 12.61 and 12.13 seconds per new frame in the two scenes. Those different frames give context for the high local times in the matched sample.
+The successful lease took 244.56 seconds. It took 137.21 seconds to connect and 12.49 seconds to sync. Starting both Blender processes, closing them and other overhead accounted for about eight more seconds. Local load varied. A later production pass on the Mac averaged 12.61 and 12.13 seconds per new frame in the two scenes. Those different frames give context for the high local times in the matched sample.
 
-Two earlier attempts timed out during image download at the four-minute limit. Together they cost $0.184262 and returned no frames. The successful attempt allowed ten minutes for startup inside a fifteen-minute lease. It connected within the original four minutes, so the trial cannot tell us whether the longer limit was necessary. At $1.39 per GPU hour plus the disk allowance, the controller estimated $0.094732 for that lease. Runpod billing showed $0.073209 for 188.708 billed seconds when checked, compared with 244.56 seconds on the lease clock. The billing read may be incomplete. Charges posted across the three attempts totalled $0.257471 at that point. All three temporary Pods were deleted.
+Two earlier attempts hit the four-minute startup limit while the worker image was downloading. Neither returned a frame. The successful attempt allowed ten minutes for startup inside a fifteen-minute lease. It connected within the original four minutes, so the trial cannot tell us whether the longer limit was necessary.
+
+## What Runpod charged
+
+| Attempt | Lease seconds | Billed seconds | Posted USD |
+|---|---:|---:|---:|
+| First timeout | 244.13 | 243.027 | 0.094183 |
+| Second timeout | 241.88 | 240.923 | 0.093370 |
+| 14 frames returned | 244.56 | 243.711 | 0.094447 |
+
+Runpod posted **$0.282000** across the three attempts, including $0.187553 for the two failed starts. At $1.39 per GPU hour plus the disk allowance, the controller estimated $0.094732 for the successful lease. All three temporary Pods were deleted.
+
+An earlier billing check covered only 188.708 seconds of the successful lease and also understated the second timeout. The table uses a later billing check. Run `uv run tools/blender_session.py reconcile` again if the billed duration falls well short of the lease clock.
 
 ## Repeat with your own scene
 
