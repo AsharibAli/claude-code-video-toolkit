@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/unreal-studio"))
-from check_linear import CHART
+from check_linear import CHART, measure
 from check_ocio import check, transform
 
 
@@ -47,8 +47,16 @@ class Display(unittest.TestCase):
             patch[:] = color
             if label == "ChipGreen":
                 green = patch
+            if label == "ChipToe":
+                toe = patch
         for ev in (-1, 0, 1):
             self.assertTrue(check(rgb * 2.0**ev, ev)["passed"])
+        toe[:] = 0.02195
+        self.assertTrue(measure(rgb, 0)["ChipToe"]["passed"])
+        report = check(rgb, 0)
+        self.assertGreater(report["patches"]["ChipToe"]["display_error"], 1 / 255)
+        self.assertFalse(report["passed"])
+        toe[:] = CHART["ChipToe"]
         green[:] = (-0.246, 1.066, -0.066)
         report = check(rgb, 0)
         self.assertFalse(report["passed"])
