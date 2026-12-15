@@ -287,9 +287,54 @@ On the laptop, check both movies with QC and compare the decoded frames. This co
 uv run tools/unreal_benchmark.py compare-arc first.mp4 replay.mp4
 ```
 
+## Direct a new radio shot
+
+Use a laptop with the toolkit, Pillow, FFmpeg and the configured Runpod account. The editor runs on a private GPU. Read [lease controls](#operate-a-saved-take-from-the-laptop) first. Use a staged private editor cache and an existing writable /vault/studio-takes on the same operator-only volume. Check quote, stock, previous receipts and upload approval before spending. Start with the approved limits from the replay example, replacing `--take "$TAKE"` with `--blank`. Supply exactly one source. A blank start creates an empty project on temporary disk. A restored session refuses review, selection and publication.
+
+The radio is a new arrangement of built-in shapes. To try your own composition, copy radio.json and edit the actors in the copy. Keep Camera, Key, Rim and Fill and centre the product near (0, 0, 50) cm. Review validates a complete scene before contacting the worker. It accepts the [stage vocabulary](../../lib/unreal_studio/stage.py) except for the imported product, which needs a separate import. A new review replaces the managed scene. Save the choice before stopping.
+
+```sh
+uv run tools/unreal_cloud.py inspect
+uv run tools/unreal_cloud.py review examples/unreal-studio/radio.json
+```
+
+Open the returned sheet. The first row compares the reference, blueHour and gold. The six remaining views each use the original lighting. The controller restores the baseline after the sweep. Choose one light and one camera. The following example starts at view3 and turns 24 degrees about its target. A positive angle moves the camera from negative X towards negative Y. Use a signed angle up to 45 degrees. The lens, target and height stay fixed.
+
+```sh
+uv run tools/unreal_cloud.py select "$REPORT" --light gold --view view3 --degrees 24 \
+  --reason "Keep the dial clear of the cabinet edge as the grille turns towards us"
+uv run tools/qc.py --project examples/unreal-studio
+uv run tools/unreal_cloud.py render "$ARC"
+uv run tools/qc.py --render "$MOVIE" --allow-silent
+```
+
+Use the review report path for REPORT. Selection returns the combined preview, journal path and ARC. Check that the first movie frame matches the preview composition. Inspect the midpoint and end. To change direction, select again before publication. Keep the chosen journal, sheet, report, images and movie together outside the worker. Multiple sequences share one map. Each selection saves the latest lighting into that map. Use the chosen Arc from the journal for recovery.
+
+```sh
+uv run tools/unreal_cloud.py publish "$JOURNAL"
+uv run tools/unreal_cloud.py stop
+uv run tools/unreal_cloud.py pods
+uv run tools/unreal_cloud.py reconcile
+```
+
+Publish ends the editor session. It checks the current scene against the journal, waits for the editor to exit, saves a content-addressed snapshot and replicates it to the private volume. It returns a receipt, snapshot ID and independent laptop store after checking the downloaded objects. Leave several minutes for this step. The worker stays available for up to four minutes after replication, within the original timeout. After a lost response, repeat publish with the same journal while the worker is available. The pending record identifies the requested selection. A local receipt lets the controller resume retrieval. A failure during retrieval may leave a published snapshot. Inspect the receipt before a new lease. Always check cleanup. Keep the local store and receipt safe. The volume is a cache.
+
+For an approved recovery trial, recheck the quote and start a different worker with `--take "$SNAPSHOT"` using the new ID. Pass the publication receipt to verify before any scene change. Compare the returned frames and both decoded movies.
+
+```sh
+uv run tools/unreal_cloud.py verify "$RECEIPT"
+uv run tools/qc.py --project examples/unreal-studio
+uv run tools/unreal_cloud.py render "$ARC"
+uv run tools/unreal_cloud.py stop
+uv run tools/unreal_cloud.py pods
+uv run tools/unreal_cloud.py reconcile
+uv run tools/qc.py --render "$REPLAY" --allow-silent
+uv run tools/unreal_benchmark.py compare-arc "$MOVIE" "$REPLAY"
+```
+
 ## Operate a saved take from the laptop
 
-This experimental path runs a **disposable replay session**. It needs the toolkit and a configured RUNPOD_API_KEY on the laptop. It does not need a local Unreal install. Keep a separate backup. It cannot yet author a new cloud project or preserve manual edits on the temporary disk.
+This experimental path runs a **disposable replay session**. It needs the toolkit and a configured RUNPOD_API_KEY on the laptop. It does not need a local Unreal install. Keep a separate backup. To author a fresh shot, use the [blank stage workflow](#direct-a-new-radio-shot). Manual edits on temporary disk disappear on deletion.
 
 1. Complete [private staging](#stage-the-pinned-private-editor) once. Use the same licensed 5.9.0 build and an operator-only global volume. The worker expects the verified image in /vault/epic-DIGEST and a [replicated snapshot](#copy-a-saved-take-to-private-storage) in /vault/studio-takes. Keep the approved volume ID, original 64-character snapshot ID and saved Arc name in private records.
 2. Run quote and pods from the toolkit root. Confirm current pricing, availability, volume charges, account scope, approval and remaining budget. The provider chooses among eligible locations. Repeat --data-center with IDs from quote on both quote and start to restrict placement. Confirm storage residency separately. The Pod gets access to the entire volume. Use a dedicated volume.

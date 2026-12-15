@@ -17,6 +17,7 @@ class Lifecycle(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.enterContext(patch.object(cloud, "HOME", self.root))
+        self.enterContext(patch("blender_session.ROOT", self.root))
         self.args = argparse.Namespace(
             op="start",
             volume="vol",
@@ -54,6 +55,20 @@ class Lifecycle(unittest.TestCase):
             self.pods.return_value = [self.pod]
             return {"id": "pod"}
         return self.pod
+
+    def test_start_requires_exactly_one_source_before_provider(self):
+        for blank, take in ((True, "a" * 64), (False, None), (False, "bad")):
+            self.args.blank, self.args.take = blank, take
+            with self.assertRaises(ValueError):
+                cloud.start(self.args, [])
+        self.api.assert_not_called()
+        self.pods.assert_not_called()
+
+    def test_blank_boot_has_no_snapshot(self):
+        self.args.blank, self.args.take = True, None
+        cloud.start(self.args, self.entries)
+        self.assertIsNone(self.entries[0]["take"])
+        self.assertEqual(self.pod["cmd"][3], "blank")
 
     def test_deadline_and_cleanup(self):
         cloud.start(self.args, self.entries)
@@ -233,3 +248,290 @@ class Quote(unittest.TestCase):
             result = cloud.quote(args)
         self.assertEqual(result["stock"], "NONE")
         self.assertEqual(result["eligible"], [])
+
+
+class Authoring(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.enterContext(patch.object(cloud, "HOME", self.root))
+        self.base = cloud.read(cloud.EXAMPLE / "stage.json")
+        self.scenes = cloud.stage_plan(self.base)
+        self.entry = dict(name="fresh", take=None)
+
+    def test_bad_stage_before_provider(self):
+        del self.base["Key"]["color"]
+        stage = self.root / "stage.json"
+        cloud.write(stage, self.base)
+        with (
+            patch.object(sys, "argv", ["cloud", "review", str(stage)]),
+            patch.object(cloud.provider, "api") as api,
+        ):
+            with self.assertRaises(ValueError):
+                cloud.main()
+            api.assert_not_called()
+
+    def test_replay_is_read_only(self):
+        cloud.write(
+            self.root / "pod-receipts.json",
+            [dict(status="ready", id="pod", take="a" * 64)],
+        )
+        with (
+            patch.object(
+                sys, "argv", ["cloud", "review", str(cloud.EXAMPLE / "stage.json")]
+            ),
+            patch.object(cloud.provider, "api") as api,
+        ):
+            with self.assertRaisesRegex(ValueError, "blank lease"):
+                cloud.main()
+            api.assert_not_called()
+
+    def test_baseline_restored_after_capture_error(self):
+        with (
+            patch.object(cloud, "apply_stage") as apply,
+            patch.object(cloud, "media", side_effect=[{}, RuntimeError()]),
+        ):
+            with self.assertRaises(RuntimeError):
+                cloud.review(self.entry, self.scenes)
+            self.assertEqual(apply.call_args.args[1], self.base)
+
+    def test_review_selection_and_motion(self):
+        from PIL import Image
+        import math
+        import stage
+
+        png = self.root / "frame.png"
+        Image.new("RGB", (32, 18)).save(png)
+        image = dict(file=str(png), sha256=cloud.digest(png))
+        with (
+            patch.object(
+                cloud, "apply_stage", return_value={"version": "5.9"}
+            ) as apply,
+            patch.object(cloud, "media", return_value=dict(image, elapsed_s=0.01)),
+        ):
+            result = cloud.review(self.entry, self.scenes)
+            self.assertEqual(apply.call_count, 10)
+            self.assertTrue(Path(result["sheet"]).exists())
+        self.assertEqual(self.scenes["reference"], self.base)
+        self.assertEqual(self.scenes["view4"]["Key"], self.base["Key"])
+        args = argparse.Namespace(
+            report=Path(result["report"]),
+            light="gold",
+            view="view4",
+            degrees=27,
+            reason="Dial visible",
+        )
+        import unreal_benchmark
+
+        summary = unreal_benchmark.metrics(self.root, args.report, None, 30, 3, 0)
+        self.assertEqual(summary["completed"], 9)
+        self.assertEqual(summary["engine"], "5.9")
+        self.assertIsNone(summary["ten_minute_count"])
+        self.assertIn("round_trips", summary)
+        decision = cloud.choice(args)
+        self.assertEqual(decision["scene"]["Key"]["intensity"], 42)
+        camera = decision["scene"]["Camera"]
+        self.assertEqual(camera, self.scenes["view4"]["Camera"])
+        self.assertEqual(stage.selected_view(camera, 0, 27), camera)
+        end = stage.selected_view(camera, 149, 27)
+        self.assertNotEqual(camera, end)
+        self.assertAlmostEqual(
+            math.dist(end["position"], end["target"]),
+            math.dist(camera["position"], camera["target"]),
+        )
+        with self.assertRaises(ValueError):
+            stage.selected_view(camera, 0, 46)
+        png.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Changed"):
+            cloud.choice(args)
+
+    def test_verified_local_store(self):
+        arc = "Arc_1234567890"
+        project = self.root / "project"
+        cloud.snapshot.prepare(project)
+        cloud.write(project / "stage-state.json", self.base)
+        (project / "Content/StudioStage.umap").write_bytes(b"level")
+        (project / "Content" / (arc + ".uasset")).write_bytes(b"sequence")
+        source = self.root / "worker"
+        take = cloud.snapshot.save(project, source, arc)["snapshot"]
+
+        def fetch(entry, file, sha):
+            return (source / sha).read_bytes()
+
+        with patch.object(cloud, "download", side_effect=fetch):
+            with self.assertRaisesRegex(ValueError, "differs"):
+                cloud.backup(self.entry, take, dict(arc=arc, scene={}))
+            self.assertFalse((self.root / "store" / take).exists())
+            dest = cloud.backup(self.entry, take, dict(arc=arc, scene=self.base))
+        restored = cloud.snapshot.restore(self.root / "restore", Path(dest), take)
+        self.assertEqual(restored["sequences"], [arc])
+
+    def test_verify_rejects_drift(self):
+        decision = dict(
+            actors=[{"label": "A"}, {"label": "B"}],
+            assets=["one", "two"],
+            scene=self.base,
+        )
+        cloud.verify_state(dict(decision, actors=decision["actors"][::-1]), decision)
+        for key in ("actors", "scene", "assets"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                cloud.verify_state(dict(decision, **{key: []}), decision)
+
+    def test_retry_download_without_second_publication(self):
+        import json
+        import time
+
+        decision = dict(arc="Arc_1234567890", actors=[], assets=[], scene=self.base)
+        entry = dict(self.entry, expires=time.time() + 1800)
+        take = "a" * 64
+        with (
+            patch.object(cloud, "job_result", return_value=decision) as job,
+            patch.object(
+                cloud, "remote", side_effect=["", json.dumps(dict(snapshot=take))]
+            ) as remote,
+            patch.object(cloud.time, "sleep"),
+            patch.object(
+                cloud, "backup", side_effect=[TimeoutError(), "local"]
+            ) as backup,
+        ):
+            with self.assertRaises(TimeoutError):
+                cloud.publish_take(entry, decision)
+            result = cloud.publish_take(entry, decision)
+            self.assertEqual(result["snapshot"], take)
+            self.assertEqual(result["store"], "local")
+            with self.assertRaisesRegex(ValueError, "different selection"):
+                cloud.publish_take(entry, dict(decision, arc="Arc_0000000000"))
+            self.assertEqual(backup.call_count, 2)
+            self.assertEqual(remote.call_count, 2)
+            job.assert_called_once()
+
+    def test_radio_stage_transport(self):
+        import json
+
+        scene = cloud.read(cloud.EXAMPLE / "radio.json")
+        self.assertEqual(len(cloud.stage_plan(scene)), 9)
+        with patch.object(cloud, "job_result", return_value={"scene": scene}) as job:
+            cloud.apply_stage(self.entry, scene)
+            parts = job.call_args.args[1]
+            self.assertEqual(parts[:2], ["apply", "--"])
+            self.assertTrue(all(len(x) <= 3500 for x in parts))
+            self.assertEqual(json.loads("".join(parts[2:])), scene)
+
+    def test_select_requires_matching_first_frame_and_asset(self):
+        arc = "Arc_0123456789"
+        asset = f"/Game/{arc}.{arc}"
+        scene = self.scenes["view2"]
+        decision = dict(scene=scene, degrees=-16, lease="fresh")
+        motion = dict(sequence=asset, frames=150, first=scene["Camera"], degrees=-16)
+        state = dict(scene=scene, assets=[asset], actors=[])
+        with (
+            patch.object(cloud, "apply_stage"),
+            patch.object(cloud, "media", return_value={}),
+            patch.object(cloud, "job_result") as job,
+        ):
+            job.side_effect = [{}, dict(motion, first=self.base["Camera"])]
+            with self.assertRaises(RuntimeError):
+                cloud.select(self.entry, decision)
+            job.side_effect = [{}, motion, dict(state, assets=[])]
+            with self.assertRaises(RuntimeError):
+                cloud.select(self.entry, decision)
+            self.assertFalse(list(self.root.glob("*.json")))
+            job.side_effect = [{}, motion, state]
+            result = cloud.select(self.entry, decision)
+            self.assertEqual(cloud.read(Path(result["journal"]))["arc"], arc)
+
+    def test_blank_boot_ignores_non_snapshot_records(self):
+        import json
+        import time
+
+        entry = dict(self.entry, started=time.time(), expires=time.time() + 1800)
+        lines = [dict(launched=False, elapsed_s=350), dict(ready_for_test=True)]
+        with (
+            patch.object(cloud, "upload"),
+            patch.object(
+                cloud,
+                "remote",
+                side_effect=[
+                    "",
+                    "ready",
+                    json.dumps(dict(build=61469031, startup_s=20)),
+                    "\n".join(map(json.dumps, lines)),
+                ],
+            ),
+        ):
+            result = cloud.boot(entry, b"bundle")
+        self.assertEqual(result["project_s"], 0)
+        self.assertEqual(result["engine_s"], 350)
+
+    def test_disconnect_before_publication_receipt(self):
+        import json
+        import time
+
+        decision = dict(arc="Arc_1234567890", actors=[], assets=[], scene=self.base)
+        entry = dict(self.entry, expires=time.time() + 1800)
+        take = "a" * 64
+        with (
+            patch.object(cloud, "job_result", return_value=decision) as job,
+            patch.object(
+                cloud,
+                "remote",
+                side_effect=[
+                    TimeoutError(),
+                    decision["arc"],
+                    json.dumps(dict(snapshot=take)),
+                ],
+            ) as remote,
+            patch.object(cloud.time, "sleep"),
+            patch.object(cloud, "backup", return_value="local"),
+        ):
+            with self.assertRaises(TimeoutError):
+                cloud.publish_take(entry, decision)
+            self.assertFalse((self.root / "fresh.json").exists())
+            with self.assertRaisesRegex(ValueError, "pending"):
+                cloud.publish_take(entry, dict(decision, arc="Arc_0000000000"))
+            result = cloud.publish_take(entry, decision)
+            self.assertEqual(result["snapshot"], take)
+            self.assertFalse((self.root / "fresh.pending.json").exists())
+            self.assertEqual(
+                sum(call.args[1][-1] == "stop" for call in remote.call_args_list), 1
+            )
+            job.assert_called_once()
+
+    def test_interrupted_local_snapshot_keeps_earlier_take(self):
+        project = self.root / "film"
+        store = self.root / "store"
+        cloud.snapshot.prepare(project)
+        cloud.write(project / "stage-state.json", self.base)
+        level = project / "Content/StudioStage.umap"
+        level.write_bytes(b"first")
+        first = cloud.snapshot.save(project, store)["snapshot"]
+        level.write_bytes(b"second")
+        real_publish = cloud.snapshot.publish
+
+        def fail_index(folder, source, sha):
+            if isinstance(source, bytes):
+                raise InterruptedError()
+            return real_publish(folder, source, sha)
+
+        with patch.object(cloud.snapshot, "publish", side_effect=fail_index):
+            with self.assertRaises(InterruptedError):
+                cloud.snapshot.save(project, store)
+        restored = self.root / "restored"
+        cloud.snapshot.restore(restored, store, first)
+        self.assertEqual((restored / "Content/StudioStage.umap").read_bytes(), b"first")
+        second = cloud.snapshot.save(project, store)["snapshot"]
+        self.assertNotEqual(first, second)
+        self.assertEqual(cloud.snapshot.save(restored, store)["snapshot"], first)
+
+    def test_journal_cannot_substitute_another_sequence(self):
+        arc = "Arc_1234567890"
+        asset = f"/Game/{arc}.{arc}"
+        motion = dict(sequence=asset, frames=150, first=self.base["Camera"], degrees=20)
+        decision = dict(
+            scene=self.base, arc=arc, motion=motion, assets=[asset], degrees=20
+        )
+        cloud.validate_decision(decision)
+        for key, value in (("arc", "Arc_0000000000"), ("degrees", 19), ("assets", [])):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                cloud.validate_decision(dict(decision, **{key: value}))

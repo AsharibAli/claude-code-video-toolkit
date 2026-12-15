@@ -10,7 +10,7 @@ import sys
 import tempfile
 import time
 
-from unreal_controller import DEFAULT, digest, lock, prepare, read, validate
+from unreal_controller import DEFAULT, check_save, digest, lock, prepare, read, validate
 from unreal_benchmark import manifest
 
 REQUIRED = {"Content/StudioStage.umap", "stage-state.json"}
@@ -69,6 +69,7 @@ def save(root, store, expected_sequence=None):
     with lock(root / "session.lock"):
         if (root / "session.json").exists():
             raise ValueError("Stop the studio and verify editor exit first")
+        check_save(root)
         inputs = manifest(root, {})["files"]
         files = {k: v["sha256"] for k, v in inputs.items() if included(k)}
         if not REQUIRED <= files.keys():

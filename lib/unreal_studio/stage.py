@@ -69,3 +69,24 @@ def camera(angle, lens=50, height=95, radius=260):
         target=[0, 0, 50],
         lens=lens,
     )
+
+
+def selected_view(start, frame, degrees):
+    """Orbit the selected target without changing height, focus distance or lens."""
+    number(degrees, -45, 45)
+    number(frame, 0, ARC_FRAMES - 1)
+    if not frame:
+        return start
+    t = frame / (ARC_FRAMES - 1)
+    angle = math.radians(degrees) * t * t * (3 - 2 * t)
+    x, y, z = start["position"]
+    cx, cy, _ = start["target"]
+    c, s = math.cos(angle), math.sin(angle)
+    return dict(
+        start,
+        position=[
+            cx + (x - cx) * c - (y - cy) * s,
+            cy + (x - cx) * s + (y - cy) * c,
+            z,
+        ],
+    )

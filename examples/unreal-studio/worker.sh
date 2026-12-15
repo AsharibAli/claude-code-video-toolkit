@@ -28,7 +28,22 @@ exec >>studio.log 2>&1
 vulkaninfo --summary >graphics.log 2>&1
 grep 'deviceName.*NVIDIA' graphics.log
 t=/opt/toolkit/tools
-python3 "$t/unreal_snapshot.py" --store /vault/studio-takes restore "$1" --project film
+if test "$1" = blank; then
+    test ! -e film && test ! -L film || exit 1
+else
+    python3 "$t/unreal_snapshot.py" --store /vault/studio-takes restore "$1" --project film
+fi
 python3 "$t/unreal_smoke.py" --check
-exec python3 "$t/unreal_controller.py" --project film start --idle-timeout "$2" --max-seconds "$3"
+python3 "$t/unreal_controller.py" --project film start --idle-timeout "$2" --max-seconds "$3"
+# Only an explicit publish on a new project keeps the worker for retrieval.
+if test "$1" = blank && test -f publish-request; then
+    arc=$(cat publish-request)
+    [[ "$arc" =~ ^Arc_[0-9a-f]{10}$ ]]
+    python3 "$t/unreal_snapshot.py" --store store save --project film --expect-sequence "$arc" > saved.json
+    take=$(python3 -c 'import json; print(json.load(open("saved.json"))["snapshot"])')
+    python3 "$t/unreal_snapshot.py" --store store replicate "$take" --to /vault/studio-takes > published.tmp
+    mv published.tmp published.json
+    # Foreground lease timeout still applies if the client disconnects.
+    sleep 240
+fi
 STUDIO

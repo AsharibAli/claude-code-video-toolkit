@@ -176,8 +176,12 @@ def import_product():
     }
 
 
-def sequence(token):
-    from stage import camera
+def sequence(token, degrees=None):
+    from stage import camera, selected_view
+
+    start = current["Camera"]
+    if degrees is not None:
+        selected_view(start, 0, degrees)
 
     cam = next(
         a for a in actors.get_all_level_actors() if a.get_actor_label() == "AVT_Camera"
@@ -195,19 +199,31 @@ def sequence(token):
     section = binding.add_track(ue.MovieScene3DTransformTrack).add_section()
     section.set_range(0, ARC_FRAMES)
     channels = section.get_all_channels()
+    previous_yaw = None
     for i in range(ARC_FRAMES):
         t = i / (ARC_FRAMES - 1)
-        view = camera(28 + 46 * t * t * (3 - 2 * t), 29, 100 - 20 * t)
+        view = (
+            camera(28 + 46 * t * t * (3 - 2 * t), 29, 100 - 20 * t)
+            if degrees is None
+            else selected_view(start, i, degrees)
+        )
         r = ue.MathLibrary.find_look_at_rotation(
             ue.Vector(*view["position"]), ue.Vector(*view["target"])
         )
+        yaw = r.yaw
+        if previous_yaw is not None:
+            yaw = previous_yaw + math.remainder(yaw - previous_yaw, 360)
+        previous_yaw = yaw
         for channel, value in zip(
-            channels, view["position"] + [r.roll, r.pitch, r.yaw, 1, 1, 1]
+            channels, view["position"] + [r.roll, r.pitch, yaw, 1, 1, 1]
         ):
             channel.add_key(ue.FrameNumber(i), float(value))
     if not asset.save_loaded_asset(seq):
         raise RuntimeError("Sequence save failed")
-    return {"sequence": seq.get_path_name(), "frames": ARC_FRAMES}
+    result = {"sequence": seq.get_path_name(), "frames": ARC_FRAMES}
+    if degrees is not None:
+        result.update(first=start, last=view, degrees=degrees)
+    return result
 
 
 movie = None
@@ -258,15 +274,20 @@ def dispatch(req):
     if op == "render":
         return render(req["id"], req["sequence"])
     if op == "sequence":
-        return sequence(req["id"])
+        return sequence(req["id"], req.get("degrees"))
     if op == "inspect":
         return inspect()
     if op == "import":
         return import_product()
     if op == "save":
+        validate(current)
+        # A map and its JSON cannot be replaced in one filesystem operation.
+        marker = root / ".save-pending"
+        marker.touch(exist_ok=False)
         if not level.save_current_level():
             raise RuntimeError("Level save failed")
-        publish(root / "stage-state.json", validate(current))
+        publish(root / "stage-state.json", current)
+        marker.unlink()
         return {"saved": world}
     if op not in ("apply", "capture"):
         raise ValueError("Unsupported operation")

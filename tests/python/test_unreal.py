@@ -465,6 +465,18 @@ class Studio(unittest.TestCase):
         with self.assertRaises(ValueError):
             snapshot.replicate(store, key, store)
 
+    def test_interrupted_map_save_blocks_restart_and_backup(self):
+        stage, store, dest = self.saved_stage()
+        take = snapshot.save(stage, store)["snapshot"]
+        (stage / ".save-pending").touch()
+        (stage / "Content/StudioStage.umap").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            snapshot.save(stage, store)
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            studio.prepare(stage)
+        snapshot.restore(dest, store, take)
+        self.assertEqual(snapshot.save(dest, store)["snapshot"], take)
+
     def test_snapshot_requires_selected_take(self):
         stage, store, dest = self.saved_stage()
         with self.assertRaises(ValueError):

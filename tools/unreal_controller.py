@@ -59,7 +59,14 @@ def discover():
     )
 
 
+def check_save(root):
+    marker = root / ".save-pending"
+    if marker.exists() or marker.is_symlink():
+        raise ValueError("Incomplete level save. Restore a verified take in a new project")
+
+
 def prepare(root):
+    check_save(root)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     marker = root / ".studio"
     if not marker.exists() and any(p.name != "session.lock" for p in root.iterdir()):
@@ -298,7 +305,9 @@ def command(args):
     if op == "status":
         session(root)
         return read(root / "session.json")
-    if op in ("inspect", "save", "sequence", "import"):
+    if op == "sequence":
+        return request(root, op, degrees=args.degrees)
+    if op in ("inspect", "save", "import"):
         return request(root, op)
     if op == "render":
         result = request(root, "render", sequence=name(args.sequence), timeout=900)
@@ -331,7 +340,9 @@ def command(args):
             )
             result["video"] = str(clip)
         return result
-    if op == "load":
+    if op == "apply":
+        scene = json.loads("".join(args.parts))
+    elif op == "load":
         scene = read(args.file)
     elif op == "restore":
         scene = read(root / "checkpoints" / (name(args.label) + ".json"))
@@ -367,7 +378,13 @@ def main():
         "--project", type=Path, default=DEFAULT, help="Private stage directory"
     )
     sub = parser.add_subparsers(dest="op", required=True)
-    for op in ("doctor", "inspect", "save", "status", "sequence", "import"):
+    sub.add_parser("sequence").add_argument(
+        "--degrees", type=float, help="Orbit from the saved Camera by up to 45 degrees"
+    )
+    sub.add_parser("apply").add_argument(
+        "parts", nargs="+", help="Scene JSON, optionally split for transport"
+    )
+    for op in ("doctor", "inspect", "save", "status", "import"):
         sub.add_parser(op)
     sub.add_parser("stop").add_argument(
         "--wait",
