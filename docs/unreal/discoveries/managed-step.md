@@ -10,7 +10,7 @@ A replay used the saved local Mac export, cast, sample and sequence responses wi
 
 For this fixture the stricter check uses a 0.005 cm band around the plane. Reject any deeper penetration or contact outside frames 92 through 111 and 254 through 273 of the combined action. Check the source first and then the compressed clip. The bound is specific to the measured export. It may expose differences on another platform. Check the source, pose compression and actual frames before changing it.
 
-## Private worker trial still needed
+## Private worker procedure
 
 Obtain separate transfer permission for the step FBX and follow the [private worker procedure](../../../examples/unreal-studio/README.md#compare-two-beacon-performances). Use an empty disposable lease. Keep source.json from the same export next to Beacon.fbx on the laptop. For the perform step use this command with the approved digest.
 
@@ -43,6 +43,27 @@ Both regions must score above 0.5 at zero and beat every other tested shift. The
 
 ### Negative controls
 
-The Mac trial used the two reviewed step renders and FFmpeg libx264 at CRF 20 for modified copies. A contrast change to 0.87 with brightness 0.02 kept both regions aligned at zero with scores above 0.994. Swapping the two movies failed the hand comparison. Dropping frame zero and repeating the last frame gave a best shift of plus one. Repeating frame zero and dropping the last gave minus one. Holding the first frame throughout failed both regions. All controls retained the full duration. These are local perturbations. Cross-host agreement still requires actual worker movies.
+The Mac trial used the two reviewed step renders and FFmpeg libx264 at CRF 20 for modified copies. A contrast change to 0.87 with brightness 0.02 kept both regions aligned at zero with scores above 0.994. Swapping the two movies failed the hand comparison. Dropping frame zero and repeating the last frame gave a best shift of plus one. Repeating frame zero and dropping the last gave minus one. Holding the first frame throughout failed both regions. All controls retained the full duration. These are local perturbations. The cross-host trial below used independent render jobs.
 
 Use the [face and eye-line check](step-face.md) for the blink, projected eye positions and expression on each reading.
+
+## Mac and Linux comparison
+
+15 December 2026. One private Secure RTX 4090 worker in EU-RO-1, Linux Vulkan and Unreal 5.9.0 build 61469031 at e1c21fa. The reference was the revised [Mac Metal step export](step-contact.md). The first quote went stale before allocation. The next availability check found capacity at the same rate. Only one new worker was allocated. It reached ready in 310 seconds, including 248 seconds for engine restoration and 19 seconds for editor startup. Both renders and their evidence returned before deletion. The provider list was empty after 395 seconds of lease activity. The estimate was $0.10 for GPU and temporary disk at quoted rates. Check posted charges separately.
+
+Use the same trusted export for both hosts. After following the private worker procedure, save each movie as prompt.mp4 or pause.mp4 in a separate replay directory. Run both checks above and the face checker with the original source.json. Keep the rig, contact and shot receipts. Inspect the boots at frames 18, 35, 50 and 66 and the hand at 94, 104 and 118. At 94 only the immediate reading is holding. Both hold at 104. At 118 only the delayed reading holds.
+
+The Linux import matched all fourteen joint names in order, the five material slot names and the ten-second clip duration. The largest component difference in the actor bounds was under 0.00001 cm. Across 300 compressed poses, the largest marker distance from the Blender reference was 0.0112 cm. Comparing the five markers directly between engines gave a maximum distance below 0.000015 cm. Both readings kept the 42 cm root displacement and the expected 20-frame hold. All 40 hold samples stayed within 0.00022 cm of the sensor plane.
+
+| Measurement | Immediate | Delayed |
+|---|---:|---:|
+| Linux render request, seconds | 4.14 | 1.61 |
+| Mac to Linux mean SSIM | 0.986840 | 0.986798 |
+| Lowest frame SSIM | 0.984485 | 0.984475 |
+| Feet similarity at zero shift | 0.9646 | 0.9646 |
+| Hand similarity at zero shift | 0.9923 | 0.9926 |
+| Maximum eye projection error in pixels | 1.56 or less | 1.63 or less |
+
+Each silent movie passed QC and contained 150 frames at 960 by 540 with exact 30 fps timestamps. Both motion windows matched best at zero shift. Both blinks reached their minimum at 66. The expression reached the height threshold at 89 through 114 and 101 through 126, respectively. Side-by-side inspection confirmed the alternating foot lifts, arm silhouette and distinct releases. The compressed movies had different digests. The authored head turn still leaves a 74.1 degree angle to the sensor at contact.
+
+This result covers one mechanical rig and a fixed camera. The comparison cannot establish arbitrary gaze, full mesh collision, human gait, subframe contact or cross-host colour calibration. Retain the negative controls when changing the rig or renderer.
