@@ -1020,6 +1020,9 @@ def build(spec, args):
         p.breathe(1 - clock % period, tl.frames, clock=clock)
         p.sway_hat(1, tl.frames)
 
+    if kind == "kitchen":
+        acting.mug_handoffs(room.cup_hand, room.cup_table)
+
     # cameras last, so the solver checks them against the finished acting
     reports, cams = [], []
     people = [o for c in cast.values() for o in c.visible_objects()]

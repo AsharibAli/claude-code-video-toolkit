@@ -457,6 +457,48 @@ def _palm_now(p, s):
     return (spin @ p.palm[s]).normalized(), (spin @ p.hand_way[s]).normalized()
 
 
+def mug_handoffs(hand, table):
+    """Finish the kitchen mug after all wrist and body keys are in place."""
+    scene = bpy.context.scene
+    # The kitchen keys all three axes together. A carry alone has no table keys.
+    scale = next((fc for fc in kit.fcurves(table) if fc.data_path == "scale"), None)
+    if scale is None:
+        return
+    points = list(scale.keyframe_points)
+    switches = {a.co.x + .5 for a, b in zip(points, points[1:])
+                if b.co.x == a.co.x + 1 and a.co.y != b.co.y}
+    if not switches:
+        return
+
+    # Before stepping visibility both copies have nonzero scale at the
+    # midpoint. Read the hand's world turn without the shrinking scale.
+    frame, sub = scene.frame_current, scene.frame_subframe
+    rest = table.location.copy(), table.rotation_euler.copy()
+    poses = {}
+    pour = next((child for child in hand.children if child.name.endswith("_pour")), hand)
+    for mid in sorted(switches):
+        scene.frame_set(math.floor(mid), subframe=.5)
+        world = pour.matrix_world.copy()
+        poses[mid] = world.translation, world.to_euler("XYZ", rest[1])
+        poses[mid - .5] = poses[mid + .5] = rest
+    for fc in kit.fcurves(hand) + kit.fcurves(table):
+        if fc.data_path != "scale":
+            continue
+        for point in fc.keyframe_points:
+            point.interpolation = "CONSTANT"
+            if point.co.x - .5 in switches:
+                point.co.x -= .5
+        fc.update()
+    for t, (loc, rot) in sorted(poses.items()):
+        key(table, "location", t, loc)
+        key(table, "rotation_euler", t, rot)
+    for fc in kit.fcurves(table):
+        if fc.data_path in ("location", "rotation_euler"):
+            for point in fc.keyframe_points:
+                point.interpolation = "LINEAR"
+    scene.frame_set(frame, subframe=sub)
+
+
 def carry(p, ob, f: int, hand: str = "left", radius: float = 0.04):
     """From frame f the character carries `ob` (a cup, upright) in a hand held in front of them, and that arm
     stays out of a walk's swing. The cup rides the hand bone: a mug by its handle, the fist closed on it and the
