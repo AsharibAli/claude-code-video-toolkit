@@ -8,6 +8,18 @@ COLORS = {
     "Lagoon": (0.008, 0.27, 0.27),
     "Marigold": (0.99, 0.26, 0.025),
     "Ice": (0.32, 0.95, 1),
+    "Brass": (0.48, 0.21, 0.055),
+    "Midnight": (0.003, 0.008, 0.021),
+}
+
+# The example rig can carry practical lights and distant scenery.
+EMISSION = {
+    "NightSky": (0.002, 0.009, 0.042),
+    "Haze": (0.019, 0.048, 0.12),
+    "DeepWater": (0.002, 0.011, 0.031),
+    "MoonTrail": (0.044, 0.19, 0.31),
+    "Window": (0.61, 0.22, 0.045),
+    "RunningLight": (0.86, 0.014, 0.003),
     "HarbourGlass": (4.0, 1.65, 0.32),
 }
 
@@ -42,9 +54,9 @@ def cast(root, actors, finish):
     comp.set_skeletal_mesh_asset(mesh)
     slots = list(map(str, comp.get_material_slot_names()))
     for index, key in enumerate(slots):
-        comp.set_material(
-            index, finish("Beacon" + key, COLORS[key], emissive=key == "HarbourGlass")
-        )
+        emissive = key in EMISSION
+        rgb = (EMISSION if emissive else COLORS)[key]
+        comp.set_material(index, finish("Beacon" + key, rgb, emissive=emissive))
     return dict(
         assets=paths,
         slots=slots,

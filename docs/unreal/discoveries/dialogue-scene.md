@@ -26,3 +26,5 @@ In a local AAC test encode, ten dry lines matched at zero sample offset with cor
 ## Optional subtitles
 
 Adding a mov_text track to the HD delivery exposed a difference from the audio test encode. FFprobe returned subtitle records without a frame media type. Indexing the missing field stopped the check before it reached the voice matches. Skip unrelated records and still require complete audio and picture timelines. Run the check on the final mux, including optional subtitles.
+
+See [HD dialogue intervals](dialogue-cloud.md) for a longer imported action on a disposable worker.
