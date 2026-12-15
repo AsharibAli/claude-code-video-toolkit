@@ -52,7 +52,7 @@ class Studio(unittest.TestCase):
             result = smoke.bundle(first)
             self.assertEqual(result, smoke.bundle(self.root / "again.zip"))
         with zipfile.ZipFile(first) as archive:
-            self.assertEqual(len(archive.namelist()), 8)
+            self.assertEqual(len(archive.namelist()), 9)
             self.assertIn("examples/unreal-studio/stage.json", archive.namelist())
             self.assertTrue(
                 all(
@@ -72,7 +72,7 @@ class Studio(unittest.TestCase):
         result = smoke.bundle(first, worker=True)
         self.assertEqual(result, smoke.bundle(self.root / "second.zip", worker=True))
         with zipfile.ZipFile(first) as archive:
-            self.assertEqual(len(archive.namelist()), 17)
+            self.assertEqual(len(archive.namelist()), 18)
             self.assertTrue(
                 all(
                     k.endswith((".py", ".uproject", ".json"))
@@ -286,6 +286,59 @@ class Studio(unittest.TestCase):
                 studio.validate(scene)
             self.assertNotEqual(views[0][1], views[-1][1])
 
+    def test_surfaces_are_closed_and_primitive_only(self):
+        for label, surface in (("Floor", "walnut"), ("Body", "signal"), ("Dial", "bulb")):
+            self.scene[label]["surface"] = surface
+        studio.validate(self.scene)
+        for label, value in (("Floor", "/Game/X"), ("Floor", []), ("Key", "jade"), ("Camera", "moon")):
+            scene = self.scene.copy()
+            scene[label] = dict(scene[label], surface=value)
+            with self.assertRaisesRegex(ValueError, "surface"):
+                studio.validate(scene)
+        self.scene["Body"]["type"] = "product"
+        with self.assertRaisesRegex(ValueError, "surface"):
+            studio.validate(self.scene)
+
+    def test_render_checks_actual_size_and_profile(self):
+        frame = self.root / "shot_0000.png"
+        Image.new("RGB", (960, 540)).save(frame)
+        with (
+            patch.object(
+                studio, "request", return_value={"directory": str(self.root)}
+            ) as request,
+            patch("stage.ARC_FRAMES", 1),
+            patch.object(studio.shutil, "which", return_value=None),
+        ):
+            with self.assertRaises(ValueError):
+                self.cmd("render", sequence="Example", profile="unknown")
+            request.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, "dimensions"):
+                self.cmd("render", sequence="Example", profile="hd")
+            self.assertEqual(request.call_args.kwargs["profile"], "hd")
+            self.assertEqual(self.cmd("render", sequence="Example")["profile"], "draft")
+            Image.new("RGB", (1920, 1080)).save(frame)
+            result = self.cmd("render", sequence="Example", profile="hd")
+            self.assertEqual((result["profile"], result["fps"]), ("hd", 30))
+            (self.root / "shot_0001.png").touch()
+            with self.assertRaisesRegex(RuntimeError, "Incomplete shot"):
+                self.cmd("render", sequence="Example", profile="hd")
+
+    def test_edit_before_editor_start(self):
+        from stage import check_edit
+
+        hd = dict(width=1920, height=1080, fps=30, first=0, stop=150)
+        cuts = [(0, "Wide"), (19, "Face"), (54, "Wide")]
+        sources = dict(Wide=hd, Face=hd)
+        check_edit("hd", cuts, sources)
+        for key, value in dict(width=960, height=540, fps=24, first=1, stop=149).items():
+            with self.assertRaises(ValueError):
+                check_edit("hd", cuts, dict(sources, Face={**hd, key: value}))
+        for invalid in ([], cuts[1:], cuts[::-1], cuts + [(150, "Wide")], [(0, "Lost")]):
+            with self.assertRaises(ValueError):
+                check_edit("hd", invalid, sources)
+        with self.assertRaises(ValueError):
+            check_edit("draft", cuts, sources)
+
     def test_closed_scene(self):
         for value in (True, float("inf"), float("nan"), -1, "secret", None):
             self.scene["Key"]["intensity"] = value
@@ -297,6 +350,13 @@ class Studio(unittest.TestCase):
                 studio.name(bad)
         with self.assertRaises(ValueError):
             studio.validate({"Camera": dict(self.scene["Camera"], script="arbitrary")})
+
+    def test_performance_locks_the_camera(self):
+        with patch.object(studio,"request",return_value={}) as call:
+            self.cmd("sequence",degrees=None,reading="pause")
+            call.assert_called_once_with(self.root,"sequence",degrees=0,reading="pause")
+            with self.assertRaisesRegex(ValueError,"locked"):
+                self.cmd("sequence",degrees=15,reading="prompt")
 
     def test_controller_failure(self):
         with self.assertRaises(RuntimeError):
@@ -464,6 +524,18 @@ class Studio(unittest.TestCase):
         self.assertEqual((dest / sha).read_bytes(), b"incomplete")
         with self.assertRaises(ValueError):
             snapshot.replicate(store, key, store)
+
+    def test_interrupted_map_save_blocks_restart_and_backup(self):
+        stage, store, dest = self.saved_stage()
+        take = snapshot.save(stage, store)["snapshot"]
+        (stage / ".save-pending").touch()
+        (stage / "Content/StudioStage.umap").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            snapshot.save(stage, store)
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            studio.prepare(stage)
+        snapshot.restore(dest, store, take)
+        self.assertEqual(snapshot.save(dest, store)["snapshot"], take)
 
     def test_snapshot_requires_selected_take(self):
         stage, store, dest = self.saved_stage()

@@ -190,7 +190,11 @@ def probe():
 def metrics(root, report, bill, seconds, useful, finished):
     """Combine measured inputs without projecting a short run to ten minutes."""
     data = read(report)
-    takes = data["takes"]
+    managed = data.get("format") == "managed-review-v1"
+    if managed:
+        takes = [dict(t, png=t["file"]) for t in data["images"].values()]
+    else:
+        takes = data["takes"]
     if not isinstance(takes, list) or not takes:
         raise ValueError("Need a report containing takes")
     complete = [
@@ -206,12 +210,21 @@ def metrics(root, report, bill, seconds, useful, finished):
     run = data["run"]
     if not isinstance(run, str) or not re.fullmatch("[0-9a-f]{32}", run):
         raise ValueError("Invalid run id")
-    box = root / "Saved/Studio" / run
-    ready = read(box / "ready.json")
     from blender_experiment import summary
 
+    extra = {}
+    if managed:
+        engine = data["engine"]
+        extra["round_trips"] = summary(
+            [number(t["round_trip_s"], 0, 1e8) for t in complete]
+        )
+    else:
+        box = root / "Saved/Studio" / run
+        engine = read(box / "ready.json")["version"]
+
     return dict(
-        engine=ready["version"],
+        **extra,
+        engine=engine,
         run=run,
         mode=data["mode"],
         attempts=len(takes),

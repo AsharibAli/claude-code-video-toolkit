@@ -8,7 +8,15 @@ import re
 import traceback
 
 import unreal as ue
-from stage import ARC_FPS, ARC_FRAMES, validate, name
+from stage import (
+    ARC_FPS,
+    ARC_FRAMES,
+    RENDER_SIZES,
+    SURFACES,
+    validate,
+    name,
+    render_range,
+)
 
 root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 box = root / "Saved" / "Studio" / os.environ["STUDIO_RUN"]
@@ -39,7 +47,7 @@ def setup():
         raise RuntimeError("new level failed")
 
 
-def finish(label, rgb):
+def finish(label, rgb, emissive=False):
     path = "/Game/" + label
     if asset.does_asset_exist(path):
         return ue.load_asset(path)
@@ -49,8 +57,13 @@ def finish(label, rgb):
     edit = ue.MaterialEditingLibrary
     color = edit.create_material_expression(mat, ue.MaterialExpressionConstant3Vector)
     color.set_editor_property("constant", ue.LinearColor(*rgb, 1))
-    if not edit.connect_material_property(color, "", ue.MaterialProperty.MP_BASE_COLOR):
-        raise RuntimeError("Could not connect base color")
+    output = (
+        ue.MaterialProperty.MP_EMISSIVE_COLOR
+        if emissive
+        else ue.MaterialProperty.MP_BASE_COLOR
+    )
+    if not edit.connect_material_property(color, "", output):
+        raise RuntimeError("Could not connect material color")
     edit.recompile_material(mat)
     asset.save_loaded_asset(mat)
     return mat
@@ -95,6 +108,22 @@ def apply(scene):
             )
             cine = obj.get_cine_camera_component()
             cine.set_editor_property("current_focal_length", float(spec["lens"]))
+            if "exposure_bias" in spec or "exposure_bias" in current.get(label, {}):
+                settings = ue.PostProcessSettings()
+                if "exposure_bias" in spec:
+                    for prop, value in {
+                        "auto_exposure_method": ue.AutoExposureMethod.AEM_MANUAL,
+                        "auto_exposure_apply_physical_camera_exposure": False,
+                        "auto_exposure_bias": float(spec["exposure_bias"]),
+                        "bloom_intensity": 0.0,
+                        "vignette_intensity": 0.0,
+                        "expand_gamut": 0.0,
+                        "blue_correction": 0.0,
+                        "tone_curve_amount": 0.0,
+                    }.items():
+                        settings.set_editor_property("override_" + prop, True)
+                        settings.set_editor_property(prop, value)
+                cine.set_editor_property("post_process_settings", settings)
             focus = ue.CameraFocusSettings()
             focus.set_editor_property(
                 "manual_focus_distance", math.dist(spec["position"], spec["target"])
@@ -121,6 +150,9 @@ def apply(scene):
                     else:
                         material = finish("Ink", (0.012, 0.037, 0.052))
                     comp.set_material(slot, material)
+            elif "surface" in spec:
+                surface = spec["surface"]
+                comp.set_material(0, finish("Stage_" + surface, *SURFACES[surface]))
             else:
                 comp.set_material(
                     0,
@@ -176,8 +208,12 @@ def import_product():
     }
 
 
-def sequence(token):
-    from stage import camera
+def sequence(token, degrees=None, reading=None):
+    from stage import camera, selected_view
+
+    start = current["Camera"]
+    if degrees is not None:
+        selected_view(start, 0, degrees)
 
     cam = next(
         a for a in actors.get_all_level_actors() if a.get_actor_label() == "AVT_Camera"
@@ -195,19 +231,35 @@ def sequence(token):
     section = binding.add_track(ue.MovieScene3DTransformTrack).add_section()
     section.set_range(0, ARC_FRAMES)
     channels = section.get_all_channels()
+    previous_yaw = None
     for i in range(ARC_FRAMES):
         t = i / (ARC_FRAMES - 1)
-        view = camera(28 + 46 * t * t * (3 - 2 * t), 29, 100 - 20 * t)
+        view = (
+            camera(28 + 46 * t * t * (3 - 2 * t), 29, 100 - 20 * t)
+            if degrees is None
+            else selected_view(start, i, degrees)
+        )
         r = ue.MathLibrary.find_look_at_rotation(
             ue.Vector(*view["position"]), ue.Vector(*view["target"])
         )
+        yaw = r.yaw
+        if previous_yaw is not None:
+            yaw = previous_yaw + math.remainder(yaw - previous_yaw, 360)
+        previous_yaw = yaw
         for channel, value in zip(
-            channels, view["position"] + [r.roll, r.pitch, r.yaw, 1, 1, 1]
+            channels, view["position"] + [r.roll, r.pitch, yaw, 1, 1, 1]
         ):
             channel.add_key(ue.FrameNumber(i), float(value))
+    if reading:
+        import performer
+
+        performer.bind(seq, actors, asset, reading)
     if not asset.save_loaded_asset(seq):
         raise RuntimeError("Sequence save failed")
-    return {"sequence": seq.get_path_name(), "frames": ARC_FRAMES}
+    result = {"sequence": seq.get_path_name(), "frames": ARC_FRAMES}
+    if degrees is not None:
+        result.update(first=start, last=view, degrees=degrees)
+    return result
 
 
 movie = None
@@ -217,8 +269,11 @@ def finished(executor, success):
     movie["success"] = bool(success)
 
 
-def render(token, label):
+def render(token, label, profile, bounds):
     global movie
+    first, stop = render_range(profile, bounds)
+    if profile == "exr" and "exposure_bias" not in current.get("Camera", {}):
+        raise ValueError("EXR requires a fixed exposure camera")
     if not re.fullmatch("Arc_[0-9a-f]{10}", label):
         raise ValueError("Choose a generated Arc sequence")
     seq_path = "/Game/" + label
@@ -237,14 +292,34 @@ def render(token, label):
         setting = job.get_configuration().find_or_add_setting_by_class
         output = setting(ue.MoviePipelineOutputSetting)
         output.output_directory = ue.DirectoryPath(str(dest))
-        output.output_resolution = ue.IntPoint(960, 540)
+        output.output_resolution = ue.IntPoint(*RENDER_SIZES[profile])
+        if profile in ("hd", "exr"):
+            aa = setting(ue.MoviePipelineAntiAliasingSetting)
+            aa.spatial_sample_count = 4
+            aa.temporal_sample_count = 1
+            aa.override_anti_aliasing = True
+            aa.anti_aliasing_method = ue.AntiAliasingMethod.AAM_NONE
         output.file_name_format = "shot_{frame_number}"
         output.zero_pad_frame_numbers = 4
         setting(ue.MoviePipelineDeferredPassBase)
-        setting(ue.MoviePipelineImageSequenceOutput_PNG)
+        if profile == "exr":
+            output.use_custom_playback_range = True
+            output.custom_start_frame = first
+            output.custom_end_frame = stop
+            setting(ue.MoviePipelineColorSetting).disable_tone_curve = True
+            setting(ue.MoviePipelineImageSequenceOutput_EXR)
+        else:
+            setting(ue.MoviePipelineImageSequenceOutput_PNG)
         executor = ue.MoviePipelinePIEExecutor(service)
         executor.on_executor_finished_delegate.add_callable_unique(finished)
-        movie = dict(executor=executor, job=job, queue=queue, dest=dest)
+        movie = dict(
+            executor=executor,
+            job=job,
+            queue=queue,
+            dest=dest,
+            count=stop - first,
+            ext="exr" if profile == "exr" else "png",
+        )
         service.render_queue_with_executor_instance(executor)
     except Exception:
         movie = None
@@ -256,17 +331,28 @@ def dispatch(req):
     global pending
     op = req["op"]
     if op == "render":
-        return render(req["id"], req["sequence"])
+        return render(
+            req["id"], req["sequence"], req.get("profile", "draft"), req.get("bounds")
+        )
     if op == "sequence":
-        return sequence(req["id"])
+        return sequence(req["id"], req.get("degrees"), req.get("reading"))
+    if op == "cast":
+        import performer
+
+        return performer.cast(root, actors, finish)
     if op == "inspect":
         return inspect()
     if op == "import":
         return import_product()
     if op == "save":
+        validate(current)
+        # A map and its JSON cannot be replaced in one filesystem operation.
+        marker = root / ".save-pending"
+        marker.touch(exist_ok=False)
         if not level.save_current_level():
             raise RuntimeError("Level save failed")
-        publish(root / "stage-state.json", validate(current))
+        publish(root / "stage-state.json", current)
+        marker.unlink()
         return {"saved": world}
     if op not in ("apply", "capture"):
         raise ValueError("Unsupported operation")
@@ -309,10 +395,11 @@ def tick(dt):
             done["queue"].delete_job(done["job"])
             if (
                 not done["success"]
-                or len(list(done["dest"].glob("shot_*.png"))) != ARC_FRAMES
+                or len(list(done["dest"].glob("shot_*." + done["ext"])))
+                != done["count"]
             ):
                 raise RuntimeError("Render failed or frames missing")
-            result = {"frames": ARC_FRAMES, "directory": str(done["dest"])}
+            result = {"frames": done["count"], "directory": str(done["dest"])}
         elif pending:
             task, png = pending
             if not task.is_task_done() or not png.exists():

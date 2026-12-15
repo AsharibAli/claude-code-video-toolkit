@@ -1258,7 +1258,7 @@
     },
     "unreal_cloud": {
       "path": "tools/unreal_cloud.py",
-      "description": "Quote a Runpod editor lease, restore a private take, retrieve a still or saved arc and terminate the worker",
+      "description": "Quote a Runpod editor lease, direct a blank stage, compare Beacon performances or replay a private take, retrieve media and terminate the worker",
       "usage": "uv run tools/unreal_cloud.py quote",
       "status": "experimental",
       "env": ["RUNPOD_API_KEY"]

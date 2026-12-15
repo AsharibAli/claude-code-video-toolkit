@@ -3,9 +3,73 @@
 import math
 import re
 
-# The example has one fixed shot profile shared by editor, controller and QC.
+# The example has one fixed time base shared by editor, controller and QC.
 ARC_FPS = 30
 ARC_FRAMES = 150
+RENDER_SIZES = {"draft": (960, 540), "hd": (1920, 1080), "exr": (1920, 1080)}
+
+
+def render_range(profile, bounds=None):
+    if profile not in RENDER_SIZES:
+        raise ValueError("Unknown render profile")
+    if bounds is None:
+        return 0, ARC_FRAMES
+    if (
+        profile != "exr"
+        or len(bounds) != 2
+        or not all(type(v) is int for v in bounds)
+        or not 0 <= bounds[0] < bounds[1] <= ARC_FRAMES
+    ):
+        raise ValueError("Choose an EXR range inside the shot, end exclusive")
+    return tuple(bounds)
+
+
+def check_edit(profile, cuts, sources):
+    """Check declared full-length takes and zero-based cuts before starting UE."""
+    if profile not in RENDER_SIZES or not cuts:
+        raise ValueError("Choose a supported profile and at least one cut")
+    width, height = RENDER_SIZES[profile]
+    expected = dict(width=width, height=height, fps=ARC_FPS, first=0, stop=ARC_FRAMES)
+    previous = -1
+    for start, label in cuts:
+        if type(start) is not int or not previous < start < ARC_FRAMES:
+            raise ValueError("Expected strictly increasing cuts inside the shot")
+        if previous == -1 and start != 0:
+            raise ValueError("Start the edit at frame zero")
+        source = sources.get(label) if isinstance(label, str) else None
+        if source != expected or any(type(v) is not int for v in source.values()):
+            raise ValueError("Take dimensions, frame rate or range mismatch")
+        previous = start
+
+
+CHART = {
+    "ChipBlack": (0.0,) * 3,
+    "ChipToe": (0.02,) * 3,
+    "ChipGrey": (0.18,) * 3,
+    "ChipHalf": (0.5,) * 3,
+    "ChipWhite": (1.0,) * 3,
+    "ChipRed": (1.0, 0.0, 0.0),
+    "ChipGreen": (0.0, 1.0, 0.0),
+    "ChipBlue": (0.0, 0.0, 1.0),
+    "ChipTwo": (2.0,) * 3,
+    "ChipFour": (4.0,) * 3,
+}
+
+# Closed material presets for primitive sets. The second field enables emission.
+SURFACES = {
+    **{label: (rgb, True) for label, rgb in CHART.items()},
+    "walnut": ((0.23, 0.083, 0.036), False),
+    "birch": ((0.58, 0.30, 0.13), False),
+    "ivory": ((0.78, 0.73, 0.58), False),
+    "ink": ((0.008, 0.016, 0.036), False),
+    "marine": ((0.012, 0.09, 0.13), False),
+    "poppy": ((0.65, 0.064, 0.025), False),
+    "ochre": ((0.95, 0.34, 0.036), False),
+    "jade": ((0.015, 0.34, 0.19), False),
+    "moon": ((0.012, 0.055, 0.18), True),
+    "signal": ((0.12, 1.5, 0.85), True),
+    "bulb": ((1.8, 0.61, 0.14), True),
+}
 
 
 def number(value, lo, hi):
@@ -38,7 +102,19 @@ def validate(scene):
             "sphere": {"scale"},
             "product": {"scale"},
         }
-        if kind not in fields or set(actor) != {"type", "position"} | fields[kind]:
+        keys = set(actor)
+        if kind == "camera" and "exposure_bias" in keys:
+            number(actor["exposure_bias"], -8, 8)
+            keys.remove("exposure_bias")
+        if "surface" in keys:
+            if (
+                kind not in ("cube", "cylinder", "sphere")
+                or not isinstance(actor["surface"], str)
+                or actor["surface"] not in SURFACES
+            ):
+                raise ValueError("Choose a known surface for a primitive")
+            keys.remove("surface")
+        if kind not in fields or keys != {"type", "position"} | fields[kind]:
             raise ValueError("Check actor type and required properties")
         for key in fields[kind] | {"position"}:
             value = actor[key]
@@ -68,4 +144,25 @@ def camera(angle, lens=50, height=95, radius=260):
         position=[-radius * math.cos(a), radius * math.sin(a), height],
         target=[0, 0, 50],
         lens=lens,
+    )
+
+
+def selected_view(start, frame, degrees):
+    """Orbit the selected target without changing height, focus distance or lens."""
+    number(degrees, -45, 45)
+    number(frame, 0, ARC_FRAMES - 1)
+    if not frame:
+        return start
+    t = frame / (ARC_FRAMES - 1)
+    angle = math.radians(degrees) * t * t * (3 - 2 * t)
+    x, y, z = start["position"]
+    cx, cy, _ = start["target"]
+    c, s = math.cos(angle), math.sin(angle)
+    return dict(
+        start,
+        position=[
+            cx + (x - cx) * c - (y - cy) * s,
+            cy + (x - cx) * s + (y - cy) * c,
+            z,
+        ],
     )

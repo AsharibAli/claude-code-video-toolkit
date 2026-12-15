@@ -18,6 +18,7 @@ PAYLOAD = (
     "tools/blender_render.py",
     "lib/unreal_studio/editor.py",
     "lib/unreal_studio/stage.py",
+    "lib/unreal_studio/performer.py",
     "examples/unreal-studio/Stage.uproject",
     "examples/unreal-studio/stage.json",
 )

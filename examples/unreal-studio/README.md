@@ -65,7 +65,11 @@ uv run tools/qc.py --render PATH_FROM_VIDEO_FIELD --allow-silent
 uv run tools/unreal_controller.py stop --wait
 ```
 
-Use the short Arc name preceding the dot in the sequence result. The demo keys an independent 28 to 74 degree arc on the saved Camera. It keeps the chosen lens and lighting. Rebuild the sequence after replacing its bound camera. Rendering requires an empty editor queue and writes a new 960 by 540 PNG directory. FFmpeg adds an H.264 MP4 when available. Run QC, inspect first, middle and last and check motion at speed. The optional `uv run tools/unreal_experiment.py preview --mode draft` creates a slower screenshot sequence with its own 29 mm lens. Use the queue for motion.
+Use the short Arc name preceding the dot in the sequence result. The demo keys an independent 28 to 74 degree arc on the saved Camera. It keeps the chosen lens and lighting. Rebuild the sequence after replacing its bound camera. Rendering requires an empty editor queue and writes a new PNG directory at 960 by 540 by default. FFmpeg adds an H.264 MP4 when available. Run QC, inspect first, middle and last and check motion at speed. The optional `uv run tools/unreal_experiment.py preview --mode draft` creates a slower screenshot sequence with its own 29 mm lens. Use the queue for motion.
+
+For a local HD review, append `--profile hd` to the render command. This requests native 1920 by 1080 with four spatial samples per frame. The default `--profile draft` keeps the original queue settings. Both use 150 frames at 30 fps. Restart an older editor supervisor before testing the new option. Keep the saved PNGs for colour work. The queue MP4 is a convenience preview. See [HD checks and limitations](../../docs/unreal/discoveries/hd-review.md).
+
+For a local half-float sequence use the [fixed exposure chart and EXR walkthrough](../../docs/unreal/discoveries/linear-exr.md). Add `"exposure_bias": 0` to Camera, save the new stage and use `--profile exr`. Optional `--bounds 20 23` returns frames 20 through 22. This profile requires the OpenEXR reader and leaves the display transform to the edit.
 
 Wait for the first terminal to exit. Restart with the same folder and inspect before editing. Compare the saved labels, positions, arc, sidecar and new capture against the selected take. To isolate several studios, place `--project scratch/another` before the unreal_controller.py subcommand and pass the same directory to the experiment. Keep separate editor processes within machine limits.
 
@@ -117,7 +121,7 @@ uv run tools/unreal_smoke.py --out scratch/first-editor --max-seconds 600
 
 Inspect reference.png and green.png alongside report.json in the output directory. Confirm a change in the key light on the same object. The report records both image hashes, mean green minus red change, startup, capture and total times. A shift above ten code values and one editor PID are required. The supervisor stops on completion or error. Its runtime limit only covers the editor. Set a separate provider deadline before any lease. On failure keep supervisor.log and stage/Saved/Studio private. Check the actual graphics adapter separately. Read the [image investigation](../../docs/unreal/discoveries/epic-images.md) before attempting a remote run.
 
-To prepare the test without transferring a checkout, use a clean trusted revision and a new ZIP path. The eight explicit inputs include the primitive scene and controller. Review the files before transfer. Verify the printed SHA256 at the destination before extracting into a new private directory. The host still needs Python, Pillow and its own licensed editor.
+To prepare the test without transferring a checkout, use a clean trusted revision and a new ZIP path. The nine explicit inputs include the primitive scene and controller. Review the files before transfer. Verify the printed SHA256 at the destination before extracting into a new private directory. The host still needs Python, Pillow and its own licensed editor.
 
 ```sh
 uv run tools/unreal_smoke.py --bundle scratch/editor-check.zip
@@ -140,7 +144,7 @@ A repeat checks existing hashes and skips unchanged writes. The manifest is writ
 
 ## Prepare a movie worker without a checkout
 
-Run the following on the laptop in a trusted checkout. Use a fresh filename. The ZIP contains 17 explicit toolkit inputs including the editor scripts, camera experiments, snapshot tools, example scenes and both image helpers. It includes no editor, FBX, user project or credentials. For the speaker, [export Product.fbx](#bring-in-the-speaker) separately using Blender. Record the ZIP hash from the JSON response and the FBX hash with `shasum -a 256 Product.fbx`.
+Run the following on the laptop in a trusted checkout. Use a fresh filename. The ZIP contains 18 explicit toolkit inputs including the editor scripts, camera experiments, snapshot tools, example scenes and both image helpers. It includes no editor, FBX, user project or credentials. For the speaker, [export Product.fbx](#bring-in-the-speaker) separately using Blender. Record the ZIP hash from the JSON response and the FBX hash with `shasum -a 256 Product.fbx`.
 
 ```sh
 uv run tools/unreal_smoke.py --worker-bundle scratch/movie-worker.zip
@@ -287,9 +291,93 @@ On the laptop, check both movies with QC and compare the decoded frames. This co
 uv run tools/unreal_benchmark.py compare-arc first.mp4 replay.mp4
 ```
 
+## Direct a new radio shot
+
+Use a laptop with the toolkit, Pillow, FFmpeg and the configured Runpod account. The editor runs on a private GPU. Read [lease controls](#operate-a-saved-take-from-the-laptop) first. Use a staged private editor cache and an existing writable /vault/studio-takes on the same operator-only volume. Check quote, stock, previous receipts and upload approval before spending. Start with the approved limits from the replay example, replacing `--take "$TAKE"` with `--blank`. Supply exactly one source. A blank start creates an empty project on temporary disk. A restored session refuses review, selection and publication.
+
+The radio is a new arrangement of built-in shapes. To try your own composition, copy radio.json and edit the actors in the copy. Keep Camera, Key, Rim and Fill and centre the product near (0, 0, 50) cm. Review validates a complete scene before contacting the worker. It accepts the [stage vocabulary](../../lib/unreal_studio/stage.py) except for the imported product, which needs a separate import. A new review replaces the managed scene. Save the choice before stopping.
+
+```sh
+uv run tools/unreal_cloud.py inspect
+uv run tools/unreal_cloud.py review examples/unreal-studio/radio.json
+```
+
+Open the returned sheet. The first row compares the reference, blueHour and gold. The six remaining views each use the original lighting. The controller restores the baseline after the sweep. Choose one light and one camera. The following example starts at view3 and turns 24 degrees about its target. A positive angle moves the camera from negative X towards negative Y. Use a signed angle up to 45 degrees. The lens, target and height stay fixed.
+
+```sh
+uv run tools/unreal_cloud.py select "$REPORT" --light gold --view view3 --degrees 24 \
+  --reason "Keep the dial clear of the cabinet edge as the grille turns towards us"
+uv run tools/qc.py --project examples/unreal-studio
+uv run tools/unreal_cloud.py render "$ARC"
+uv run tools/qc.py --render "$MOVIE" --allow-silent
+```
+
+Use the review report path for REPORT. Selection returns the combined preview, journal path and ARC. Check that the first movie frame matches the preview composition. Inspect the midpoint and end. To change direction, select again before publication. Keep the chosen journal, sheet, report, images and movie together outside the worker. Multiple sequences share one map. Each selection saves the latest lighting into that map. Use the chosen Arc from the journal for recovery.
+
+```sh
+uv run tools/unreal_cloud.py publish "$JOURNAL"
+uv run tools/unreal_cloud.py stop
+uv run tools/unreal_cloud.py pods
+uv run tools/unreal_cloud.py reconcile
+```
+
+Publish ends the editor session. It checks the current scene against the journal, waits for the editor to exit, saves a content-addressed snapshot and replicates it to the private volume. It returns a receipt, snapshot ID and independent laptop store after checking the downloaded objects. Leave several minutes for this step. The worker stays available for up to four minutes after replication, within the original timeout. After a lost response, repeat publish with the same journal while the worker is available. The pending record identifies the requested selection. A local receipt lets the controller resume retrieval. A failure during retrieval may leave a published snapshot. Inspect the receipt before a new lease. Always check cleanup. Keep the local store and receipt safe. The volume is a cache.
+
+For an approved recovery trial, recheck the quote and start a different worker with `--take "$SNAPSHOT"` using the new ID. Pass the publication receipt to verify before any scene change. Compare the returned frames and both decoded movies.
+
+```sh
+uv run tools/unreal_cloud.py verify "$RECEIPT"
+uv run tools/qc.py --project examples/unreal-studio
+uv run tools/unreal_cloud.py render "$ARC"
+uv run tools/unreal_cloud.py stop
+uv run tools/unreal_cloud.py pods
+uv run tools/unreal_cloud.py reconcile
+uv run tools/qc.py --render "$REPLAY" --allow-silent
+uv run tools/unreal_benchmark.py compare-arc "$MOVIE" "$REPLAY"
+```
+
+## Compare two Beacon performances
+
+[Beacon](performer.py) is an original mechanical character built with Blender primitives. The feet stay planted. A blink and turn precede a wave. A second reading delays the arm and mouth by 20 frames. Both use a single skeletal mesh, a single ten second action and a locked camera. This tests a rigid jointed character. It does not import a production rig, retarget another skeleton or solve a walk.
+
+Use a new private directory and Blender 5.3. The export writes Beacon.blend, Beacon.fbx and source.json with the material palette and joint positions. Preserve all three separately. Use the actual path to your Blender binary.
+
+```sh
+P=scratch/beacon-source
+mkdir "$P"
+"$BLENDER" --background --factory-startup --python-exit-code 1 \
+  --python examples/unreal-studio/performer.py -- "$P"
+shasum -a 256 "$P/Beacon.fbx"
+```
+
+**Local editor.** Start a disposable stage as above. Put the original Beacon.fbx in the project root. With that editor running, use the matching project path for every command. Save the map before creating either binding.
+
+```sh
+uv run tools/unreal_controller.py --project "$PROJECT" load examples/unreal-studio/beacon.json
+uv run tools/unreal_controller.py --project "$PROJECT" cast
+uv run tools/unreal_controller.py --project "$PROJECT" save
+uv run tools/unreal_controller.py --project "$PROJECT" sequence --reading prompt
+uv run tools/unreal_controller.py --project "$PROJECT" sequence --reading pause
+```
+
+**Private worker.** The laptop needs no editor. Quote first and use the [lease controls](#operate-a-saved-take-from-the-laptop) with --blank. Obtain separate approval for transferring the FBX. Set SHA to the approved digest. The perform command accepts one trusted binary export named Beacon.fbx up to 2 MiB. It sends the file to the disposable worker and checks the bytes there. Use only a new blank stage. The command stages both readings, checks the imported rig and returns two Arc names and two private journals. Render the Arc names without the /Game/ prefix.
+
+```sh
+uv run tools/unreal_cloud.py perform "$P/Beacon.fbx" --sha256 "$SHA" --allow-upload
+uv run tools/qc.py --project "$P"
+uv run tools/unreal_cloud.py render "$PROMPT_ARC"
+uv run tools/qc.py --project "$P"
+uv run tools/unreal_cloud.py render "$PAUSE_ARC"
+uv run tools/qc.py --render "$PROMPT_MOVIE" --allow-silent
+uv run tools/qc.py --render "$PAUSE_MOVIE" --allow-silent
+uv run examples/unreal-studio/check_beacon.py "$PROMPT_MOVIE" "$PAUSE_MOVIE"
+```
+
+Check frames 0, 23, 47, 64, 84 and 149 against the source. Watch the arm silhouette and the direction of the turn. The [pixel checks](check_beacon.py) rely on this camera, subject, lighting and palette. A stable sole row measures vertical image drift only. Preserve the chosen journal, both movies and a written decision. For an approved private snapshot, publish the chosen journal as in the radio example before stopping. Keep the original FBX and editable Blender source separately. Always run stop, pods and reconcile. See [the performance trials](../../docs/unreal/discoveries/beacon.md).
+
 ## Operate a saved take from the laptop
 
-This experimental path runs a **disposable replay session**. It needs the toolkit and a configured RUNPOD_API_KEY on the laptop. It does not need a local Unreal install. Keep a separate backup. It cannot yet author a new cloud project or preserve manual edits on the temporary disk.
+This experimental path runs a **disposable replay session**. It needs the toolkit and a configured RUNPOD_API_KEY on the laptop. It does not need a local Unreal install. Keep a separate backup. To author a fresh shot, use the [blank stage workflow](#direct-a-new-radio-shot). Manual edits on temporary disk disappear on deletion.
 
 1. Complete [private staging](#stage-the-pinned-private-editor) once. Use the same licensed 5.9.0 build and an operator-only global volume. The worker expects the verified image in /vault/epic-DIGEST and a [replicated snapshot](#copy-a-saved-take-to-private-storage) in /vault/studio-takes. Keep the approved volume ID, original 64-character snapshot ID and saved Arc name in private records.
 2. Run quote and pods from the toolkit root. Confirm current pricing, availability, volume charges, account scope, approval and remaining budget. The provider chooses among eligible locations. Repeat --data-center with IDs from quote on both quote and start to restrict placement. Confirm storage residency separately. The Pod gets access to the entire volume. Use a dedicated volume.

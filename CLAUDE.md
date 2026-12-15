@@ -107,7 +107,7 @@ Keep private decisions with the project. Promote repeatable lessons to tests, he
 
 ## Unreal Engine (experimental)
 
-Read [Unreal studio](docs/unreal-cloud-studio.md) and its discovery notes. Use the private example stage for local camera and light comparisons. Ask before engine installation or asset transfer. The local controller cannot rent GPUs. The [managed replay command](examples/unreal-studio/README.md#operate-a-saved-take-from-the-laptop) can. Run `uv run tools/unreal_cloud.py quote` first, explain the resource, expected cost and limits, and obtain an explicit budget from the user before using `start --authorize-spend`. Never start a lease unasked. Verify deletion and reconcile charges. Record findings with evidence and version before finishing.
+Read [Unreal studio](docs/unreal-cloud-studio.md) and its discovery notes. Use the private example stage for local camera and light comparisons. Ask before engine installation or asset transfer. The local controller cannot rent GPUs. The [managed studio command](examples/unreal-studio/README.md#operate-a-saved-take-from-the-laptop) can. Run `uv run tools/unreal_cloud.py quote` first, explain the resource, expected cost and limits, and obtain an explicit budget from the user before using `start --authorize-spend`. Never start a lease unasked. Verify deletion and reconcile charges. Record findings with evidence and version before finishing.
 
 ## Manim (optional, experimental)
 

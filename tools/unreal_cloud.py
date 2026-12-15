@@ -1,7 +1,8 @@
-"""Restore a private take on one bounded Runpod worker. No inbound ports."""
+"""Author a new stage or restore a private take on one bounded Runpod worker. No inbound ports."""
 
 import argparse
 import base64
+import copy
 from pathlib import Path
 from datetime import datetime, timezone
 import hashlib
@@ -17,6 +18,11 @@ import blender_pod as provider
 from blender_session import ROOT, lock, read, write
 from unreal_benchmark import SLIM_DIGEST
 from unreal_smoke import bundle
+from unreal_controller import EXAMPLE, validate, digest
+from unreal_experiment import variants
+from blender_render import contact_sheet
+from stage import ARC_FRAMES, selected_view
+import unreal_snapshot as snapshot
 
 HOME = ROOT / "scratch/unreal-leases"
 IMAGE = "docker.io/library/ubuntu@sha256:b7521181b30c566b297c6b60a0a59124213353c05552c67c76285ffef2866486"
@@ -88,7 +94,7 @@ def body(args, entry, sha):
             script,
             "worker",
             sha,
-            args.take,
+            args.take or "blank",
             SLIM_DIGEST,
             str(args.idle_timeout),
             str(args.max_seconds),
@@ -172,11 +178,7 @@ def upload(entry, data):
     remote(entry, ["touch", "/tmp/bundle.ready"])
 
 
-def media(entry, sequence=None):
-    """Run a bounded job beyond the provider command timeout, then fetch verified chunks."""
-    if sequence is not None and not re.fullmatch("Arc_[0-9a-f]{10}", sequence):
-        raise ValueError("Expected a generated Arc name")
-    args = ["render", sequence] if sequence else ["capture"]
+def job_result(entry, args):
     job = "/home/ue4/job-" + uuid.uuid4().hex
     script = 'out=$1; shift; nohup bash -c \'out=$1; shift; "$@" > "$out.tmp"; mv "$out.tmp" "$out"\' - "$out" "$@" </dev/null >/dev/null 2>&1 &'
     remote(entry, USER + ["/bin/bash", "-c", script, "-", job, *STUDIO, *args])
@@ -190,10 +192,19 @@ def media(entry, sequence=None):
         if raw:
             break
     else:
-        raise TimeoutError("No media before deadline")
+        raise TimeoutError("No worker result before deadline")
     result = json.loads(raw)
     if not result.get("ok"):
-        raise RuntimeError("Stage capture failed")
+        raise RuntimeError(f"Stage {args[0]} failed. Inspect private editor log")
+    return result
+
+
+def media(entry, sequence=None):
+    """Run a bounded job beyond the provider command timeout, then fetch verified chunks."""
+    if sequence is not None and not re.fullmatch("Arc_[0-9a-f]{10}", sequence):
+        raise ValueError("Expected a generated Arc name")
+    args = ["render", sequence] if sequence else ["capture"]
+    result = job_result(entry, args)
     file = result["video" if sequence else "png"]
     suffix = r"/studio\.mp4" if sequence else r"\.png"
     if not re.fullmatch(
@@ -201,6 +212,16 @@ def media(entry, sequence=None):
     ):
         raise ValueError("Unexpected output path")
     sha = remote(entry, USER + ["sha256sum", file]).split()[0]
+    if result.get("sha256", sha) != sha:
+        raise ValueError("Media digest mismatch")
+    data = download(entry, file, sha)
+    dest = HOME / (uuid.uuid4().hex + Path(file).suffix)
+    with dest.open("xb") as f:
+        f.write(data)
+    return dict(file=str(dest), sha256=sha, elapsed_s=result["elapsed_s"])
+
+
+def download(entry, file, sha):
     size = int(remote(entry, USER + ["stat", "-c", "%s", file]))
     if not 0 < size <= 16 * 1024 * 1024:
         raise ValueError("Unexpected media size")
@@ -219,16 +240,365 @@ def media(entry, sequence=None):
             ],
         )
         data.extend(base64.b64decode(chunk, validate=True))
-    if (
-        len(data) != size
-        or hashlib.sha256(data).hexdigest() != sha
-        or result.get("sha256", sha) != sha
-    ):
+    if len(data) != size or hashlib.sha256(data).hexdigest() != sha:
         raise ValueError("Media digest mismatch")
-    dest = HOME / (uuid.uuid4().hex + Path(file).suffix)
-    with dest.open("xb") as f:
-        f.write(data)
-    return dict(file=str(dest), sha256=sha, elapsed_s=result["elapsed_s"])
+    return data
+
+
+def performer_source(path, expected):
+    """Only take the named test export, never neighbouring files or the source blend."""
+    if (
+        path.name != "Beacon.fbx"
+        or path.is_symlink()
+        or not path.is_file()
+        or not 0 < path.stat().st_size <= 2 * 1024 * 1024
+    ):
+        raise ValueError("Choose the original Beacon.fbx export up to 2 MiB")
+    data = path.read_bytes()
+    if (
+        not data.startswith(b"Kaydara FBX Binary  ")
+        or hashlib.sha256(data).hexdigest() != expected
+    ):
+        raise ValueError("Expected the approved binary FBX and matching SHA256")
+    return data
+
+
+def send_performer(entry, data, expected):
+    # Provider exec limits individual arguments. Stage a fresh temporary copy as ue4.
+    pending = "/home/ue4/" + uuid.uuid4().hex + ".part"
+    encoded = base64.b64encode(data).decode()
+    for i in range(0, len(encoded), 38000):
+        chunks = re.findall(".{1,3800}", encoded[i : i + 38000])
+        remote(
+            entry,
+            USER
+            + [
+                "bash",
+                "-c",
+                'set -eo pipefail; f=$1; shift; printf %s "$@" | base64 -d >> "$f"',
+                "-",
+                pending,
+                *chunks,
+            ],
+        )
+    if remote(entry, USER + ["sha256sum", pending]).split()[0] != expected:
+        raise ValueError("Worker FBX digest mismatch")
+    remote(entry, USER + ["ln", pending, "/home/ue4/film/Beacon.fbx"])
+
+
+def perform(entry, data, expected, scene):
+    """Stage two five-second readings on one skeleton and a locked camera."""
+    if job_result(entry, ["inspect"])["scene"]:
+        raise ValueError("Use an empty stage for the Beacon trial")
+    send_performer(entry, data, expected)
+    apply_stage(entry, scene)
+    rig = job_result(entry, ["cast"])
+    if (
+        rig["joints"]
+        != ["Anchor", "Chest", "Head", "Eyes", "Smile", "Shoulder", "Elbow", "Wrist"]
+        or set(rig["slots"]) != {"Marigold", "Graphite", "Lagoon", "Porcelain", "Ice"}
+        or abs(rig["seconds"] - 10) > 0.001
+        or not 50 <= rig["bounds"][2] <= 54
+    ):
+        raise RuntimeError("Unexpected Beacon skeleton, materials, duration or height")
+    job_result(entry, ["save"])
+    motions = {
+        label: job_result(entry, ["sequence", "--degrees", "0", "--reading", label])
+        for label in ("prompt", "pause")
+    }
+    state = job_result(entry, ["inspect"])
+    if (
+        state["scene"] != scene
+        or sum(a["label"] == "Beacon" for a in state["actors"]) != 1
+    ):
+        raise RuntimeError("Expected a single Beacon in the original stage")
+    results = {}
+    for label, motion in motions.items():
+        arc = motion["sequence"].split("/")[-1].split(".")[0]
+        decision = dict(
+            lease=entry["name"],
+            reading=label,
+            fbx_sha256=expected,
+            rig=rig,
+            scene=scene,
+            degrees=0,
+            arc=arc,
+            motion=motion,
+            actors=state["actors"],
+            assets=state["assets"],
+        )
+        validate_decision(decision)
+        journal = HOME / (uuid.uuid4().hex + ".json")
+        write(journal, decision)
+        results[label] = dict(arc=arc, journal=str(journal))
+    return dict(rig=rig, fbx_sha256=expected, **results)
+
+
+def stage_plan(base):
+    """Produce independent lighting and camera trials before any provider I/O."""
+    validate(base)
+    if base.get("Camera", {}).get("type") != "camera" or any(
+        base.get(key, {}).get("type") != "light" for key in ("Key", "Fill", "Rim")
+    ):
+        raise ValueError("Expected Camera and Key, Fill and Rim lights")
+    if any(actor["type"] == "product" for actor in base.values()):
+        raise ValueError("A blank project has no imported product")
+    if len(json.dumps(base)) > 24000:
+        raise ValueError("Stage exceeds worker transport limit")
+    changes = read(EXAMPLE / "lighting.json") | dict(variants(6))
+    scenes = {}
+    for label, edits in changes.items():
+        scene = copy.deepcopy(base)
+        for key, patch in edits.items():
+            scene[key].update(patch)
+        scenes[label] = validate(scene)
+    return scenes
+
+
+def apply_stage(entry, scene):
+    raw = json.dumps(validate(scene), separators=(",", ":"))
+    result = job_result(entry, ["apply", "--", *re.findall(".{1,3500}", raw)])
+    if result["scene"] != scene:
+        raise RuntimeError("Applied stage differs from request")
+    return result
+
+
+def review(entry, scenes):
+    folder = HOME / uuid.uuid4().hex
+    folder.mkdir()
+    images = {}
+    started_at = time.time()
+    started = time.monotonic()
+    try:
+        for label, scene in scenes.items():
+            before = time.monotonic()
+            state = apply_stage(entry, scene)
+            images[label] = media(entry)
+            images[label]["round_trip_s"] = time.monotonic() - before
+            print(
+                json.dumps(
+                    {"completed": label, "seconds": images[label]["round_trip_s"]}
+                ),
+                file=sys.stderr,
+                flush=True,
+            )
+    finally:
+        apply_stage(entry, scenes["reference"])
+    sheet = folder / "sheet.png"
+    contact_sheet([(k, Path(v["file"]), []) for k, v in images.items()], sheet, cols=3)
+    report = folder / "review.json"
+    write(
+        report,
+        dict(
+            lease=entry["name"],
+            format="managed-review-v1",
+            run=folder.name,
+            mode="draft",
+            started_at=started_at,
+            engine=state["version"],
+            baseline=scenes["reference"],
+            images=images,
+            wall_s=time.monotonic() - started,
+            sheet_sha256=digest(sheet),
+            changes={
+                label: {k: v for k, v in scene.items() if v != scenes["reference"][k]}
+                for label, scene in scenes.items()
+            },
+        ),
+    )
+    return dict(report=str(report), sheet=str(sheet))
+
+
+def choice(args):
+    report = read(args.report)
+    scenes = stage_plan(report["baseline"])
+    if digest(args.report.parent / "sheet.png") != report["sheet_sha256"]:
+        raise ValueError("Changed review sheet")
+    if set(report["images"]) != set(scenes) or set(report["changes"]) != set(scenes):
+        raise ValueError("Incomplete review")
+    for label, image in report["images"].items():
+        if report["baseline"] | report["changes"][label] != scenes[label]:
+            raise ValueError("Review settings changed. Repeat review")
+        if digest(Path(image["file"])) != image["sha256"]:
+            raise ValueError("Changed review image")
+    scene = copy.deepcopy(scenes[args.light])
+    scene["Camera"] = scenes[args.view]["Camera"]
+    selected_view(scene["Camera"], 0, args.degrees)
+    if not args.degrees or not args.reason.strip():
+        raise ValueError("Supply a reason and a nonzero orbit")
+    return dict(
+        lease=report["lease"],
+        review=digest(args.report),
+        light=args.light,
+        view=args.view,
+        scene=scene,
+        degrees=args.degrees,
+        reason=args.reason,
+    )
+
+
+def select(entry, decision):
+    scene = decision["scene"]
+    apply_stage(entry, scene)
+    preview = media(entry)
+    job_result(entry, ["save"])
+    motion = job_result(entry, ["sequence", "--degrees", str(decision["degrees"])])
+    arc = motion["sequence"].split("/")[-1].split(".")[0]
+    if (
+        not re.fullmatch("Arc_[0-9a-f]{10}", arc)
+        or motion["first"] != scene["Camera"]
+        or motion["frames"] != ARC_FRAMES
+        or motion["degrees"] != decision["degrees"]
+    ):
+        raise RuntimeError("Unexpected first camera or sequence")
+    state = job_result(entry, ["inspect"])
+    if state["scene"] != scene or motion["sequence"] not in state["assets"]:
+        raise RuntimeError("Selection did not persist in the active stage")
+    journal = HOME / (uuid.uuid4().hex + ".json")
+    write(
+        journal,
+        dict(
+            **decision,
+            preview=preview,
+            motion=motion,
+            arc=arc,
+            actors=state["actors"],
+            assets=state["assets"],
+        ),
+    )
+    return dict(journal=str(journal), preview=preview, arc=arc)
+
+
+def validate_decision(decision):
+    """Check that the requested Arc and recorded movement describe one selection."""
+    scene = validate(decision["scene"])
+    arc = decision["arc"]
+    if not re.fullmatch("Arc_[0-9a-f]{10}", arc):
+        raise ValueError("Invalid sequence")
+    motion = decision["motion"]
+    if (
+        motion["sequence"] != f"/Game/{arc}.{arc}"
+        or motion["sequence"] not in decision["assets"]
+        or motion["first"] != scene["Camera"]
+        or motion["degrees"] != decision["degrees"]
+        or motion["frames"] != ARC_FRAMES
+    ):
+        raise ValueError("Journal does not match the selected sequence")
+
+
+def verify_state(state, decision):
+    def actors(rows):
+        return sorted(rows, key=lambda a: a["label"])
+
+    if (
+        state["scene"] != decision["scene"]
+        or actors(state["actors"]) != actors(decision["actors"])
+        or sorted(state["assets"]) != sorted(decision["assets"])
+    ):
+        raise ValueError("Scene, actors or assets differ from selection")
+
+
+def backup(entry, take, decision):
+    """Retrieve only hash-named objects, validate, then publish the local manifest."""
+    if not snapshot.HASH.fullmatch(take):
+        raise ValueError("Invalid snapshot ID")
+    store = HOME / "store"
+    store.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=HOME) as tmp:
+        folder = Path(tmp)
+
+        def fetch(sha):
+            data = download(entry, "/home/ue4/store/" + sha, sha)
+            (folder / sha).write_bytes(data)
+
+        fetch(take)
+        files = snapshot.inventory(folder, take)
+        if len(files) > 64 or decision["arc"] not in snapshot.sequences(files):
+            raise ValueError("Unexpected take inventory")
+        for sha in set(files.values()):
+            fetch(sha)
+        if read(folder / files["stage-state.json"]) != decision["scene"]:
+            raise ValueError("Snapshot differs from selection")
+        for sha in sorted(set(files.values())) + [take]:
+            snapshot.publish(store, folder / sha, sha)
+    return str(store)
+
+
+def request_publication(entry, decision, intent):
+    """Persist the choice before asking the foreground worker to finish."""
+    arc = decision["arc"]
+    if intent.exists():
+        if read(intent) != decision:
+            raise ValueError("A different publication is pending")
+        requested = remote(
+            entry,
+            USER
+            + [
+                "bash",
+                "-c",
+                "if test -f /home/ue4/publish-request; then cat /home/ue4/publish-request; fi",
+            ],
+        )
+        if requested:
+            if requested != arc:
+                raise RuntimeError("Worker is publishing a different sequence")
+            return
+    verify_state(job_result(entry, ["inspect"]), decision)
+    write(intent, decision)
+    remote(
+        entry,
+        USER
+        + [
+            "bash",
+            "-c",
+            'set -Ce; echo "$1" > /home/ue4/publish-request; shift; exec "$@"',
+            "-",
+            arc,
+            *STUDIO,
+            "stop",
+        ],
+    )
+
+
+def publication_result(entry):
+    limit = min(time.time() + 180, entry["expires"] - 100)
+    while time.time() < limit:
+        time.sleep(2)
+        raw = remote(
+            entry,
+            USER
+            + [
+                "bash",
+                "-c",
+                "if test -f /home/ue4/published.json; then cat /home/ue4/published.json; fi",
+            ],
+        )
+        if raw:
+            take = json.loads(raw)["snapshot"]
+            if not snapshot.HASH.fullmatch(take):
+                raise ValueError("Invalid publication receipt")
+            return take
+    raise TimeoutError("No publication receipt before deadline")
+
+
+def publish_take(entry, decision):
+    arc = decision["arc"]
+    if not re.fullmatch("Arc_[0-9a-f]{10}", arc):
+        raise ValueError("Invalid sequence")
+    receipt = HOME / (entry["name"] + ".json")
+    intent = HOME / (entry["name"] + ".pending.json")
+    if receipt.exists():
+        saved = read(receipt)
+        take = saved.pop("snapshot")
+        if saved != decision:
+            raise ValueError("A different selection has already been published")
+    else:
+        request_publication(entry, decision, intent)
+        take = publication_result(entry)
+        write(receipt, dict(**decision, snapshot=take))
+    intent.unlink(missing_ok=True)
+    store = backup(entry, take, decision)
+    return dict(snapshot=take, store=store, receipt=str(receipt), arc=arc)
 
 
 def boot(entry, data):
@@ -258,14 +628,14 @@ def boot(entry, data):
             status = json.loads(remote(entry, USER + STUDIO + ["status"]))
             if status["build"] != 61469031:
                 raise RuntimeError("Unexpected editor build")
-            timings = {}
+            timings = {} if entry["take"] else {"project_s": 0.0}
             for line in remote(
                 entry, USER + ["tail", "-40", "/home/ue4/studio.log"]
             ).splitlines():
                 if not line.startswith("{"):
                     continue
                 record = json.loads(line)
-                if record.get("snapshot") == entry["take"]:
+                if entry["take"] and record.get("snapshot") == entry["take"]:
                     timings["project_s"] = record["elapsed_s"]
                 if record.get("launched") is False:
                     timings["engine_s"] = record["elapsed_s"]
@@ -337,10 +707,12 @@ def start(args, entries):
 
 
 def allocate(args, entries):
-    if not re.fullmatch("[a-zA-Z0-9_-]+", args.volume) or not re.fullmatch(
-        "[a-f0-9]{64}", args.take
-    ):
-        raise ValueError("Expected private volume ID and snapshot digest")
+    if getattr(args, "blank", False) == (args.take is not None):
+        raise ValueError("Supply exactly one of --blank and --take")
+    if args.take is not None and not re.fullmatch("[a-f0-9]{64}", args.take):
+        raise ValueError("Expected snapshot digest")
+    if not re.fullmatch("[a-zA-Z0-9_-]+", args.volume):
+        raise ValueError("Expected private volume ID")
     if not 900 <= args.max_seconds <= 3600 or not 60 <= args.idle_timeout <= 900:
         raise ValueError("Lease must be 900-3600s and idle limit 60-900s")
     if (
@@ -426,11 +798,32 @@ def main():
             help="Repeat to limit placement to selected Runpod locations",
         )
     p.add_argument("--volume", required=True)
-    p.add_argument("--take", required=True)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--take")
+    source.add_argument("--blank", action="store_true")
     p.add_argument("--idle-timeout", type=int, default=600)
     for field in ("budget-usd", "project-budget-usd", "max-hourly-usd"):
         p.add_argument("--" + field, type=float, required=True)
     p.add_argument("--authorize-spend", action="store_true", required=True)
+    action = sub.add_parser(
+        "perform", help="Upload only the approved Beacon FBX and stage both readings"
+    )
+    action.add_argument("file", type=Path)
+    action.add_argument("--sha256", required=True)
+    action.add_argument("--allow-upload", action="store_true", required=True)
+    sub.add_parser("review").add_argument("stage", type=Path)
+    choose = sub.add_parser("select")
+    choose.add_argument("report", type=Path)
+    choose.add_argument(
+        "--light", required=True, choices=["reference", "blueHour", "gold"]
+    )
+    choose.add_argument(
+        "--view", required=True, choices=[f"view{i}" for i in range(1, 7)]
+    )
+    choose.add_argument("--degrees", type=float, required=True)
+    choose.add_argument("--reason", required=True)
+    sub.add_parser("publish").add_argument("journal", type=Path)
+    sub.add_parser("verify").add_argument("receipt", type=Path)
     sub.add_parser("render").add_argument("sequence")
     sub.add_parser("cancel").add_argument("name")
     release = sub.add_parser("resolve")
@@ -439,6 +832,19 @@ def main():
     for op in ("status", "stop", "inspect", "capture", "reconcile", "pods"):
         sub.add_parser(op)
     args = parser.parse_args()
+    if args.op == "perform":
+        data = performer_source(args.file, args.sha256)
+        scene = validate(read(EXAMPLE / "beacon.json"))
+    if args.op == "review":
+        scenes = stage_plan(read(args.stage))
+    if args.op == "select":
+        decision = choice(args)
+    if args.op == "publish":
+        decision = read(args.journal)
+    if args.op == "verify":
+        decision = read(args.receipt)
+    if args.op in ("publish", "verify"):
+        validate_decision(decision)
     HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
     if args.op == "quote":
         return quote(args)
@@ -484,7 +890,27 @@ def main():
                 status="absent",
                 hint="Run stop to verify deletion and close the receipt",
             )
+        if args.op in ("review", "select", "publish", "perform"):
+            if entry["take"] is not None:
+                raise ValueError("Authoring requires a blank lease")
+            if args.op in ("select", "publish") and decision["lease"] != entry["name"]:
+                raise ValueError("Selection belongs to another lease")
+        if args.op == "verify" and (
+            not entry["take"] or entry["take"] != decision["snapshot"]
+        ):
+            raise ValueError("Restore the selected snapshot first")
         check(entry)
+        if args.op == "perform":
+            return perform(entry, data, args.sha256, scene)
+        if args.op == "review":
+            return review(entry, scenes)
+        if args.op == "select":
+            return select(entry, decision)
+        if args.op == "publish":
+            return publish_take(entry, decision)
+        if args.op == "verify":
+            verify_state(job_result(entry, ["inspect"]), decision)
+            return dict(verified=entry["take"], arc=decision["arc"])
         if args.op in ("capture", "render"):
             return media(entry, getattr(args, "sequence", None))
         return json.loads(remote(entry, USER + STUDIO + [args.op]))

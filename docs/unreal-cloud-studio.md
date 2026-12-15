@@ -1,11 +1,14 @@
 # Unreal cloud studio
 
-Living specification and implementation plan, 15 December 2026. Target UE 5.9.0. Keep a product stage open, change one creative decision and judge the returned frame on the laptop. A warm editor is the first experiment. Character authoring, public streaming and a farm can wait.
+Living specification and implementation plan, 15 December 2026. Target UE 5.9.0. Keep a product stage open, change one creative decision and judge the returned frame on the laptop. One jointed character and a short interior have draft evidence. Public streaming and distributed rendering remain outside the tested workflow.
 
 ## Where to start
 
 | Goal | Start here | Evidence |
 |---|---|---|
+| Light a primitive set | Add an optional surface to a cube, cylinder or sphere | [Interior lighting and edit recovery](unreal/discoveries/night-call.md) |
+| Compare a jointed performance | [Beacon walkthrough](../examples/unreal-studio/README.md#compare-two-beacon-performances) | [Timing checks](unreal/discoveries/beacon.md) |
+| Direct a fresh product shot | [Blank stage and selection journal](../examples/unreal-studio/README.md#direct-a-new-radio-shot) | [Managed authoring trials](unreal/discoveries/managed-authoring.md) |
 | Operate an existing cloud take | [Runpod lifecycle commands](../examples/unreal-studio/README.md#operate-a-saved-take-from-the-laptop) | [Startup measurements](unreal/discoveries/managed-startup.md) |
 | Render the original product locally | [Install prerequisites and open a disposable stage](../examples/unreal-studio/README.md#start-a-private-stage) | [Mac editor results](unreal/discoveries/metal-stage.md) |
 | Check whether a host can change lighting | [Two-frame smoke command](../examples/unreal-studio/README.md#one-command-editor-check) | Compare both images and check the graphics adapter. A passing doctor only finds a build. |
@@ -36,8 +39,8 @@ Start with the [walkthrough and rendered sheets](../examples/unreal-studio/READM
 | Question | Evidence and boundary |
 |---|---|
 | Can an agent drive a warm editor and see edits? | Yes on Mac and Linux RTX 4090. The controller inspected actors and assets, changed lights and camera parameters, captured different stills and restored a baseline on one PID. A human or multimodal agent must inspect the files. |
-| Can it use Blender assets and create a movie? | One original rigid FBX with reconstructed finishes, a Cine Camera Actor, a Level Sequence with camera cut and five seconds of Movie Render Queue footage passed Mac and Linux tests. No skeletal import claim. |
-| Can work survive shutdown? | Local map, sequence and JSON checkpoint survived. The [speaker snapshot](unreal/discoveries/stage-restore.md) restores saved packages into a fresh local project. A [synthetic snapshot](unreal/discoveries/stage-restore.md#replicating-across-data-centres) survived Pod deletion and a change of data centre. A fresh Linux editor on the same Pod also replayed a real snapshot. A [speaker replay](unreal/discoveries/speaker-leases.md) after Pod deletion matched all eight actors and the original snapshot digest in a different data centre. Crash consistency remains open. |
+| Can it use Blender assets and create a movie? | One original rigid FBX with reconstructed finishes, a Cine Camera Actor, a Level Sequence with camera cut and five seconds of Movie Render Queue footage passed Mac and Linux tests. The separate [Beacon trial](unreal/discoveries/beacon.md) covers a jointed mechanical character. |
+| Can work survive shutdown? | Local map, sequence and JSON checkpoint survived. The [speaker snapshot](unreal/discoveries/stage-restore.md) restores saved packages into a fresh local project. A [synthetic snapshot](unreal/discoveries/stage-restore.md#replicating-across-data-centres) survived Pod deletion and a change of data centre. A fresh Linux editor on the same Pod also replayed a real snapshot. A [speaker replay](unreal/discoveries/speaker-leases.md) after Pod deletion matched all eight actors and the original snapshot digest in a different data centre. A [radio trial](unreal/discoveries/managed-authoring.md) restored a new shot across two leases. A local interruption test blocked a mixed map and sidecar. Crash consistency across packages remains open. |
 | Which provider, at what cost? | One [Runpod RTX 4090](unreal/discoveries/runpod-vulkan.md) returned a synthetic Vulkan image twice at $0.89 per GPU hour. The [cloud movie trial](unreal/discoveries/linux-stage.md) used about $0.28 of GPU and temporary disk at quoted rates. The SSH adapter assumes an existing supervised host. The separate [Runpod controller](../examples/unreal-studio/README.md#operate-a-saved-take-from-the-laptop) can start a trusted snapshot after explicit budget and rate checks. |
 
 ### Repository baseline
@@ -79,12 +82,12 @@ The initial interface is the CLI because it records complete changes, bounds cal
 | inspect | under 2 s | 640 by 360 camera viewport, rough framing |
 | draft | 1 to 5 s | 960 by 540 camera viewport, compare lights and colour |
 | preview | 5 to 30 s | five-second queue example, deferred PNG, default sampling. Screenshot preview exceeds this target here |
-| review | 30 to 120 s | proposed higher sampling and controlled exposure |
-| production | measured per scene | proposed EXR, locked colour management and passes. No production preset yet |
+| review | 30 to 120 s | [Local hd trial](unreal/discoveries/hd-review.md) at 1920 by 1080, four spatial samples. Exposure control remains open |
+| production | measured per scene | [Local linear EXR trial](unreal/discoveries/linear-exr.md) with a fixed exposure chart. OCIO, display calibration and separate passes remain open |
 
 The stills show stronger edges and faceting than the queue frames. A viewport can change exposure between requests. For review lock filmback, shutter, aperture, focal distance, exposure and display transform. Record texture streaming completion, screen percentage, scalability, TSR history and engine and render warm-up. Test motion blur with the intended shutter. Change spatial and temporal samples independently. Record ghosting and noise before increasing either. Verify OCIO transform with a chart, alpha with a composite and supported passes against the chosen renderer. Path tracing is a separate convergence trial. Do not promise alpha or arbitrary AOVs across deferred, Lumen and path tracing.
 
-Expand the fixed product orbit to target bounds and compare lens, dolly, crane, follow and handheld curves with one variable changed. Borrow Blender's projected bounds and line-of-sight checks. Recompute them for the actual Unreal projection, sweep the camera for collision and trace to several points on the subject at cuts and between keys. Inspect start, extremes and end. The present capture guard only detects flat or wrongly sized files.
+Expand the fixed product orbit to target bounds and compare lens, dolly, crane, follow and handheld curves with one variable changed. Borrow Blender's projected bounds and line-of-sight checks. Recompute them for the actual Unreal projection, sweep the camera for collision and trace to several points on the subject at cuts and between keys. Inspect start, extremes and end. The present capture guard only detects flat or wrongly sized files. Use the [managed selection workflow](../examples/unreal-studio/README.md#direct-a-new-radio-shot) for a signed orbit from a reviewed view. Without an angle the local sequence command still uses the preset.
 
 ## Project storage and measurement
 
@@ -106,8 +109,8 @@ Epic changed source-sharing terms in 5.9. Fork notices, release forms, Engine Pr
 
 ## What to do next
 
-1. Repeat the local acceptance on another host. Test a disconnect and an interrupted save. Require an explicit private deployment decision before a paid test.
-2. Run provider qualification and a ten-minute study. Record missing features and cost discrepancies before extracting a generic GPU lease. Do not enable provisioning on mock evidence.
-3. Validate a rigged performance, exposure-matched sequence and controlled final preset. Only then consider hybrid distribution. Match engine and plugins, hash all inputs, warm caches, distribute shots before frames and test overlaps for history and simulation differences.
+1. Repeat the idle and interrupted save checks on another host. Test a network loss during a request. Require an explicit private deployment decision before a paid test.
+2. Repeat the [first ten-minute study](unreal/discoveries/managed-authoring.md) after measuring a batched review. Record missing features and cost discrepancies before extracting a generic GPU lease. Do not enable provisioning on mock evidence.
+3. Extend the planted performance test to moving roots and contact. Validate exposure across cameras and a controlled final preset. Only then consider hybrid distribution. Match engine and plugins, hash all inputs, warm caches, distribute shots before frames and test overlaps for history and simulation differences.
 
 For every significant discovery update this page or add a linked note in docs/unreal/discoveries/ before ending the session. Capture objective, revision, environment, attempts, failures, cause, outcome, reproduction, evidence, limitations, next practice and official sources. Label research, single observations, repeated verification, recommendations and superseded advice explicitly. Keep project critique private. Promote repeated findings to a test, helper, preset or skill.

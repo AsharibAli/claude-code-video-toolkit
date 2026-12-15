@@ -1,6 +1,6 @@
 # Blender assets, Unreal stages
 
-**Observed** for a single static FBX only. See [Mac measurements and material fixes](discoveries/metal-stage.md) and [Linux import and replay](discoveries/speaker-leases.md). Everything else here is research or a proposed acceptance test. Keep Blender and its rig as editable sources. Preserve independent engine materials and shot versions.
+**Observed** for one static FBX and the [Beacon jointed example](discoveries/beacon.md). See [Mac measurements and material fixes](discoveries/metal-stage.md) and [Linux import and replay](discoveries/speaker-leases.md). Everything else here is research or a proposed acceptance test. Keep Blender and its rig as editable sources. Preserve independent engine materials and shot versions.
 
 | Format | Intended handoff | Main risk and check |
 |---|---|---|
@@ -15,6 +15,8 @@ Use [Interchange](https://dev.epicgames.com/documentation/unreal-engine/intercha
 Blender is right-handed and Unreal left-handed. Both commonly use Z up. Establish scale with a metre cube and labelled axes. One metre must measure 100 Unreal units under the default cm convention. Inspect pivot, positive yaw, side of the dial and camera forward after importer conversion. Do not apply a second axis correction blindly. Check a camera with the same filmback, focal length, shift, clipping, target and framing chart. Bake constraints to transforms and compare projected corners. Convert source times to seconds before resampling at 30 fps. Use exclusive end frame 150 for five seconds.
 
 ## Performance handoff to test next
+
+The [Beacon comparison](../../examples/unreal-studio/README.md#compare-two-beacon-performances) covers a stationary mechanical rig with a baked blink, turn and wave. Extend those checks to a moving root, feet in motion and facial shapes before drawing conclusions about human characters.
 
 1. Build an original jointed stand-in. Store the source rest pose, root, joint names, bone roll, sockets, neutral face, silhouette turntable and material swatches. Pin the actor and costume revision across shots. Export deform bones only, omit leaf bones, bake one action including root and sample a neutral pose, step, reach, blink and two phonemes. Preserve shape keys. Test one skeleton before retargeting a second.
 2. Import a skeletal mesh and animation sequence with an explicit skeleton. Verify bind pose, scale, mirrored limbs, root displacement, foot drift, bone directions, mouth curves and eye aim on matched frames. Choose one root-motion owner. Reject double application by the shot and the clip. Compare against Blender's [character](../blender/characters.md), [grip](../blender/discoveries/grasp-contact.md) and [speech](../blender/discoveries/speech-cues.md) checks.

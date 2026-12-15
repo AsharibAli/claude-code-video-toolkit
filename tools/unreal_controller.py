@@ -16,7 +16,15 @@ from blender_session import ROOT, lock, read, write, digest
 
 LIB = ROOT / "lib/unreal_studio"
 sys.path.insert(0, str(LIB))
-from stage import ARC_FPS, ARC_FRAMES, validate, name, number
+from stage import (
+    ARC_FPS,
+    ARC_FRAMES,
+    RENDER_SIZES,
+    render_range,
+    validate,
+    name,
+    number,
+)
 
 EXAMPLE = ROOT / "examples/unreal-studio"
 DEFAULT = ROOT / "scratch/unreal"
@@ -59,7 +67,16 @@ def discover():
     )
 
 
+def check_save(root):
+    marker = root / ".save-pending"
+    if marker.exists() or marker.is_symlink():
+        raise ValueError(
+            "Incomplete level save. Restore a verified take in a new project"
+        )
+
+
 def prepare(root):
+    check_save(root)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     marker = root / ".studio"
     if not marker.exists() and any(p.name != "session.lock" for p in root.iterdir()):
@@ -75,6 +92,7 @@ def prepare(root):
         "Content/Python/init_unreal.py",
         "Content/Python/editor.py",
         "Content/Python/stage.py",
+        "Content/Python/performer.py",
         ".studio",
     ):
         if (root / path).is_symlink():
@@ -87,7 +105,7 @@ def prepare(root):
     scripts = root / "Content/Python"
     scripts.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(EXAMPLE / "Stage.uproject", root / "Stage.uproject")
-    for src in ("editor.py", "stage.py"):
+    for src in ("editor.py", "stage.py", "performer.py"):
         shutil.copyfile(LIB / src, scripts / src)
     (scripts / "init_unreal.py").write_text(
         'import os\nif os.getenv("STUDIO_RUN"):\n    import editor\n'
@@ -298,13 +316,69 @@ def command(args):
     if op == "status":
         session(root)
         return read(root / "session.json")
-    if op in ("inspect", "save", "sequence", "import"):
+    if op == "sequence":
+        if args.reading and args.degrees not in (0, None):
+            raise ValueError("Keep the camera locked for matched readings")
+        return request(
+            root, op, degrees=0 if args.reading else args.degrees, reading=args.reading
+        )
+    if op in ("inspect", "save", "import", "cast"):
         return request(root, op)
     if op == "render":
-        result = request(root, "render", sequence=name(args.sequence), timeout=900)
+        from PIL import Image
+
+        profile = getattr(args, "profile", "draft")
+        bounds = getattr(args, "bounds", None)
+        first, stop = render_range(profile, bounds)
+        if profile == "exr":
+            try:
+                import OpenEXR
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Run the EXR profile with uv run --with OpenEXR==3.5.5"
+                ) from exc
+            import numpy as np
+        result = request(
+            root,
+            "render",
+            sequence=name(args.sequence),
+            profile=profile,
+            bounds=bounds,
+            timeout=900,
+        )
         folder = Path(result["directory"])
-        if any(not (folder / f"shot_{i:04}.png").is_file() for i in range(ARC_FRAMES)):
+        ext = "exr" if profile == "exr" else "png"
+        expected = [folder / f"shot_{i:04}.{ext}" for i in range(first, stop)]
+        if sorted(folder.glob("shot_*." + ext)) != expected:
             raise RuntimeError("Incomplete shot. Inspect the render directory")
+        result.update(profile=profile, fps=ARC_FPS, frames=stop - first)
+        if profile == "exr":
+            for index, path in enumerate(expected, first):
+                with OpenEXR.File(str(path), separate_channels=True) as image:
+                    header = image.header()
+                    primaries = (0.64, 0.33, 0.30, 0.60, 0.15, 0.06, 0.3127, 0.329)
+                    if (
+                        int(header.get("unreal/sequenceFrameNumber", -1)) != index
+                        or float(header.get("unreal/frameRate", 0)) != ARC_FPS
+                        or "chromaticities" not in header
+                        or not np.allclose(
+                            header["chromaticities"], primaries, atol=1e-5
+                        )
+                    ):
+                        raise RuntimeError("Unexpected EXR time or colour metadata")
+                    for key in "RGB":
+                        a = image.channels()[key].pixels
+                        if (
+                            a.dtype != np.float16
+                            or a.shape != RENDER_SIZES[profile][::-1]
+                            or not np.isfinite(a).all()
+                        ):
+                            raise RuntimeError("Expected finite half-float HD RGB")
+            return dict(result, first=first, stop=stop)
+        for path in expected:
+            with Image.open(path) as frame:
+                if frame.size != RENDER_SIZES[profile]:
+                    raise RuntimeError("Rendered frame dimensions do not match profile")
         if shutil.which("ffmpeg"):
             clip = folder / "studio.mp4"
             subprocess.run(
@@ -331,7 +405,9 @@ def command(args):
             )
             result["video"] = str(clip)
         return result
-    if op == "load":
+    if op == "apply":
+        scene = json.loads("".join(args.parts))
+    elif op == "load":
         scene = read(args.file)
     elif op == "restore":
         scene = read(root / "checkpoints" / (name(args.label) + ".json"))
@@ -367,16 +443,34 @@ def main():
         "--project", type=Path, default=DEFAULT, help="Private stage directory"
     )
     sub = parser.add_subparsers(dest="op", required=True)
-    for op in ("doctor", "inspect", "save", "status", "sequence", "import"):
+    sub.add_parser("cast", help="Import the example Beacon.fbx from the project")
+    seq = sub.add_parser("sequence")
+    seq.add_argument("--reading", choices=["prompt", "pause"])
+    seq.add_argument(
+        "--degrees", type=float, help="Orbit from the saved Camera by up to 45 degrees"
+    )
+    sub.add_parser("apply").add_argument(
+        "parts", nargs="+", help="Scene JSON, optionally split for transport"
+    )
+    for op in ("doctor", "inspect", "save", "status", "import"):
         sub.add_parser(op)
     sub.add_parser("stop").add_argument(
         "--wait",
         action="store_true",
         help="Wait up to 30 seconds for the supervisor to release the project lock",
     )
-    sub.add_parser(
+    render = sub.add_parser(
         "render", help="Render a saved Arc through Movie Render Queue"
-    ).add_argument("sequence")
+    )
+    render.add_argument("sequence")
+    render.add_argument("--profile", choices=RENDER_SIZES, default="draft")
+    render.add_argument(
+        "--bounds",
+        type=int,
+        nargs=2,
+        metavar=("FIRST", "STOP"),
+        help="EXR frames, stop exclusive",
+    )
     start = sub.add_parser("start", help="Run foreground editor supervisor")
     start.add_argument("--cloud", choices=["runpod", "modal", "aws", "azure", "gcp"])
     start.add_argument("--idle-timeout", type=int, default=600)
