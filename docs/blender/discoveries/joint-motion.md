@@ -50,8 +50,35 @@ Check one continuous action at a time. Choose limits from a comparable
 accepted motion and inspect both sides of each outlier from the shot camera.
 A fast gesture may be intentional. The measurements assume rigid bones
 without shear or animated scale. They cannot resolve more than half a
-turn between frames or diagnose finger contact. Check the
+turn between samples or diagnose finger contact. Check the
 [grip](grasp-contact.md) separately.
+
+## Check the turn between keys
+
+Two quaternion keys can describe poses only ten degrees apart and still
+send the wrist almost all the way around. A quaternion and its negative
+give the same pose. Interpolating their components can take different
+paths. This matters when editing some of the keys on an existing action.
+
+The synthetic test above uses a ten degree turn at 30 / 1.001 fps.
+Both encodings read 299.7 degrees per second at whole frames. Sampling
+halfway reveals two steps of 175 degrees for one encoding and two steps
+of five degrees for the other. The corresponding speeds are 10489.5
+and 299.7 degrees per second. Check the signs in frame order, including
+the untouched keys on either side of an edit.
+
+To check the kitchen pickup at quarter frames, use the same rig as above.
+
+```python
+rows = joint_motion(bpy.context, rig, "hand.L", 466, 467, subdivisions=4)
+print([(r["frame"], r["speed_deg_s"]) for r in rows])
+```
+
+This returns five rows from 466 through 467. The second row covers the
+first quarter frame. The default of one interval per frame preserves the
+original output. Raise the count over a short suspect interval to look
+for a faster turn. A narrow spike can still fall between samples.
+Compare peaks at the same sampling rate.
 
 ## The pickup and sip overlapped
 
