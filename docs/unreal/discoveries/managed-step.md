@@ -23,3 +23,24 @@ Only the FBX is sent from the private export folder. The source markers stay loc
 If the timing check fails, inspect imported.json and stage.json in the reported local evidence folder. The stage record includes the FBX digest. The reference file is chosen by location, so keep the FBX and source.json together from the same export. A failure after import leaves the stage populated. Stop that lease and diagnose offline before considering a new blank worker.
 
 This offline replay cannot establish Linux import fidelity, remote sample transport, full-surface collision or the final rendered pose.
+
+## Compare rendered motion
+
+Keep two folders, each with prompt.mp4 and pause.mp4. Use reviewed reference movies first and the new renders second. Run the following from the toolkit root.
+
+```sh
+uv run python -m unittest discover -s tests/python -p test_unreal_step_movies.py
+uv run examples/unreal-studio/check_step_movies.py "$REFERENCE" "$REPLAY"
+```
+
+Exit code 0 means both readings passed, 1 means a motion mismatch and 2 means invalid inputs or an execution error. A reference and its replay must be separate files. Compare digests and keep both render receipts to establish provenance.
+
+The command checks all 150 timestamps at 30 fps, 960 by 540 dimensions and matching pixel formats. It reports full-frame SSIM, the worst frame and file digests. A high average can hide a swapped take. In the local step fixture the wrong performance still scored 0.98259 mean SSIM.
+
+For this fixed camera, decode greyscale at half size. Subtract each preceding frame to suppress the stationary set. Compare the direction and location of changes using cosine similarity, over frames 6 through 73 for the feet and 75 through 139 for the hand. Test the same candidate window against reference shifts from minus four to plus four frames. Positive one means the candidate leads the reference by one frame.
+
+Both regions must score above 0.5 at zero and beat every other tested shift. The hand must also beat all tested shifts of the other reading. Each margin reports the zero-shift score minus its strongest competitor. A small positive margin warrants closer inspection. A missing motion signal scores zero. The threshold is a provisional review aid for the local fixture. Record failures before adjusting it for another renderer. Inspect the original picture for framing, expression, foot sliding and the hand silhouette. The test does not measure isolated missed frames or certify geometric contact.
+
+### Negative controls
+
+The Mac trial used the two reviewed step renders and FFmpeg libx264 at CRF 20 for modified copies. A contrast change to 0.87 with brightness 0.02 kept both regions aligned at zero with scores above 0.994. Swapping the two movies failed the hand comparison. Dropping frame zero and repeating the last frame gave a best shift of plus one. Repeating frame zero and dropping the last gave minus one. Holding the first frame throughout failed both regions. All controls retained the full duration. These are local perturbations. Cross-host agreement still requires actual worker movies.
