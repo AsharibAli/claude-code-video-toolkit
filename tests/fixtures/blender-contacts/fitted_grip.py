@@ -50,7 +50,7 @@ def hand_tree(mesh, patch):
 
 
 def samples():
-    start = 1 if name == "mara" else 25
+    start = scene.frame_start
     dense = "--dense" in sys.argv
     for f in range(start, scene.frame_end + 1):
         steps = 128 if f in switches else 4 if dense and f < scene.frame_end else 1
@@ -72,7 +72,10 @@ def pairs(graph):
 def peaks():
     result = []
     for f in switches:
-        rows = joint_motion(bpy.context, rig, bones, f - 14, f + 16, subdivisions=8)
+        start, end = f - 14, f + 16
+        if name == "conal":
+            start, end = (26, 64) if f == 48 else (233, 284)
+        rows = joint_motion(bpy.context, rig, bones, start, end, subdivisions=8)
         for wrist in (True, False):
             result.append(max(row["speed_deg_s"] or 0 for row in rows if (row["bone"] == "hand.L") == wrist))
     return result
@@ -107,6 +110,9 @@ else:
     targets = {s: objects[f"{name}_hand_t{s}"] for s in (1, -1)}
     calibrate(rig, targets, objects["cup_hand"], objects["cup_table"], events, profile)
 gaps = []
+release = next(e["frame"] for e in events if e["kind"] == "put_down")
+previous = None
+peak_travel = 0
 for t, graph, prefix, handle, wrist in samples():
     mug, original, overlaps = before[t]
     if t in original_points:
@@ -115,7 +121,16 @@ for t, graph, prefix, handle, wrist in samples():
     assert (wrist is None) == (original is None)
     if wrist is not None:
         assert same(original, wrist), ("held wrist moved", t)
-    assert pairs(graph) <= overlaps, ("new finger intersection", t)
+    current = pairs(graph)
+    assert current <= overlaps, ("new finger intersection", t)
+    if name == "conal":
+        assert not current, ("finger intersection", t, current)
+        if t >= release:
+            position = rig.matrix_world @ rig.pose.bones["hand.L"].head
+            if previous:
+                elapsed = (t - previous[0]) * scene.render.fps_base / scene.render.fps
+                peak_travel = max(peak_travel, (position - previous[1]).length / elapsed)
+            previous = t, position
     mesh = body.evaluated_get(graph)
     hand = hand_tree(mesh, left)
     other = hand_tree(mesh, right)
@@ -134,6 +149,8 @@ for t, graph, prefix, handle, wrist in samples():
         gap = min(bar.measure(points)["gap"], min(ring.find_nearest(p)[3] for p in geometry(handle, graph)[0]))
         gaps.append((gap, t))
 
+if name == "conal":
+    assert 0 < peak_travel < .73, ("wrist speed after release", peak_travel)
 assert gaps and max(gaps)[0] < .001, max(gaps)
 after = peaks()
 assert all(a <= b + .1 for a, b in zip(after, speeds)), (speeds, after)

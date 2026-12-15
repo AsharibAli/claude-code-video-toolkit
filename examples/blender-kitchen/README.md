@@ -97,7 +97,9 @@ The second calibration is for the 30 fps pickup, two sips and release in
 [the spec tests](../../tests/python/test_blender_spec.py). For that study, add
 `"skin_smooth": 20` to the fitted character in `cast` to bring the
 [skin stretch](../../docs/blender/discoveries/grasp-contact.md#correct-skin-stretch-after-posing)
-within the compiler limit. Finger overlaps remain. The longer
+within the compiler limit. The [revised finger poses](../../docs/blender/discoveries/grasp-contact.md#separate-the-fingers-during-the-reach)
+also extend the withdrawal. Check the hand against the chest during
+the short sip and at rest. The longer
 `spec-conal.json` uses a different action.
 
 The [grip measurements](../../docs/blender/discoveries/grasp-contact.md#calibrate-a-fitted-grip)

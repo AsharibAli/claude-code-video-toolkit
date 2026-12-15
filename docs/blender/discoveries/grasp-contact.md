@@ -328,6 +328,7 @@ crossed on 177. The baseline wrist stayed fixed relative to the grip.
 Use the [kitchen calibrations](../../../examples/blender-kitchen/grips.json)
 as starting points for those exact actions. Put one object in
 `set.mug.grip` as in the [example](../../../examples/blender-kitchen/README.md#test-a-fitted-grip).
+The [revised second profile](#separate-the-fingers-during-the-reach) changes the timings and results below.
 The experimental option supports a fitted left hand and one pickup and
 release in either order. The uncalibrated action remains the default.
 
@@ -337,8 +338,8 @@ release in either order. The uncalibrated action remains the default.
 * `path` sets three offsets in metres in the table mug's axes. Positive X
   goes out along the handle, Y crosses it and Z lifts the fingers.
   `frames.span` controls how long the wrist follows the grip before
-  returning to its original path. The outward offset ends at 1.2 times
-  that span. `delay` postpones the outward motion and `retreat` sets the
+  returning to its original path. By default the outward offset ends at
+  1.2 times that span. `delay` postpones the outward motion and `retreat` sets the
   time to reach the side offset. `close` and `open` count frames back
   from pickup and forward from release.
 * `align_pickup` corrects the position of the reaching hand after the
@@ -419,7 +420,7 @@ cleared the body and kept the hand clear of the desk.
 
 ### Correct skin stretch after posing
 
-**Blender 5.3.0 on macOS, 15 December 2026.** The short two sip study
+**Blender 5.3.0 on macOS, 15 December 2026.** The original short two sip study
 above passed the grip checks but failed the skin check. At frame 106,
 228 of 85,809 measured edges stretched beyond four times their rest
 length. The ends of the worst edges had different influences from the
@@ -473,3 +474,60 @@ passes, run the [probe](../../../tests/fixtures/blender-contacts/fitted_grip.py)
 with `-- --check-skin --dense`. It switches the modifier off and on
 in memory and checks both hands against the mug. It compares the
 gripping finger positions at pickup, frames 106, 148 and 170, and release.
+
+### Separate the fingers during the reach
+
+**Blender 5.3.0 on macOS, 15 December 2026.** On the two sip study at
+c58c422 the thumb, index and middle fingers crossed each other at frame
+106. The rest mesh had no overlaps between complete finger patches.
+Counting each whole frame with any overlap once gave 220 from 25 to 300.
+There was also a separate index and middle finger crossing at frame 1.
+
+Test the reach as well as the hold. A pose that cleared the handle
+and fingers at 106 still crossed between 41 and 43 as the fingers
+closed. In the [second profile](../../../examples/blender-kitchen/grips.json)
+start closing 20 frames before pickup. Take 16 frames to open again.
+The index bends mainly at the tip. Leave the calibrated ring and little
+finger poses alone.
+
+* `initial_curl` optionally adjusts the free first frame. Give two
+  angles in degrees per calibrated finger, relative to its original
+  first pose. Use only if pickup comes first and the approach starts
+  later. Subtracting four degrees at the middle finger base left two
+  intersecting face pairs. Eight degrees cleared the crossing.
+* `frames.release_span` optionally gives the wrist a different time to
+  leave the mug. Like `span`, use an integer above four. Allow 1.2 times
+  the span in the shot. For a longer withdrawal the outward motion uses
+  the average of the two spans so it ends earlier. Keeping the outward
+  offset for the full return pushed the thumb into the torso. Removing
+  it as quickly as on pickup caught the handle again.
+
+The [probe](../../../tests/fixtures/blender-contacts/fitted_grip.py)
+now starts at frame 1 for both examples. For the second it requires
+no overlaps between the gripping finger patches and checks wrist travel
+from release through the last frame. Run the two source tests above.
+For more samples use `-- --dense` on an original action or
+`-- --check-skin --dense` on the corrected build.
+
+| Second fit | Previous grip | Revised grip |
+| --- | ---: | ---: |
+| Whole frames with intersecting fingers, 25 to 300 | 220 | 0 |
+| Peak wrist speed at pickup, m/s | 1.207 | 1.113 |
+| Peak wrist speed on release, m/s | 1.387 | 0.703 |
+| Largest sampled ring gap, mm | 0.652 | 0.652 |
+| Compiler stretch with 20 passes | 3.86 | 3.75 |
+| Stretch at frame 227.25 | 3.966 | 3.827 |
+
+The second fit had 1,445 samples including the opening frames and both
+switches. The first kept its original profile and 2,893 samples. Wrist
+travel was measured every eighth frame over 26 to 51 and 245 to 292.
+The revised stretch peaked at 3.831 at 227.125 in the two windows above.
+
+These checks cover complete faces assigned to each finger. A web of
+skin between fingers can still look pinched. Inspect the wrist seam
+and the silhouette in close shots. Check the torso separately too.
+Testing the whole gripping hand against triangles outside the arm mask
+found crossings on 125 whole frames, down from 136. These include the
+partial sip and the resting palm after release. The compiler's palm
+and fingertip distance checks skip a carrying hand and missed the
+resting palm crossing. A clean finger report alone cannot certify the pose.

@@ -123,6 +123,8 @@ for profile in profiles.values():
     validate(profile)
 p = profiles["conal"]
 for changes in ({"curl": {"ring": [4]}}, {"path": [True, 0, 0]}, {"extra": 0},
+                {"initial_curl": {"other": [1, 2]}}, {"initial_curl": {"middle": [1]}},
+                {"frames": dict(p["frames"], release_span=4)}, {"frames": dict(p["frames"], release_span=True)},
                 {"frames": dict(p["frames"], span=4)}, {"align_pickup": "false"},
                 {"free_hand": [[1, 0, 0, 0], [1, 0, 0, 0]]},
                 {"free_hand": [[1, 0, 0, 0], [3, 1, 0, 0]]},

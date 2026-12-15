@@ -16,11 +16,15 @@
   },
   "conal": {
     "curl": {
+      "thumb": [-13, 17],
+      "index": [-54, 26],
+      "middle": [-29, -18],
       "ring": [-37, 33],
       "little": [9, -51]
     },
-    "path": [0.118, -0.065, 0.008],
-    "frames": {"span": 14, "close": 11, "open": 13, "delay": 1, "retreat": 5},
+    "initial_curl": {"middle": [-8, 0]},
+    "path": [0.085, -0.065, 0.008],
+    "frames": {"span": 14, "release_span": 30, "close": 20, "open": 16, "delay": 1, "retreat": 5},
     "align_pickup": true,
     "fold": {
       "curl": [38, -30],
