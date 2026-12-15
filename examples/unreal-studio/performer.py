@@ -12,12 +12,18 @@ out = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
 out.mkdir(parents=True, exist_ok=True)
 options = sys.argv[sys.argv.index("--") + 2 :]
 stepping = "--step" in options
+focus = "--focus" in options
+if focus and not stepping:
+    raise ValueError("Use --focus with --step")
 speech = None
 if "--cues" in options and not stepping:
     raise ValueError("Use --cues with --step")
 if stepping:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import step_motion
+
+    if focus:
+        import focus_motion
 
     if "--cues" in options:
         import step_speech
@@ -67,6 +73,14 @@ if stepping:
     for label, x in (("L", -10), ("R", 10)):
         bones["Foot" + label] = ((x, 0, 0), "Anchor")
         bones["Leg" + label] = ((x, 0, 8), "Anchor")
+if focus:
+    bones["Head"] = ((0, 0, 74), "Chest")
+    del bones["Eyes"]
+    for side, x in (("L", -8), ("R", 8)):
+        bones["Eye" + side] = ((x, -15, 74), "Head")
+        bones["Sight" + side] = ((x, -25, 74), "Eye" + side)
+    for axis, point in zip("XYZ", ((32, 0, 17), (22, 10, 17), (22, 0, 27))):
+        bones["Palm" + axis] = (point, "Wrist")
 parts = []
 
 
@@ -99,7 +113,13 @@ for side in (-1, 1):
     part(foot, "Lagoon", (10 * side, -2, 7), (15, 21, 6), 2)
     part(leg, "Porcelain", (10 * side, 0, 17), (10, 11, 19), 3)
     part("Head", "Marigold", (24 * side, 0, 74), (7, 15, 18), 3)
-    part("Eyes", "Ice", (9 * side, -15, 74), (4.5, 2, 9), 0.9)
+    if focus:
+        eye = "Eye" + suffix
+        part(eye, "Ice", (8 * side, -15, 74), (10, 10, 10), sphere=True)
+        part(eye, "Graphite", (8 * side, -19.3, 74), (6.4, 2.8, 6.4), sphere=True)
+        part(eye, "Porcelain", (8 * side - 0.9, -20.6, 75), (1.7, 1, 1.7), sphere=True)
+    else:
+        part("Eyes", "Ice", (9 * side, -15, 74), (4.5, 2, 9), 0.9)
 part("Anchor", "Graphite", (0, 0, 26), (30, 17, 9), 3)
 part("Chest", "Lagoon", (0, 0, 42), (36, 24, 29), 6)
 part("Chest", "Porcelain", (0, -12, 43), (23, 3, 14), 1.4)
@@ -154,6 +174,8 @@ def ease(a, b, t):
 
 
 def pose(name, axis, degrees, scale=(1, 1, 1)):
+    if focus and name in ("Eyes", "Head"):
+        return
     joint = rig.pose.bones[name]
     basis = joint.bone.matrix_local.to_quaternion()
     joint.rotation_quaternion = (
@@ -177,6 +199,8 @@ for i in range(301):
             pose,
             step_speech.scale(speech, t) if speech else None,
         )
+        if focus:
+            focus_motion.direct(rig, t, 12 if frame >= 150 else 0)
     else:
         # Match the cue and initial glance. Delay only the response.
         beat = t - (20 if frame >= 150 else 0)
@@ -208,7 +232,17 @@ for i in range(301):
                 for v in mesh.data.vertices
                 if any(g.group == index for g in v.groups)
             ]
-        point = max((transform @ v for v in hand), key=lambda p: p.x)
+        if focus:
+            # Resolve equal depth on the flat palm in favour of the pad.
+            points = [transform @ v for v in hand]
+            depth = max(v.x for v in points)
+            pad = rig.pose.bones["Pad"].head
+            point = min(
+                (v for v in points if depth - v.x < 0.00001),
+                key=lambda v: (v - pad).length,
+            )
+        else:
+            point = max((transform @ v for v in hand), key=lambda p: p.x)
         sample["Furthest"] = list(point)
     samples.append(sample)
 scene.frame_set(1)
@@ -225,5 +259,11 @@ bpy.ops.export_scene.fbx(
     bake_anim_simplify_factor=0,
     mesh_smooth_type="FACE",
 )
-(out / "source.json").write_text(json.dumps(dict(colors=palette, samples=samples)))
+source = dict(colors=palette, samples=samples)
+if focus:
+    stage = json.loads(Path(__file__).with_name("step.json").read_text())
+    stage["Camera"].update(position=focus_motion.CAMERA, target=[0, 54, 51], lens=30)
+    (out / "set.json").write_text(json.dumps(stage, indent=2))
+    source["wrist_vertices"] = [list(v - Vector(bones["Wrist"][0])) for v in hand]
+(out / "source.json").write_text(json.dumps(source))
 bpy.ops.wm.save_as_mainfile(filepath=str(out / "Beacon.blend"))
