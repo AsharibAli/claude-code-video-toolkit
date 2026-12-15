@@ -16,6 +16,9 @@ focus = "--focus" in options
 if focus and not stepping:
     raise ValueError("Use --focus with --step")
 listen = "--listen" in options
+smile_only = "--smile-only" in options
+if smile_only and not listen:
+    raise ValueError("Use --smile-only with --step --focus --listen")
 if listen and (not focus or "--cues" in options):
     raise ValueError("Use --listen with --step --focus and no speech cues")
 speech = None
@@ -207,7 +210,7 @@ for i in range(301):
     scene.frame_set(i + 1)
     t = frame % 150
     if listen:
-        listening.direct(rig, t, frame >= 150, pose)
+        listening.direct(rig, t, frame >= 150, pose, smile_only=smile_only)
     elif stepping:
         step_motion.animate(
             rig,
@@ -237,6 +240,12 @@ for i in range(301):
         pose("Smile", (0, 0, 1), 0, (1 - 0.65 * lift, 1 + 1.6 * lift, 1))
     bpy.context.view_layer.update()
     sample = {k: list(b.head) for k, b in rig.pose.bones.items()}
+    if smile_only:
+        sample["mouth_z"] = [rig.pose.bones[f"Bit{j}"].location.y for j in range(7)]
+        sample["fixed_basis"] = {
+            bone.name: [list(row) for row in bone.matrix_basis]
+            for bone in rig.pose.bones if not bone.name.startswith("Bit")
+        }
     if stepping:
         if speech:
             sample["DisplayScale"] = list(rig.pose.bones["Smile"].scale)

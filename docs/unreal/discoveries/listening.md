@@ -2,6 +2,8 @@
 
 15 December 2026. A caller gives Beacon news about someone close. Both five second readings use one locked close-up, the same recorded line and the same room sound. The listener looks towards the caller, looks down, then meets the viewer's eyes. The camera holds through the blink and the smile. Moving the whole response by 18 frames lets us ask whether a viewer detects that difference.
 
+See [Move only the smile](smile-timing.md) to keep the gaze fixed and vary the expression.
+
 ## First viewing
 
 Copy [the viewing page](../../../examples/unreal-studio/listening.html) next to the two finished movies described below. Keep the timing notes away from the viewer. Open the copy locally with sound on. A fresh load randomises which take plays first. Tap Now once per take, or leave it unmarked if no moment reads clearly. After both takes ask which detail made the news land. Record the order, both times and the viewer's own words with permission. The page keeps results in memory until reload and sends nothing.

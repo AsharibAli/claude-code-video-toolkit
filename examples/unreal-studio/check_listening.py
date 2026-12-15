@@ -13,14 +13,14 @@ from check_step_movies import decode
 from unreal_benchmark import arc_timing
 
 
-def check_eyes(imported):
+def check_eyes(imported, *, smile_only=False):
     rows = imported["samples"]
     if imported["subdivisions"] != 8 or [r["tick"] for r in rows] != [
         tick for tick in range(2400) if tick % 1200 <= 1192
     ]:
         raise ValueError("Check the two 240 Hz readings")
     results = {}
-    for take, delay in enumerate((0, 18)):
+    for take, delay in enumerate((0, 0 if smile_only else 18)):
         poses = rows[take * 1193 : (take + 1) * 1193]
         t = np.arange(1193) / 8
         report = {}
