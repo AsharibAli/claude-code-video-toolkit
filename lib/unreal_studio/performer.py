@@ -52,7 +52,7 @@ def cast(root, actors, finish):
     )
 
 
-def bind(seq, actors, asset, reading):
+def action(actors, asset):
     actor = next(
         a for a in actors.get_all_level_actors() if a.get_actor_label() == "Beacon"
     )
@@ -63,12 +63,41 @@ def bind(seq, actors, asset, reading):
     ]
     if len(clips) != 1:
         raise RuntimeError("Expected one Beacon action")
+    return actor, clips[0]
+
+
+def sample(actors, asset):
+    actor, clip = action(actors, asset)
+    keys = ("Anchor", "FootL", "FootR", "Wrist", "Pad")
+    options = ue.AnimPoseEvaluationOptions()
+    options.set_editor_property("evaluation_type", ue.AnimDataEvalType.COMPRESSED)
+    ext = ue.AnimPoseExtensions
+    samples = []
+    transform = actor.get_actor_transform()
+    for i in range(300):
+        pose = ext.get_anim_pose_at_frame(clip, i, options)
+        if i == 0 and not set(keys).issubset(map(str, ext.get_bone_names(pose))):
+            raise ValueError("Use the step action")
+        sample = {}
+        for key in keys:
+            bone = ext.get_bone_pose(pose, key, ue.AnimPoseSpaces.WORLD)
+            sample[key] = list(
+                ue.MathLibrary.transform_location(
+                    transform, bone.translation
+                ).to_tuple()
+            )
+        samples.append(sample)
+    return dict(samples=samples)
+
+
+def bind(seq, actors, asset, reading):
+    actor, clip = action(actors, asset)
     binding = seq.add_possessable(actor)
     track = binding.add_track(ue.MovieSceneSkeletalAnimationTrack)
     section = track.add_section()
     section.set_range(0, 150)
     settings = section.get_editor_property("params")
-    settings.set_editor_property("animation", clips[0])
+    settings.set_editor_property("animation", clip)
     rate = seq.get_tick_resolution()
     offset = {"prompt": 0, "pause": 5}[reading]
     settings.set_editor_property(

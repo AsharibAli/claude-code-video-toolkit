@@ -336,6 +336,10 @@ def dispatch(req):
         )
     if op == "sequence":
         return sequence(req["id"], req.get("degrees"), req.get("reading"))
+    if op == "sample":
+        import performer
+
+        return performer.sample(actors, asset)
     if op == "cast":
         import performer
 

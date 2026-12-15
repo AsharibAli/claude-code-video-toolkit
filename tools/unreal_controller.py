@@ -322,7 +322,7 @@ def command(args):
         return request(
             root, op, degrees=0 if args.reading else args.degrees, reading=args.reading
         )
-    if op in ("inspect", "save", "import", "cast"):
+    if op in ("inspect", "save", "import", "cast", "sample"):
         return request(root, op)
     if op == "render":
         from PIL import Image
@@ -443,6 +443,7 @@ def main():
         "--project", type=Path, default=DEFAULT, help="Private stage directory"
     )
     sub = parser.add_subparsers(dest="op", required=True)
+    sub.add_parser("sample", help="Sample the imported Beacon contact action")
     sub.add_parser("cast", help="Import the example Beacon.fbx from the project")
     seq = sub.add_parser("sequence")
     seq.add_argument("--reading", choices=["prompt", "pause"])
