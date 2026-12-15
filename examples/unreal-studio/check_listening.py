@@ -36,6 +36,15 @@ def check_eyes(imported):
     return results
 
 
+def check_source(source, imported):
+    keys = [r for r in imported["samples"] if r["tick"] % 8 == 0]
+    for name in ("EyeL", "SightL", "EyeR", "SightR"):
+        expected = vectors([r[name] for r in source["samples"][:-1]], 300)[:, [1, 0, 2]]
+        actual = vectors([r[name] for r in keys], 300)
+        if not np.all(np.linalg.norm(expected - actual, axis=1) < 0.02):
+            raise ValueError(f"Check imported {name}")
+
+
 def compare(first, second):
     # Mean absolute grey change in the fixed face crop, in 8-bit levels.
     takes = []
@@ -139,7 +148,9 @@ def check_pair(root):
     if arc_timing(second) != info or (info["width"], info["height"]) != (1920, 1080):
         raise ValueError("Use matching native HD renders")
     matched_audio(audio(first), audio(second))
-    eyes = check_eyes(json.loads((root / "imported.json").read_text()))
+    imported = json.loads((root / "imported.json").read_text())
+    eyes = check_eyes(imported)
+    check_source(json.loads((root / "source.json").read_text()), imported)
     picture = compare(decode(first), decode(second))
     return dict(eyes=eyes, picture=picture)
 

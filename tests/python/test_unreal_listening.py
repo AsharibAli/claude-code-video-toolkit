@@ -8,7 +8,13 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/unreal-studio"))
 from listening import beats
-from check_listening import audio_timing, compare, matched_audio, check_eyes
+from check_listening import (
+    check_source,
+    audio_timing,
+    compare,
+    matched_audio,
+    check_eyes,
+)
 
 
 class Listening(unittest.TestCase):
@@ -96,6 +102,16 @@ class Listening(unittest.TestCase):
                 samples.append(row)
         data = dict(subdivisions=8, samples=samples)
         self.assertEqual(check_eyes(data)["pause"]["L"]["lens"]["samples"], 297)
+        keys = [
+            {k: row[k][[1, 0, 2]] for k in ("EyeL", "SightL", "EyeR", "SightR")}
+            for row in samples
+            if row["tick"] % 8 == 0
+        ]
+        source = dict(samples=keys + [keys[-1]])
+        check_source(source, data)
+        keys[3]["SightR"][0] += 1
+        with self.assertRaisesRegex(ValueError, "imported SightR"):
+            check_source(source, data)
         samples[-2]["SightL"] = samples[0]["SightL"]
         with self.assertRaisesRegex(ValueError, "missed"):
             check_eyes(data)

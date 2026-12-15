@@ -37,8 +37,7 @@ Let the shot finish. If there is no clear moment, leave it unmarked.</p>
   <b>YOUR FIRST VIEWING</b>
   <p id="times"></p>
   <p id="difference"></p>
-  <p><strong>In the picture</strong> the face starts to move at 3.60 s in A and 3.00 s in B
-  after the news. The eyes settle on the viewer four frames later.
+  <p><strong>In the picture</strong> the response starts 3.60 s into A and 3.00 s into B. The eyes settle on the viewer four frames later.
   The smile starts to form another nine frames after that.</p>
   <p>A tap includes your response time. Understanding may read at the eyes,
   head turn or smile, or have no single instant. These timings describe the animation.</p>
@@ -89,6 +88,13 @@ Let the shot finish. If there is no clear moment, leave it unmarked.</p>
       if (!event.repeat) record()
     }
   })
+  film.onerror = () => {
+    started = false
+    start.disabled = false
+    mark.disabled = true
+    start.textContent = 'Retry'
+    message.textContent = 'Playback failed. Check the movie and retry this take.'
+  }
   film.onpause = () => {
     if (film.ended || !started) return
     started = false
