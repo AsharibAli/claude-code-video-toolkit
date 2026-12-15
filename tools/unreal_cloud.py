@@ -310,13 +310,16 @@ def perform(entry, data, expected, scene, *, step_source=None):
     evidence = {}
     if step_source is not None:
         samples = job_result(entry, ["sample"])
-        report = check_step.check(
-            step_source, samples["samples"], scene["Sensor"], exact_holds=True
-        )
         folder = HOME / uuid.uuid4().hex
         folder.mkdir()
         write(folder / "imported.json", samples)
-        write(folder / "stage.json", dict(scene=scene))
+        write(folder / "stage.json", dict(scene=scene, fbx_sha256=expected))
+        try:
+            report = check_step.check(
+                step_source, samples["samples"], scene["Sensor"], exact_holds=True
+            )
+        except (KeyError, TypeError, ValueError, IndexError) as exc:
+            raise ValueError(f"{exc}. Inspect step evidence in {folder}") from exc
         write(folder / "contact.json", dict(fbx_sha256=expected, **report))
         evidence = dict(contact=report, evidence=str(folder))
     motions = {

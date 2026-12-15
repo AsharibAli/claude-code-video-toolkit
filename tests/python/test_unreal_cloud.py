@@ -659,9 +659,13 @@ class Authoring(unittest.TestCase):
             patch.object(cloud, "apply_stage"),
             patch.object(cloud, "job_result", side_effect=responses) as job,
         ):
-            with self.assertRaisesRegex(ValueError, "timing at frame 254"):
+            with self.assertRaisesRegex(ValueError, "timing at frame 254") as failed:
                 cloud.perform(self.entry, b"fbx", "sha", scene, step_source=source)
             self.assertEqual(job.call_count, 4)
+            saved = Path(str(failed.exception).split("step evidence in ")[1])
+            self.assertEqual(cloud.read(saved / "imported.json")["samples"], samples)
+            self.assertEqual(cloud.read(saved / "stage.json")["fbx_sha256"], "sha")
+            self.assertFalse((saved / "contact.json").exists())
 
     def test_performer_does_not_replace_an_existing_stage(self):
         with (

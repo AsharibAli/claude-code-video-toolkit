@@ -20,4 +20,6 @@ uv run tools/unreal_cloud.py perform "$P/Beacon.fbx" --step --sha256 "$SHA" --al
 
 Only the FBX is sent from the private export folder. The source markers stay local. Keep the returned evidence directory and both journals. Check the sensor report, render both returned Arc names and run silent QC. Compare the locked camera, four steps, raised arm and the timing of the hand against the local movies. The stationary wave pixel test assumes different framing. Stop the worker and verify deletion and billing even if the trial fails.
 
+If the timing check fails, inspect imported.json and stage.json in the reported local evidence folder. The stage record includes the FBX digest. The reference file is chosen by location, so keep the FBX and source.json together from the same export. A failure after import leaves the stage populated. Stop that lease and diagnose offline before considering a new blank worker.
+
 This offline replay cannot establish Linux import fidelity, remote sample transport, full-surface collision or the final rendered pose.
