@@ -8,6 +8,10 @@ from pathlib import Path
 
 @unittest.skipUnless(shutil.which("blender"), "Blender required")
 class ContactTest(unittest.TestCase):
+    def test_flared_grip(self):
+        fixture = Path(__file__).resolve().parents[1] / "fixtures/blender-contacts/flared_grip.py"
+        self.run_blender(fixture.read_text(encoding="utf-8"))
+
     def test_swivel_moves_wrist_and_fingers_together(self):
         self.run_blender("""
 import math
