@@ -64,8 +64,13 @@ def pose(radius, fault):
             pad.scale = (radius,) * 3
             x = .5 + radius + opening
             z = .24 if name == "thumb" else -.2
-            if frame == 5 and name == "thumb":
-                z += {"clip": .36, "slide": .08, "clean": 0}[fault]
+            if name == "thumb":
+                if fault == "embedded" and 4 <= frame <= 6:
+                    z += .36
+                elif fault == "clip" and frame == 5:
+                    z += .36
+                elif fault == "slide" and frame == 5:
+                    z += .08
             pad.location = Vector((x if name == "thumb" else -x, 0, z)) - wrist.location
             pad.keyframe_insert("location", frame=frame)
 
@@ -99,6 +104,10 @@ def inspect(radius, fault):
         if row["depth"] > tolerance:
             penetrations.append((name, row["phase"], frame))
         if 4 <= frame <= 6:
+            if fault == "embedded":
+                # The thumb is already inside at first contact. Every pad
+                # vertex stays fixed relative to the moving handle.
+                case.assertLess(row["drift"], 1e-6, row)
             # A pad far from the surface cannot pass as a clean grip.
             if row["depth"] <= tolerance:
                 case.assertLessEqual(row["gap"], tolerance, row)
@@ -111,7 +120,7 @@ def inspect(radius, fault):
             case.assertGreater(row["gap"], tolerance, row)
         if frame == 5 and name == "thumb":
             print(f"{fault} radius={radius} {row} wrist={drift} tolerance={tolerance}")
-            if fault == "clip":
+            if fault in ("clip", "embedded"):
                 # Distance from the centre to the slope x = z in the axial section.
                 expected_depth = radius - (radius - .1) / math.sqrt(2)
                 case.assertAlmostEqual(row["depth"], expected_depth, delta=tolerance, msg=row)
@@ -120,13 +129,14 @@ def inspect(radius, fault):
     case.assertEqual(seen, [
         (frame, phase, name) for frame, phase in enumerate(phases, 1) for name in pads
     ])
-    expected = [("thumb", "hold", 5)]
-    case.assertEqual(penetrations, expected if fault == "clip" else [])
-    case.assertEqual(slides, expected if fault == "slide" else [])
+    transient = [("thumb", "hold", 5)]
+    embedded = [("thumb", "closure", 4), *transient, ("thumb", "hold", 6)]
+    case.assertEqual(penetrations, {"clip": transient, "embedded": embedded}.get(fault, []))
+    case.assertEqual(slides, transient if fault == "slide" else [])
 
 
 for size in (.1, .15):
-    for variant in ("clip", "slide", "clean"):
+    for variant in ("clip", "embedded", "slide", "clean"):
         inspect(size, variant)
 with case.assertRaisesRegex(ValueError, "first contact"):
     next(grip_samples(bpy.context, handle, pads, [(5, "hold")], contact_start=4, contact_end=6))
