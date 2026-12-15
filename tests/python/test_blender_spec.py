@@ -280,6 +280,20 @@ class CastTests(unittest.TestCase):
         old = cast.resolve({'id': 'dev', 'colors': {'top': '#3771E0', 'hair': '#2B211B'}})   # the first format
         self.assertEqual((old['clothes']['top_color'], old['hair']['color']), ('#3771E0', '#2B211B'))
 
+    def test_skin_smoothing_needs_a_fit_and_a_pass_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            model = Path(tmp) / 'fitted.blend'
+            model.touch()
+            entry = {'id': 'lead', 'model': str(model)}
+            self.assertNotIn('skin_smooth', cast.resolve(entry))
+            for n in (0, 20):
+                self.assertEqual(cast.resolve(dict(entry, skin_smooth=n))['skin_smooth'], n)
+            for n in (-1, 32768, 1.5, True, '20'):
+                with self.assertRaisesRegex(SpecError, 'skin_smooth'):
+                    cast.resolve(dict(entry, skin_smooth=n))
+            with self.assertRaisesRegex(SpecError, 'skin_smooth'):
+                cast.resolve({'id': 'lead', 'skin_smooth': 20})
+
     def test_a_seed_is_a_person_and_the_same_person_every_time(self):
         self.assertEqual(cast.resolve({'id': 'a', 'seed': 41}), cast.resolve({'id': 'a', 'seed': 41}))
         looks = [json.dumps(cast.resolve({'id': 'a', 'seed': n}), sort_keys=True) for n in range(40, 50)]
@@ -1153,16 +1167,12 @@ class BlenderCheckTests(unittest.TestCase):
             self.assertLessEqual(checks[kind], 0.03, kind)
         self.assertLessEqual(checks['snap_m'], 0.02)
 
-    def check_fitted_grip(self, scene):
+    def check_fitted_grip(self, scene, *options):
         probe = ROOT / 'tests/fixtures/blender-contacts/fitted_grip.py'
         subprocess.run([blender_render.find_blender(), '-b', '--factory-startup', '--disable-autoexec',
-                        scene, '--python-exit-code', '1', '-P', probe], check=True)
+                        scene, '--python-exit-code', '1', '-P', probe, '--', *options], check=True)
 
-    def test_a_mug_is_taken_by_its_handle_drunk_from_and_put_down_level(self):
-        """Someone at the kitchen table takes the mug by its handle, lifts it, starts a sip that stops short,
-        drinks, and puts it down. The mug is level in the hand throughout (the tip of a sip is the mug's own),
-        clear of the table and the shut laptop, and the hand's turn has no frame that spins (rotation keys
-        written out of frame order held opposite signs, and the mug turned 139 degrees between two of them)."""
+    def two_sips(self):
         cast = self.conal() / 'conal.json'
         spec = {'fps': 30, 'set': {'kind': 'kitchen', 'lid': 'closed', 'mug': {'at': [0.5, -0.465], 'on_table': True}},
                 'cast': [{'id': 'conal', 'from': str(cast)}],
@@ -1172,6 +1182,27 @@ class BlenderCheckTests(unittest.TestCase):
                           {'at': 'A+2.6', 'do': 'sip', 'hand': 'left', 'part': 0.6, 'stay': True, 'dur': 0.8},
                           {'at': 'B+0.3', 'do': 'sip', 'hand': 'left', 'dur': 2.0},
                           {'at': 'B+2.9', 'do': 'put_down', 'prop': 'cup', 'hand': 'left', 'dur': 0.8}]}
+        return spec
+
+    def test_fitted_skin_smoothing_preserves_the_calibrated_grip(self):
+        spec = self.two_sips()
+        spec['cast'][0]['skin_smooth'] = 20
+        profiles = json.loads((ROOT / 'examples/blender-kitchen/grips.json').read_text())
+        spec['set']['mug']['grip'] = profiles['conal']
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'spec.json'
+            path.write_text(json.dumps(spec))
+            checks = blender_render.run_compiler(path, Path(tmp) / 'out', 'check', '480x270', None)
+            self.assertTrue(checks['passed'], checks.get('body_problems'))
+            self.assertLessEqual(checks['skin']['stretch'], 4.0)
+            self.check_fitted_grip(Path(tmp) / 'out' / 'scene.blend', '--check-skin')
+
+    def test_a_mug_is_taken_by_its_handle_drunk_from_and_put_down_level(self):
+        """Someone at the kitchen table takes the mug by its handle, lifts it, starts a sip that stops short,
+        drinks, and puts it down. The mug is level in the hand throughout (the tip of a sip is the mug's own),
+        clear of the table and the shut laptop, and the hand's turn has no frame that spins (rotation keys
+        written out of frame order held opposite signs, and the mug turned 139 degrees between two of them)."""
+        spec = self.two_sips()
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / 'spec.json').write_text(json.dumps(spec))
             checks = blender_render.run_compiler(Path(tmp) / 'spec.json', Path(tmp) / 'out', 'check', '480x270', None)

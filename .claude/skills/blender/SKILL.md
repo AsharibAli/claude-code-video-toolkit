@@ -386,6 +386,12 @@ with `set.mug.grip` only after measuring the original action. Check
 finger faces, the tabletop and the wrist path through both switches.
 Repeat at fractional frames. Each fit needs its own measurements.
 
+If the grip clears but the sleeve stretches, inspect the shoulder and
+cuff at the frame in `checks.json`. A fitted cast member can try
+[`skin_smooth`](../../../docs/blender/discoveries/grasp-contact.md#correct-skin-stretch-after-posing).
+Compare the silhouette and hand contact with the original. Leave it off
+when the fit passes without it.
+
 A wrist can twist while its centre stays still. For a fitted rig, run
 [joint_motion](../../../docs/blender/discoveries/joint-motion.md) on the
 child bones over one continuous action. Check bend and angular speed

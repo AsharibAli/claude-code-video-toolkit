@@ -140,6 +140,11 @@ def resolve(entry: dict, base: Path | None = None) -> dict:
         if not model.exists():
             raise SpecError(f"{where}: model file not found: {model}")
         out["model"] = str(model)
+    if "skin_smooth" in entry:
+        rounds = entry["skin_smooth"]
+        if not out.get("model") or type(rounds) is not int or not 0 <= rounds <= 32767:
+            raise SpecError(f"{where}: skin_smooth needs a fitted model and an integer from 0 to 32767")
+        out["skin_smooth"] = rounds
     if "look_chest" in entry:  # the chest's share of a look aside (character.look_at): a trait of this character
         share = entry["look_chest"]
         if not isinstance(share, (int, float)) or not 0 <= share <= 0.45:

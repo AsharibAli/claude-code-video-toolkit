@@ -416,3 +416,60 @@ stretch rose from 5.47 at frame 148 to 5.57 at frame 106, above the
 limit of 4. A trial that shifted the resting wrist 75 mm towards the
 actor also put the hand 46 mm inside the body. Removing that shift
 cleared the body and kept the hand clear of the desk.
+
+### Correct skin stretch after posing
+
+**Blender 5.3.0 on macOS, 15 December 2026.** The short two sip study
+above passed the grip checks but failed the skin check. At frame 106,
+228 of 85,809 measured edges stretched beyond four times their rest
+length. The ends of the worst edges had different influences from the
+shoulder, spine and forearm. Other stretched edges crossed the cuff and
+joined the middle and ring fingers. Moving the wrist would move the mug.
+
+Try `"skin_smooth": 20` on the fitted **cast member**. This gives
+Blender's Corrective Smooth modifier 20 iterations after the rig has
+posed the body. Omit the field or use zero to keep the original surface.
+Start with fewer passes and inspect the silhouette. A positive integer
+sets the pass count, up to Blender's limit of 32767.
+
+The mask covers the spine and arms, including the waist where the spine
+and thighs share weights. It skips vertices with finger weights and
+those with more than one percent neck weight. A mask weight below the
+strongest bone weight keeps the contact probe's assignment intact.
+Applying the same correction to sleeve and palm pinched the wrist at
+the cuff. Reducing the palm mask from 0.5 to 0.15 kept more of its width.
+Widening the wrist weight blend by hand had increased stretch. Turning
+off volume preservation still gave 4.16 at frame 148.
+
+| Two sip study | Original action | Calibrated grip |
+| --- | ---: | ---: |
+| Compiler stretch before | 5.47 | 5.57 |
+| Compiler stretch with 20 passes | 3.75 | 3.86 |
+| Chest dent before, degrees | 5.9 | 5.9 |
+| Chest dent with 20 passes, degrees | 6.4 | 6.4 |
+
+The compiler uses the 99.9th percentile of eligible edge ratios and
+samples the timeline. Individual edges can still stretch farther.
+The corrected grip had 76 edges over four at frame 106. Checking all
+300 whole frames gave a peak percentile of 3.954 at frame 227.
+Sampling every eighth frame from 90 to just before 111 and 215 to just
+before 240 gave 3.966 at 227.25. Keep the existing limit of four.
+
+Inspect the result from both sides. A vertex at the back of the raised
+arm moved 92 mm at frame 170. The sleeve looks rounder and the chest
+dent increased within its eight degree limit. The finger overlaps and
+the faster release described above remain. Smoothing adds work to
+each mesh evaluation.
+
+Run the original and corrected cases from the toolkit root.
+
+```bash
+uv run python -m unittest discover -s tests/python -p test_blender_spec.py \
+  -k a_mug_is_taken -k fitted_skin_smoothing -v
+```
+
+For a saved two sip scene compiled with the calibrated grip and 20
+passes, run the [probe](../../../tests/fixtures/blender-contacts/fitted_grip.py)
+with `-- --check-skin --dense`. It switches the modifier off and on
+in memory and checks both hands against the mug. It compares the
+gripping finger positions at pickup, frames 106, 148 and 170, and release.

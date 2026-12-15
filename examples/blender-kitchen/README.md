@@ -94,9 +94,11 @@ blender -b --factory-startup --disable-autoexec scratch/mug/out/scene.blend \
 
 The second calibration is for the 30 fps pickup, two sips and release in
 `test_a_mug_is_taken_by_its_handle_drunk_from_and_put_down_level` in
-[the spec tests](../../tests/python/test_blender_spec.py). It has a separate
-skin stretch failure. Keep it for diagnosis. The longer `spec-conal.json`
-uses a different action.
+[the spec tests](../../tests/python/test_blender_spec.py). For that study, add
+`"skin_smooth": 20` to the fitted character in `cast` to bring the
+[skin stretch](../../docs/blender/discoveries/grasp-contact.md#correct-skin-stretch-after-posing)
+within the compiler limit. Finger overlaps remain. The longer
+`spec-conal.json` uses a different action.
 
 The [grip measurements](../../docs/blender/discoveries/grasp-contact.md#calibrate-a-fitted-grip)
 describe the controls, failed attempts and limits.
