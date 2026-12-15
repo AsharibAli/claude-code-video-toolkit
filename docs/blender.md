@@ -34,6 +34,7 @@ its own page, so read the one the job needs.
 | For | Read |
 |-----|------|
 | Timing repeated object creation before rendering | [Sphere build benchmark](blender/benchmarks/spheres.md) |
+| Local Blender exits before an Eevee still | [Mac graphics and startup checks](blender/discoveries/local-checks.md) |
 | Checking a small feature in a saved orthographic shot | [Render a detail](blender/discoveries/ortho-detail.md) |
 | A swept mesh disappears at a flat rim | [Repeated ring centres](blender/discoveries/sweep-endpoints.md) |
 | Checking finger contact and slip on a moving prop | [Grasp diagnostics](blender/discoveries/grasp-contact.md) |
