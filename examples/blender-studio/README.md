@@ -29,6 +29,19 @@ Use the [fitted finger check](../../docs/blender/discoveries/grasp-contact.md#fi
 on the saved kitchen scene. It measures each finger against the mug and
 handle from the release on the table through the next lift and sip.
 
+Add `--check-faces` to the mug command to catch crossings between sampled
+vertices. Inside Blender use `grip_samples(..., check_faces=True)`. The
+extra `face_overlap` field is true when the finger and prop surfaces
+intersect. A false result can still mean the finger is entirely inside
+the prop. A null result means there were no complete faces to test.
+Read depth and gap alongside this field.
+
+On the kitchen hold, the middle finger registered zero depth on frames
+493 and 511. The closest sampled vertex was about 0.15 mm from the handle
+on each frame, yet the faces crossed it. Fitted patches include only
+faces whose vertices all belong to that finger. Check the web and palm
+separately. Keep vertex order and face connectivity stable during evaluation.
+
 ## Direct the session yourself
 
 Leave the start terminal open. Wait for ready. In a second terminal run the following. The first request on a fresh process measures a cold frame. The next 17 measure repeated edits.

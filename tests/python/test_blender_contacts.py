@@ -69,6 +69,44 @@ with case.assertRaisesRegex(ValueError, "vertex count"):
 print("contact checks passed")
 """)
 
+    def test_face_crossing_between_clear_vertices(self):
+        self.run_blender("""
+import bpy
+import sys
+import unittest
+sys.path.insert(0, "lib/blender")
+from contacts import fitted_fingers, grip_samples
+
+case = unittest.TestCase()
+handle = bpy.data.objects["Cube"]
+mesh = bpy.data.meshes.new("Pad")
+mesh.from_pydata([(-2, 0, 0), (2, 0, 0), (0, 2, 0), (0, -2, 0)], [], [(0, 1, 2), (0, 3, 1)])
+body = bpy.data.objects.new("Skin", mesh)
+bpy.context.scene.collection.objects.link(body)
+body.vertex_groups.new(name="ring.a.L").add([0, 1], 1, "REPLACE")
+body.vertex_groups.new(name="ring.b.L").add([2], 1, "REPLACE")
+body.vertex_groups.new(name="index.a.L").add([3], 1, "REPLACE")
+for frame, z in enumerate((2, 0, 2), 1):
+    body.location.z = z
+    body.keyframe_insert("location", frame=frame)
+frames = [(1, "approach"), (2, "closure"), (3, "release")]
+pads = fitted_fingers(body, "left")
+def sample(parts, **opts):
+    return list(grip_samples(bpy.context, handle, parts, frames, **opts))
+
+case.assertNotIn("face_overlap", sample(pads)[0])
+for parts in (pads, {"ring": body}):
+    rows = sample(parts, check_faces=True)
+    ring = [r for r in rows if r["finger"] == "ring"]
+    case.assertEqual([r["face_overlap"] for r in ring], [False, True, False])
+    case.assertEqual(ring[1]["depth"], 0)
+    case.assertAlmostEqual(ring[1]["gap"], 1)
+    for row in rows:
+        if row["finger"] == "index":
+            case.assertIsNone(row["face_overlap"])
+print("contact checks passed")
+""")
+
     def test_flared_grip(self):
         fixture = Path(__file__).resolve().parents[1] / "fixtures/blender-contacts/flared_grip.py"
         self.run_blender(fixture.read_text(encoding="utf-8"))

@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib/blender"))
 from contacts import fitted_fingers, grip_samples
 
 
-def measure(scene, body, side, start, pickup, locked, end):
+def measure(scene, body, side, start, pickup, locked, end, check_faces=False):
     """Use the table copy until the frame when the mug becomes hand held."""
     pads = fitted_fingers(scene.objects[body], side)
     if len(pads) != 5:
@@ -24,7 +24,7 @@ def measure(scene, body, side, start, pickup, locked, end):
             target = scene.objects[f"{prop}_{part}"]
             sequence = [(f, "hold" if f >= locked else "pickup" if f >= pickup else "table")
                         for f in frames]
-            for row in grip_samples(bpy.context, target, pads, sequence, **limits):
+            for row in grip_samples(bpy.context, target, pads, sequence, check_faces=check_faces, **limits):
                 yield dict(row, target=target.name)
 
 
@@ -35,6 +35,7 @@ def main():
     parser.add_argument("pickup", type=int, help="First frame with the mug in hand")
     parser.add_argument("locked", type=int, help="First frame to anchor drift")
     parser.add_argument("end", type=int, help="Last frame of intended contact")
+    parser.add_argument("--check-faces", action="store_true", help="Also test complete finger faces for overlap")
     parser.add_argument("--side", choices=["left", "right"], default="left")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     scene = bpy.context.scene
