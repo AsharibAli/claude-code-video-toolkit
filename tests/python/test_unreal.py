@@ -15,6 +15,7 @@ import unreal as studio
 import unreal_experiment as experiment
 import unreal_benchmark as benchmark
 import unreal_snapshot as snapshot
+import unreal_smoke as smoke
 
 
 class Studio(unittest.TestCase):
@@ -41,6 +42,65 @@ class Studio(unittest.TestCase):
                 dict(MajorVersion=5, MinorVersion=9, PatchVersion=0, Changelist=12),
             )
             self.assertEqual(studio.discover()["version"], "5.9.0")
+
+    def test_smoke_preflight(self):
+        with (
+            patch.object(smoke.sys, "platform", "linux"),
+            patch.object(smoke.os, "geteuid", return_value=0, create=True),
+            self.assertRaisesRegex(RuntimeError, "unprivileged"),
+        ):
+            smoke.preflight()
+        with (
+            patch.object(smoke.sys, "platform", "darwin"),
+            patch.object(studio, "discover", return_value={"version": "5.8.0"}),
+            self.assertRaisesRegex(RuntimeError, "5.9.0"),
+        ):
+            smoke.preflight()
+
+    def test_smoke_requires_fresh_output(self):
+        with (
+            patch.object(smoke, "preflight", return_value={}),
+            patch.object(smoke.subprocess, "Popen") as launch,
+            self.assertRaises(FileExistsError),
+        ):
+            smoke.run(self.root, 120)
+        launch.assert_not_called()
+
+    def test_smoke_stops_on_capture_error(self):
+        out = self.root / "check"
+        stage = out / "stage"
+        box = stage / "Saved/Studio" / ("b" * 32)
+        proc = Mock()
+        proc.poll.return_value = None
+
+        def launch(*args, **kwargs):
+            box.mkdir(parents=True)
+            (box / "heartbeat").touch()
+            studio.write(stage / "session.json", {"run": box.name})
+            return proc
+
+        with (
+            patch.object(smoke, "preflight", return_value={}),
+            patch.object(smoke.subprocess, "Popen", side_effect=launch),
+            patch.object(smoke, "exercise", side_effect=RuntimeError("capture failed")),
+            self.assertRaisesRegex(RuntimeError, "capture failed"),
+        ):
+            smoke.run(out, 120)
+        self.assertTrue((box / "stop").exists())
+        proc.wait.assert_called_once_with(timeout=30)
+        self.assertFalse((out / "report.json").exists())
+
+    def test_smoke_rejects_unchanged_frame(self):
+        img = self.root / "frame.png"
+        Image.new("RGB", (640, 360), "grey").save(img)
+        frame = {"png": str(img), "elapsed_s": 1, "sha256": studio.digest(img)}
+        self.scene["Key"]["color"] = [0.1, 1, 0.2]
+        state = {"actors": list(self.scene), "scene": self.scene, "pid": 42}
+        with (
+            patch.object(studio, "request", side_effect=[state, frame, frame, state]),
+            self.assertRaisesRegex(RuntimeError, "visible change"),
+        ):
+            smoke.exercise(self.root / "stage")
 
     def test_closed_scene(self):
         for value in (True, float("inf"), float("nan"), -1, "secret", None):

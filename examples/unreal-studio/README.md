@@ -103,3 +103,14 @@ uv run tools/unreal.py --project scratch/ue-restored stop
 Choose a new project path under an existing directory. Inspect before loading anything. Compare the actors, imported speaker, lighting and movie against the accepted take. Only restore trusted snapshots. Hashes detect corruption and cannot establish authorship. Restore copies the data so editing a recovered asset leaves the store intact.
 
 This example preserves StudioStage.umap, simple named asset packages and bulk data, Product.fbx when present, scene JSON and checkpoints. The controller supplies the project descriptor and Python from your checkout. Custom configuration, source, plugins, other maps, logs, caches and renders need separate handling. No network transfer occurs. See the [restore evidence](../../docs/unreal/discoveries/stage-restore.md).
+
+## One command editor check
+
+Run on the actual editor host with the checked out toolkit, Python and Pillow. Use an unprivileged user on Linux. Use a new directory each time. This test needs no private assets or Blender. The check command reads the editor build and controller dependencies without launching. The second command opens the editor and owns the test project.
+
+```sh
+uv run tools/unreal_smoke.py --check
+uv run tools/unreal_smoke.py --out scratch/first-editor --max-seconds 600
+```
+
+Inspect reference.png and green.png alongside report.json in the output directory. Confirm a change in the key light on the same object. The report records both image hashes, mean green minus red change, startup, capture and total times. A shift above ten code values and one editor PID are required. The supervisor stops on completion or error. Its runtime limit only covers the editor. Set a separate provider deadline before any lease. On failure keep supervisor.log and stage/Saved/Studio private. Check the actual graphics adapter separately. Read the [image investigation](../../docs/unreal/discoveries/epic-images.md) before attempting a remote run.

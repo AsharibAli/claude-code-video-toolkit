@@ -44,3 +44,7 @@ ffmpeg -i first/studio.mp4 -i replay/studio.mp4 -lavfi ssim -f null -
 ```
 
 **Superseded check.** A changed digest proves a byte difference only. Keep SHA-256 for file transfer. The live test now requires a directional change in mean green minus red after changing the key colour. For render regression use decoded frames and a tolerance calibrated on repeated controls. Neither the cause of the variation nor a universal tolerance has been established.
+
+## One command host acceptance
+
+**Observed locally on 15 December 2026**, base 1c2ff61 plus the [smoke command](../../../examples/unreal-studio/README.md#one-command-editor-check). MacBook Air M4, Metal, UE 5.9.0 build 61469031, Pillow 11.3.0. With a fresh disposable project and a 240 second limit, startup took 86.55 s, first capture 6.48 s, second capture 0.70 s and the full process including shutdown 103.88 s. Both 640 by 360 images showed the same primitive model and framing. The left highlight and base changed from orange to green. Mean green minus red increased by 103.64 code values on one editor PID with ten actors. The supervisor exited successfully. This was a single run on a machine with existing caches. Keep both captures and include startup time in the provider deadline. The remote container still needs its own test.

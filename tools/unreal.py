@@ -36,6 +36,7 @@ def discover():
                 "C:/Program Files/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe"
             ),
             Path("/opt/UnrealEngine/Engine/Binaries/Linux/UnrealEditor"),
+            Path("/home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealEditor"),
         ]
     )
     if not override and shutil.which("UnrealEditor"):

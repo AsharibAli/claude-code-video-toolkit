@@ -18,3 +18,15 @@ docker buildx imagetools inspect --raw ghcr.io/epicgames/unreal-engine:dev-slim-
 ```
 
 **Recommendation.** First investigate ghcr.io/epicgames/unreal-engine@sha256:24aec43b98e8adce5608901e80f7ae69c1374ff897cc9be93110b8117f49211d on a private GPU host. Confirm the digest again before deployment. [Epic's overview](https://dev.epicgames.com/documentation/unreal-engine/overview-of-containers-in-unreal-engine) describes the slim development image. Compressed sizes do not establish expanded disk requirements, cache hits or startup time. Keep the local editor until a remote restore, edit, capture, queue render and second restore work and the source assets have a separate backup. No engine layer download, cloud startup or plugin validation was part of this check.
+
+## What the pinned slim image requests
+
+**Verified configuration, 15 December 2026.** The SHA256 of the manifest and its small config blob matched their supplied digests. The config declares linux/amd64, user ue4, working directory /home/ue4/UnrealEngine, no entrypoint and command /bin/bash. NVIDIA_DRIVER_CAPABILITIES includes graphics, compat32, utility, compute, display and video. Inspect these fields with an authenticated client without pulling filesystem layers.
+
+```sh
+docker buildx imagetools inspect --format '{{json .Image}}' ghcr.io/epicgames/unreal-engine@sha256:24aec43b98e8adce5608901e80f7ae69c1374ff897cc9be93110b8117f49211d | jq '{os, architecture, user:.config.User, cwd:.config.WorkingDir, cmd:.config.Cmd, entrypoint:.config.Entrypoint}'
+```
+
+**Deployment plan.** Use a bounded foreground command because an unattached shell can exit. Confirm the effective UID, available disk, actual editor executable, Python and Pillow before testing. The controller now checks the candidate path /home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealEditor. The config alone cannot verify its presence. Check mounted driver libraries and the selected Vulkan device in the private logs. Run the [two-frame check](../../../examples/unreal-studio/README.md#one-command-editor-check). Leave all ports closed for a provider command session.
+
+Use a separate short-lived [read:packages credential](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) in [Runpod Container Registry Auth](https://docs.runpod.io/get-started/credentials). Scope applies across readable packages. Keep it out of the Pod environment, build arguments and toolkit. Remove the credential and revoke the token after the trial. A local GitHub CLI login does not authenticate the provider.

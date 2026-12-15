@@ -1244,6 +1244,12 @@
       "usage": "uv run tools/unreal_remote.py status --host studio",
       "status": "experimental"
     },
+    "unreal_smoke": {
+      "path": "tools/unreal_smoke.py",
+      "description": "Check a private editor with a disposable scene, two lighting captures and verified shutdown",
+      "usage": "uv run tools/unreal_smoke.py --check",
+      "status": "experimental"
+    },
     "unreal_snapshot": {
       "path": "tools/unreal_snapshot.py",
       "description": "Back up a stopped speaker stage and verify a local restore in a fresh directory",
