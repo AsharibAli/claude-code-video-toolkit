@@ -1256,6 +1256,13 @@
       "usage": "uv run tools/unreal_snapshot.py --store scratch/stage-store save",
       "status": "experimental"
     },
+    "unreal_cloud": {
+      "path": "tools/unreal_cloud.py",
+      "description": "Quote a Runpod editor lease, restore a private take, retrieve a still or saved arc and terminate the worker",
+      "usage": "uv run tools/unreal_cloud.py quote",
+      "status": "experimental",
+      "env": ["RUNPOD_API_KEY"]
+    },
     "unreal_benchmark": {
       "path": "tools/unreal_benchmark.py",
       "description": "Check host graphics, bound projected spend and compare project manifests or rendered stage movies",

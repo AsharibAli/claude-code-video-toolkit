@@ -225,7 +225,7 @@ def reconcile(root):
         return results
 
 
-def inspect_cloud(args):
+def inspect_cloud(args, *, locations=False):
     if args.op == "pods":
         return pods()
     model = "NVIDIA GeForce RTX " + args.gpu
@@ -236,6 +236,7 @@ def inspect_cloud(args):
     return dict(
         model=model,
         stock=data["availability"],
+        **({"locations": data.get("dataCenters", [])} if locations else {}),
         gpu_usd_h=price,
         disk_allowance_usd_h=STORAGE,
         seconds=args.max_seconds,
@@ -243,13 +244,15 @@ def inspect_cloud(args):
     )
 
 
-def reserve(args, plan, spent):
+def reserve(args, plan, spent, *, storage=STORAGE):
     limits = (args.budget_usd, args.project_budget_usd, args.max_hourly_usd)
     if not args.authorize_spend or not all(v and math.isfinite(v) and v > 0 for v in limits):
         raise ValueError("Review quote. Need explicit spend approval and positive finite limits")
     if plan["stock"] not in {"LOW", "MEDIUM", "HIGH"} or plan["gpu_usd_h"] > args.max_hourly_usd:
         raise ValueError("Insufficient stock or rate above approved ceiling")
-    amount = (args.max_hourly_usd + STORAGE) * args.max_seconds / 3600
+    if not math.isfinite(storage) or storage < 0:
+        raise ValueError("Invalid storage allowance")
+    amount = (args.max_hourly_usd + storage) * args.max_seconds / 3600
     if not 60 <= args.max_seconds <= 14400 or amount > min(
         args.budget_usd, args.project_budget_usd - spent
     ):
