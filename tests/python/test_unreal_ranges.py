@@ -6,10 +6,39 @@ import argparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import unreal_controller as controller
-from stage import clip_ticks
+from stage import clip_ticks, plan_ranges
 
 
 class Ranges(unittest.TestCase):
+    def test_returning_setup_and_handles(self):
+        cuts = [(0, "wide"), (92, "detail"), (100, "wide"), (150, "next")]
+        offsets = {"wide": 0, "detail": 0, "next": 150}
+        self.assertEqual(
+            plan_ranges(cuts, offsets, 300, before=6, after=2),
+            {"wide": (0, 150), "detail": (86, 102), "next": (0, 150)},
+        )
+
+    def test_bad_edit_ranges(self):
+        for cuts in (
+            [],
+            [(1, "a")],
+            [(False, "a")],
+            [(0, "missing")],
+            [(0, "a"), (0, "b")],
+            [(0, "b")],
+            [(0, "a"), (150, "b")],
+        ):
+            with self.assertRaises(ValueError):
+                plan_ranges(cuts, {"a": 0, "b": 1}, 150)
+        for offset, stop, handle in (
+            (False, 1, 0),
+            (0, 151, 0),
+            (0, 1, -1),
+            (0, 1.5, 0),
+        ):
+            with self.assertRaises(ValueError):
+                plan_ranges([(0, "a")], {"a": offset}, stop, before=handle)
+
     def test_exact_ticks(self):
         for frame in (0, 1, 149, 150, 300, 750):
             self.assertEqual(clip_ticks(frame, 30, 24000, 1), frame * 800)

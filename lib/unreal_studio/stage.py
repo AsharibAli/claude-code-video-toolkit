@@ -32,13 +32,36 @@ def render_range(profile, bounds=None):
     if bounds is None:
         return 0, ARC_FRAMES
     if (
-        profile != "exr"
+        profile not in ("hd", "exr")
         or len(bounds) != 2
         or not all(type(v) is int for v in bounds)
         or not 0 <= bounds[0] < bounds[1] <= ARC_FRAMES
     ):
-        raise ValueError("Choose an EXR range inside the shot, end exclusive")
+        raise ValueError("Choose an HD or EXR range inside the shot, end exclusive")
     return tuple(bounds)
+
+
+def plan_ranges(cuts, clip_starts, stop, before=0, after=0):
+    """Map story cuts to one half-open sequence range per setup at 30 fps."""
+    if not all(type(v) is int and v >= 0 for v in (stop, before, after)):
+        raise ValueError("Use nonnegative integer frame counts")
+    if not cuts or cuts[0][0] != 0:
+        raise ValueError("Start the edit at frame zero")
+    ranges = {}
+    for i, (start, label) in enumerate(cuts):
+        end = cuts[i + 1][0] if i + 1 < len(cuts) else stop
+        if type(start) is not int or type(end) is not int or start >= end:
+            raise ValueError("Expected increasing integer cuts before the end")
+        offset = clip_starts.get(label) if isinstance(label, str) else None
+        if type(offset) is not int or offset < 0:
+            raise ValueError("Each setup needs a nonnegative clip start")
+        first, last = start - offset, end - offset
+        if first < 0 or last > ARC_FRAMES:
+            raise ValueError("Cut extends outside the setup")
+        # A returning camera keeps the intervening frames in the same queue job.
+        low = ranges[label][0] if label in ranges else max(0, first - before)
+        ranges[label] = (low, min(ARC_FRAMES, last + after))
+    return ranges
 
 
 def check_edit(profile, cuts, sources):
