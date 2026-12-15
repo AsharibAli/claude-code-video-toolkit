@@ -122,6 +122,18 @@ class Studio(unittest.TestCase):
         ):
             smoke.exercise(self.root / "stage")
 
+    def test_generated_views_only_patch_camera_properties(self):
+        for count, motion in [(6, False), (150, True)]:
+            views = list(experiment.variants(count, motion))
+            self.assertEqual(len(views), count)
+            for _, edits in views:
+                self.assertNotIn("type", edits["Camera"])
+                scene = dict(
+                    self.scene, Camera={**self.scene["Camera"], **edits["Camera"]}
+                )
+                studio.validate(scene)
+            self.assertNotEqual(views[0][1], views[-1][1])
+
     def test_closed_scene(self):
         for value in (True, float("inf"), float("nan"), -1, "secret", None):
             self.scene["Key"]["intensity"] = value

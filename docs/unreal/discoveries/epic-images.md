@@ -1,6 +1,6 @@
 # Checking Epic images before a GPU lease
 
-15 December 2026. **Verified metadata only.** From macOS arm64 with GitHub CLI access, identify an editor image for the 5.9.0 speaker stage without downloading the layers. [Epic's guide](https://dev.epicgames.com/documentation/unreal-engine/quick-start-guide-for-using-container-images-in-unreal-engine) illustrates 4.27. Check actual versions for the project.
+15 December 2026. **Initial metadata check.** From macOS arm64 with GitHub CLI access, identify an editor image for the 5.9.0 speaker stage without downloading the layers. [Epic's guide](https://dev.epicgames.com/documentation/unreal-engine/quick-start-guide-for-using-container-images-in-unreal-engine) illustrates 4.27. Check actual versions for the project.
 
 | Official GHCR tag | Layers | Sum of compressed layer bytes |
 |---|---:|---:|
@@ -42,7 +42,7 @@ Both attempts used one Secure RTX 4090 at $0.89 per GPU hour, 120 GB ephemeral c
 | US-IL-1 | Digest pull downloaded and extracted layers, then repeated TOOMANYREQUESTS | 123 seconds |
 | EU-RO-1 | Same error. Checked that dev-slim-5.9.0 matched the digest, then changed to that tag on the same Pod. More layers verified before the rate limit recurred. | 221 seconds |
 
-Both deletes returned 204 and each subsequent list was empty. These intervals include API time. At the quoted rate plus [temporary disk](https://docs.runpod.io/pods/pricing), charging every second would cost about $0.087 combined. Neither Pod had a posted billing row on the initial checks. Reconcile by ID in the private ledger. No editor process, toolkit payload, GPU rendering or full image pull was verified. The logs do not establish which quota fired.
+Both deletes returned 204 and each subsequent list was empty. These intervals include API time. At the quoted rate plus [temporary disk](https://docs.runpod.io/pods/pricing), charging every second would cost about $0.087 combined. Initial billing checks returned no rows. Later reads by Pod ID showed $0.029426 for US-IL-1 and $0.054689 including disk for EU-RO-1, rounded to six decimals. The combined bill was $0.084115. No editor process, toolkit payload, GPU rendering or full image pull was verified. The logs do not establish which quota fired.
 
 **Earlier plan, superseded by serial staging below.** Avoid more direct GPU pulls until the staging path changes. On a private authorised Linux host, test a single concurrent layer transfer with bounded backoff and digest verification. [Skopeo copy](https://github.com/podman-container-tools/skopeo/blob/main/docs/skopeo-copy.1.md) supports --image-parallel-copies and --retry-times. [Docker](https://docs.docker.com/reference/cli/docker/image/pull/) exposes download concurrency on the daemon. The Runpod Pod request did not expose a daemon setting. A private staging destination needs separate approval, a storage and transfer quote, a retention limit and a plan for getting the image onto the final worker. Never publish the engine to a public registry. This recovery path is untested.
 
@@ -75,3 +75,5 @@ After a cooldown a second worker requested the largest layer first. A 429 from t
 The helper rechecked earlier blobs, wrote another 16,650,866,757 bytes, verified all 31 files and published the 6,638 byte manifest. Total object payload including the manifest was 25,225,268,166 bytes. The last blob completed 932.85 seconds after starting the transfer loop on the third worker. Three Pod creation requests through verified deletion lasted 643, 396 and 976 seconds respectively, about $0.14 at the quoted GPU rate before disk and operation charges. Initial billing was pending. No part of this test required a local Docker pull or a Mac installation. Keep only the private volume, never distribute the cache. Use an independently verified backup for creative assets.
 
 **What to retry.** Use the same volume and digest after cooldown. The command can reuse every complete object and needs local space for only one compressed layer at a time. A download interrupted by the end of the worker lease starts that layer over. A partial write at the destination is a separate failure. The helper deliberately leaves damaged objects untouched. Diagnose privately, then use a clean destination for recovery if needed. No second writer should share the destination.
+
+**Follow-up.** A separate [Linux graphics worker](linux-stage.md) restored these layers and rendered the test movie twice without a registry credential.

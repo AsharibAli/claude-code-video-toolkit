@@ -4,6 +4,8 @@
 
 These are local Unreal 5.9 frames. The camera moves and the speaker stays put. See the [measurements and failed attempts](../../docs/unreal/discoveries/metal-stage.md). Everything needed to author the geometry is here. Obtain your own licensed editor separately.
 
+For cloud-only use, go to [private staging](#stage-the-pinned-private-editor), then [render the cloud example](#render-and-recover-the-cloud-stage). The Mac needs no local editor for these steps.
+
 ## Start a private stage
 
 Run from the toolkit root. Use a disposable folder owned by one trusted user. Never aim this at an existing film. The controller installs its own startup script and owns every actor labelled AVT_ in its map. Keep the editor window and other clients out of the way. Normal commands print JSON. The first terminal stays attached and prints a run identifier when ready.
@@ -156,6 +158,37 @@ python3 examples/unreal-studio/stage_image.py --mount /vault --username YOUR_GIT
 
 If a transfer failed on a large file, wait for the registry cooldown, then rerun the same command with `--largest-first` on the same volume. This changes download order only. It leaves the original manifest order intact. A 429 is a reason to wait. Never start multiple writers to force progress.
 
+### Host dependencies used on the 4090
+
+The test used a fresh Ubuntu 24.04 amd64 Pod, image `docker.io/library/ubuntu@sha256:b7521181b30c566b297c6b60a0a59124213353c05552c67c76285ffef2866486`. The following setup is for a disposable container only. Set NVIDIA_DRIVER_CAPABILITIES to graphics,utility,compute,video,display and NVIDIA_VISIBLE_DEVICES to all at creation. Use one GPU, 160 GB of temporary disk and a private global volume at /vault. No registry secret is needed for this worker. Leave ports closed and use a provider command session. Set a provider stop deadline and a shorter foreground lifetime such as `timeout 3420 sleep 3400` for a one-hour test. Recheck the deadline and ensure termination on exit. Terminate early when finished.
+
+Install these dependencies as the container administrator. Put a trusted copy of the toolkit in a directory the editor user can read. The smoke ZIP covers the initial check. For the movie use a trusted checkout including the experiment, review and snapshot tools. The test transferred only the required scripts and example files.
+
+```sh
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y --no-install-recommends \
+    ca-certificates ffmpeg python3 python3-pil libegl1 libgl1 libglx0 \
+    libvulkan1 vulkan-tools libasound2t64 libatk1.0-0t64 libatk-bridge2.0-0t64 libcairo2 \
+    libfontconfig1 libfreetype6 libgbm1 libglu1-mesa libnss3 libnspr4 \
+    libpango-1.0-0 libpangocairo-1.0-0 libsm6 libxcomposite1 libxcursor1 libxdamage1 \
+    libxi6 libxkbcommon-x11-0 libxrandr2 libxrender1 libxss1 libxtst6 \
+    libxv1 x11-xkb-utils xdg-user-dirs xdg-utils libavahi-client3 libxinerama1 \
+    libxext6 libxfixes3 libxkbcommon0 libx11-xcb1 libpulse0 libdrm2 \
+    fonts-dejavu-core
+useradd --create-home --shell /bin/bash ue4
+install -m 700 -d -o ue4 -g ue4 /home/ue4/runtime
+```
+
+Open an unprivileged shell. Change /opt/toolkit to the actual readable checkout. Verify the NVIDIA adapter before starting the restore commands. Keep the working project on local storage.
+
+```sh
+runuser -u ue4 -- env -i HOME=/home/ue4 USER=ue4 PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR=/home/ue4/runtime LANG=C.UTF-8 /bin/bash
+cd /opt/toolkit
+vulkaninfo --summary
+```
+
+
 ### Restore on a graphics worker
 
 On a fresh Linux amd64 graphics worker, use local executable storage and mount the same volume. The second command below verifies each selected layer locally before extracting just the editor tree. It requires GNU tar and an unprivileged user. The host supplies its own drivers, Vulkan loader, runtime libraries, Python and Pillow. No system libraries from the registry are installed by this helper. Leave space for the expanded editor, one temporary layer, shader cache, project and outputs. The optional full image check reads every blob and incurs storage requests.
@@ -170,3 +203,41 @@ python3 tools/unreal_smoke.py --out "$HOME/test-result"
 ```
 
 Review both PNGs and the selected graphics adapter. Keep an independent project snapshot. Stop and terminate the worker before the deadline. The [image delivery log](../../docs/unreal/discoveries/epic-images.md) distinguishes measured results from open checks.
+
+## Render and recover the cloud stage
+
+![First, middle and last frames of the Linux primitive stage](cloud-arc.jpg)
+
+Use two private command sessions as ue4 on the graphics worker. In each, start in /opt/toolkit and export UNREAL_EDITOR as above. Keep the supervisor attached in the first session. Wait for its ready record. The timeout covers this editor only. Check the remaining Pod lifetime independently.
+
+```sh
+python3 tools/unreal.py --project "$HOME/film" start --idle-timeout 420 --max-seconds 1500
+```
+
+In the second session run the following. Inspect the returned sheet.png before choosing a label. Set REPORT to the full report.json path from this camera run. The example uses view2. The sequence uses its own fixed arc starting at the same azimuth as view2.
+
+```sh
+film="$HOME/film"
+python3 tools/unreal.py --project "$film" load
+python3 tools/unreal.py --project "$film" inspect
+python3 tools/unreal_experiment.py cameras --project "$film" --mode draft
+# Set REPORT after reviewing the sheet
+python3 tools/unreal_experiment.py select --project "$film" --file "${REPORT:?set REPORT}" --label view2
+python3 tools/unreal.py --project "$film" save
+python3 tools/unreal.py --project "$film" sequence
+# Set ARC to the generated Arc_ name without /Game/ or the dot suffix
+python3 tools/unreal.py --project "$film" render "${ARC:?set ARC}"
+python3 tools/unreal.py --project "$film" stop
+```
+
+Wait for the supervisor to exit. Keep the MP4, key stills, camera report and sheet outside the disposable worker. Check their SHA256 after transfer. Run `uv run tools/qc.py --render downloaded.mp4 --allow-silent` on the laptop and inspect movement. With an approved private volume and one writer, save the project separately.
+
+```sh
+mountpoint -q /vault && mkdir -p /vault/studio-takes || exit 1
+python3 tools/unreal_snapshot.py --store "$HOME/snapshots" save --project "$film" --expect-sequence "$ARC"
+# Set TAKE to the returned snapshot hash
+python3 tools/unreal_snapshot.py --store "$HOME/snapshots" replicate "${TAKE:?set TAKE}" --to /vault/studio-takes
+python3 tools/unreal_snapshot.py --store /vault/studio-takes restore "$TAKE" --project "$HOME/recovered"
+```
+
+Back up the snapshots directory and hash independently. Repeat the supervisor command with "$HOME/recovered" as the project. In session two run inspect, render and stop against that same project with the original ARC. Skip load so the saved scene is tested directly. Compare both movies and retrieve evidence before terminating the Pod. Check the Pod list, persistent storage and billing. See [measurements and limitations](../../docs/unreal/discoveries/linux-stage.md).

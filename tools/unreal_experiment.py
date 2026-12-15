@@ -23,9 +23,12 @@ def variants(count, motion=False):
         if motion:
             # Ease in and out along a short arc.
             angle = 28 + 46 * t * t * (3 - 2 * t)
-            yield f"frame{i:03}", {"Camera": camera(angle, 29, 100 - 20 * t)}
+            label, view = f"frame{i:03}", camera(angle, 29, 100 - 20 * t)
         else:
-            yield f"view{i + 1}", {"Camera": camera(15 + 65 * t, 29, 75 + 35 * (i % 2))}
+            label, view = f"view{i + 1}", camera(15 + 65 * t, 29, 75 + 35 * (i % 2))
+        # The camera factory returns a full actor. Experiments only patch properties.
+        del view["type"]
+        yield label, {"Camera": view}
 
 
 def run(root, changes, mode, motion=False):

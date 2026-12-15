@@ -9,7 +9,7 @@ Living specification and implementation plan, 15 December 2026. Target UE 5.9.0.
 | Render the original product locally | [Install prerequisites and open a disposable stage](../examples/unreal-studio/README.md#start-a-private-stage) | [Mac editor results](unreal/discoveries/metal-stage.md) |
 | Check whether a host can change lighting | [Two-frame smoke command](../examples/unreal-studio/README.md#one-command-editor-check) | Compare both images and check the graphics adapter. A passing doctor only finds a build. |
 | Move a take between machines | [Save and restore](../examples/unreal-studio/README.md#restore-the-speaker-in-a-fresh-project), then [replicate](../examples/unreal-studio/README.md#copy-a-saved-take-to-private-storage) | [Real local project and synthetic cloud test](unreal/discoveries/stage-restore.md) |
-| Evaluate a cloud editor | Read the [provider runbook](unreal/providers.md#private-deployment-runbook) and [known registry failures](unreal/discoveries/epic-images.md) before the [private staging procedure](../examples/unreal-studio/README.md#stage-the-pinned-private-editor) | Linux image delivery remains experimental. Budget and verify shutdown before renting anything. |
+| Evaluate a cloud editor | Read the [provider runbook](unreal/providers.md#private-deployment-runbook) and [known registry failures](unreal/discoveries/epic-images.md) before the [private staging procedure](../examples/unreal-studio/README.md#stage-the-pinned-private-editor) | [Runpod render and recovery](unreal/discoveries/linux-stage.md) passed for primitives. Budget and verify shutdown before renting anything. |
 
 ## Decision 1. Keep the editor on one machine
 
@@ -26,7 +26,7 @@ First prove a local round trip. Then qualify a private Linux host for graphics b
 1. Doctor identifies the editor build. An absent installation still permits offline planning and tests.
 2. On one editor PID inspect a level, change the key, check two different images, compare six views and save the choice. Restart and check scene and pixels.
 3. Export an original Blender prop, check its physical dimensions, material and orientation in the editor. Animate a camera for 150 frames at 30 fps. Inspect the clip and check it with QC.
-4. Repeat on a quoted, authorised worker. Measure time to local pixels, reconcile charges and verify termination. Until then cloud rendering remains unverified.
+4. Repeat on a quoted, authorised worker. Measure time to local pixels, reconcile charges and verify termination. A Linux primitive stage passed. Measure laptop round trips and repeat with the Blender speaker.
 
 ## What is ready
 
@@ -34,10 +34,10 @@ Start with the [walkthrough and rendered sheets](../examples/unreal-studio/READM
 
 | Question | Evidence and boundary |
 |---|---|
-| Can an agent drive a warm editor and see edits? | Yes on one Mac. The controller inspected actors and assets, changed lights and camera parameters, captured different stills and restored a baseline on one PID. A human or multimodal agent must inspect the files. |
+| Can an agent drive a warm editor and see edits? | Yes on Mac and on one Linux RTX 4090. The controller inspected actors and assets, changed lights and camera parameters, captured different stills and restored a baseline on one PID. A human or multimodal agent must inspect the files. |
 | Can it use Blender assets and create a movie? | One original rigid FBX with reconstructed finishes, a Cine Camera Actor, a Level Sequence with camera cut and five seconds of Movie Render Queue footage passed local tests. No skeletal import claim. |
-| Can work survive shutdown? | Local map, sequence and JSON checkpoint survived. The [speaker snapshot](unreal/discoveries/stage-restore.md) restores saved packages into a fresh local project. A [synthetic snapshot](unreal/discoveries/stage-restore.md#replicating-across-data-centres) survived Pod deletion and a change of data centre. Recovery in a cloud editor, crash consistency and unattended rendering remain open. |
-| Which provider, at what cost? | One [Runpod RTX 4090](unreal/discoveries/runpod-vulkan.md) returned a synthetic Vulkan image twice at $0.89 per GPU hour. The remote editor remains untested. The SSH adapter assumes an existing supervised host. All automatic provision requests fail closed. |
+| Can work survive shutdown? | Local map, sequence and JSON checkpoint survived. The [speaker snapshot](unreal/discoveries/stage-restore.md) restores saved packages into a fresh local project. A [synthetic snapshot](unreal/discoveries/stage-restore.md#replicating-across-data-centres) survived Pod deletion and a change of data centre. A fresh Linux editor on the same Pod also replayed a real snapshot. Cross-host editor replay and crash consistency remain open. |
+| Which provider, at what cost? | One [Runpod RTX 4090](unreal/discoveries/runpod-vulkan.md) returned a synthetic Vulkan image twice at $0.89 per GPU hour. The [cloud movie trial](unreal/discoveries/linux-stage.md) used about $0.28 of GPU and temporary disk at quoted rates. The SSH adapter assumes an existing supervised host. All automatic provision requests fail closed. |
 
 ### Repository baseline
 

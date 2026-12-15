@@ -1,10 +1,10 @@
 # Choosing the first remote editor
 
-Research snapshot, 15 December 2026. **One paid [Vulkan probe](discoveries/runpod-vulkan.md) passed. The remote editor remains untested.** Prices are indicative USD before taxes, storage and transfer unless specified. A UK postcode, advertised region or API quote cannot establish stock, latency, driver support or an invoice. Compare total cost from request to verified deletion, including idle time.
+Research snapshot, 15 December 2026. **One paid [Vulkan probe](discoveries/runpod-vulkan.md) passed. A [Linux editor](discoveries/linux-stage.md) also rendered and replayed the primitive stage.** Prices are indicative USD before taxes, storage and transfer unless specified. A UK postcode, advertised region or API quote cannot establish stock, latency, driver support or an invoice. Compare total cost from request to verified deletion, including idle time.
 
 ## Decision 2. Qualify Linux, keep a Windows fallback
 
-Start on the Mac for this product shot. The [measured local loop](discoveries/metal-stage.md) already meets the warm still goal. The first reason to rent is to evaluate larger environments, graphics features or sustained throughput. The first Secure Pod passed a synthetic draw after installing libegl1. Next test an authorised Linux editor on the same GPU class. If graphics libraries or persistence fail, prefer a London EC2 G6 workstation with a graphics driver. Use a Windows user desktop if a required plugin or DX12 feature mandates it. Avoid a farm until a second machine can reproduce the stage from a snapshot.
+Start on the Mac for this product shot. The [measured local loop](discoveries/metal-stage.md) already meets the warm still goal. The first reason to rent is to evaluate larger environments, graphics features or sustained throughput. The first Secure Pod passed a synthetic draw after installing libegl1. The editor trial took over nine minutes to extract verified layers. Prefer a bounded warm session for groups of shots. If graphics libraries or persistence fail, prefer a London EC2 G6 workstation with a graphics driver. Use a Windows user desktop if a required plugin or DX12 feature mandates it. Avoid a farm until a second machine can reproduce the stage from a snapshot.
 
 | Candidate and primary evidence | Host and graphics path to test | Operations and cost considerations |
 |---|---|---|
@@ -15,7 +15,7 @@ Start on the Mac for this product shot. The [measured local loop](discoveries/me
 | [Azure NVads A10 v5](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/gpu-accelerated/nvadsa10v5-series) | NV36ads_A10_v5 gives a full 24 GB A10, 36 vCPU and 440 GiB. Smaller fractions have less VRAM. Check UK South or West Europe quota and GRID image. | ARM, managed disk, auto shutdown and deallocate. Use [retail rates](https://prices.azure.com/api/retail/prices) for exact region and Windows meter. Check licence, disk and outbound data separately. |
 | [AirGPU](https://airgpu.com/) and [AWS WorkSpaces Graphics](https://aws.amazon.com/about-aws/whats-new/2026/02/amazon-workspaces-personal-core-graphics-g6-gr6-g6f-bundles/) | Human-operated Windows fallback. AirGPU L4 starts at $0.90/h, 8 vCPU and 32 GB RAM, SSD $3.50/50 GB/month. WorkSpaces offers Windows Server 2022 and eligible Windows 11 BYOL. | Check streaming region and disconnect policy, Windows rights, credit expiry, disk retention and unattended shutdown. No tested AirGPU lease API here. Prefer a VM with a verifiable deadline for automation. |
 
-The VM rows require fresh regional quotes. No inferred hourly figure from a different region or Linux-only SKU. Network and remote editor startup times remain unknown. Measure UK to host request p50 and p95, 10 MiB down and up, decoded still latency and optional stream jitter. Use an actual 30 fps stream to qualify NVENC. An RT-capable chip alone proves neither RT availability nor encoding.
+The VM rows require fresh regional quotes. No inferred hourly figure from a different region or Linux-only SKU. Network latency and VM editor startup times remain unknown. Measure UK to host request p50 and p95, 10 MiB down and up, decoded still latency and optional stream jitter. Use an actual 30 fps stream to qualify NVENC. An RT-capable chip alone proves neither RT availability nor encoding.
 
 ## Private deployment runbook
 
