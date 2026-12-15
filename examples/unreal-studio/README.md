@@ -69,6 +69,8 @@ Use the short Arc name preceding the dot in the sequence result. The demo keys a
 
 For a local HD review, append `--profile hd` to the render command. This requests native 1920 by 1080 with four spatial samples per frame. The default `--profile draft` keeps the original queue settings. Both use 150 frames at 30 fps. Restart an older editor supervisor before testing the new option. Keep the saved PNGs for colour work. The queue MP4 is a convenience preview. See [HD checks and limitations](../../docs/unreal/discoveries/hd-review.md).
 
+For a local half-float sequence use the [fixed exposure chart and EXR walkthrough](../../docs/unreal/discoveries/linear-exr.md). Add `"exposure_bias": 0` to Camera, save the new stage and use `--profile exr`. Optional `--bounds 20 23` returns frames 20 through 22. This profile requires the OpenEXR reader and leaves the display transform to the edit.
+
 Wait for the first terminal to exit. Restart with the same folder and inspect before editing. Compare the saved labels, positions, arc, sidecar and new capture against the selected take. To isolate several studios, place `--project scratch/another` before the unreal_controller.py subcommand and pass the same directory to the experiment. Keep separate editor processes within machine limits.
 
 ## Automated smoke test

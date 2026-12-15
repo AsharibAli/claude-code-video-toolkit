@@ -306,7 +306,7 @@ class Studio(unittest.TestCase):
             patch.object(
                 studio, "request", return_value={"directory": str(self.root)}
             ) as request,
-            patch.object(studio, "ARC_FRAMES", 1),
+            patch("stage.ARC_FRAMES", 1),
             patch.object(studio.shutil, "which", return_value=None),
         ):
             with self.assertRaises(ValueError):

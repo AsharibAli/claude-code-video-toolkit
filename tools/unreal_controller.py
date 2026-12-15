@@ -16,7 +16,15 @@ from blender_session import ROOT, lock, read, write, digest
 
 LIB = ROOT / "lib/unreal_studio"
 sys.path.insert(0, str(LIB))
-from stage import ARC_FPS, ARC_FRAMES, RENDER_SIZES, validate, name, number
+from stage import (
+    ARC_FPS,
+    ARC_FRAMES,
+    RENDER_SIZES,
+    render_range,
+    validate,
+    name,
+    number,
+)
 
 EXAMPLE = ROOT / "examples/unreal-studio"
 DEFAULT = ROOT / "scratch/unreal"
@@ -320,20 +328,57 @@ def command(args):
         from PIL import Image
 
         profile = getattr(args, "profile", "draft")
-        if profile not in RENDER_SIZES:
-            raise ValueError("Unknown render profile")
+        bounds = getattr(args, "bounds", None)
+        first, stop = render_range(profile, bounds)
+        if profile == "exr":
+            try:
+                import OpenEXR
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Run the EXR profile with uv run --with OpenEXR==3.5.5"
+                ) from exc
+            import numpy as np
         result = request(
-            root, "render", sequence=name(args.sequence), profile=profile, timeout=900
+            root,
+            "render",
+            sequence=name(args.sequence),
+            profile=profile,
+            bounds=bounds,
+            timeout=900,
         )
         folder = Path(result["directory"])
-        expected = [folder / f"shot_{i:04}.png" for i in range(ARC_FRAMES)]
-        if sorted(folder.glob("shot_*.png")) != expected:
+        ext = "exr" if profile == "exr" else "png"
+        expected = [folder / f"shot_{i:04}.{ext}" for i in range(first, stop)]
+        if sorted(folder.glob("shot_*." + ext)) != expected:
             raise RuntimeError("Incomplete shot. Inspect the render directory")
+        result.update(profile=profile, fps=ARC_FPS, frames=stop - first)
+        if profile == "exr":
+            for index, path in enumerate(expected, first):
+                with OpenEXR.File(str(path), separate_channels=True) as image:
+                    header = image.header()
+                    primaries = (0.64, 0.33, 0.30, 0.60, 0.15, 0.06, 0.3127, 0.329)
+                    if (
+                        int(header.get("unreal/sequenceFrameNumber", -1)) != index
+                        or float(header.get("unreal/frameRate", 0)) != ARC_FPS
+                        or "chromaticities" not in header
+                        or not np.allclose(
+                            header["chromaticities"], primaries, atol=1e-5
+                        )
+                    ):
+                        raise RuntimeError("Unexpected EXR time or colour metadata")
+                    for key in "RGB":
+                        a = image.channels()[key].pixels
+                        if (
+                            a.dtype != np.float16
+                            or a.shape != RENDER_SIZES[profile][::-1]
+                            or not np.isfinite(a).all()
+                        ):
+                            raise RuntimeError("Expected finite half-float HD RGB")
+            return dict(result, first=first, stop=stop)
         for path in expected:
             with Image.open(path) as frame:
                 if frame.size != RENDER_SIZES[profile]:
                     raise RuntimeError("Rendered frame dimensions do not match profile")
-        result.update(profile=profile, fps=ARC_FPS, frames=ARC_FRAMES)
         if shutil.which("ffmpeg"):
             clip = folder / "studio.mp4"
             subprocess.run(
@@ -419,6 +464,13 @@ def main():
     )
     render.add_argument("sequence")
     render.add_argument("--profile", choices=RENDER_SIZES, default="draft")
+    render.add_argument(
+        "--bounds",
+        type=int,
+        nargs=2,
+        metavar=("FIRST", "STOP"),
+        help="EXR frames, stop exclusive",
+    )
     start = sub.add_parser("start", help="Run foreground editor supervisor")
     start.add_argument("--cloud", choices=["runpod", "modal", "aws", "azure", "gcp"])
     start.add_argument("--idle-timeout", type=int, default=600)

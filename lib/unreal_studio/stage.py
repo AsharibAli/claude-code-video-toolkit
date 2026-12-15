@@ -6,7 +6,22 @@ import re
 # The example has one fixed time base shared by editor, controller and QC.
 ARC_FPS = 30
 ARC_FRAMES = 150
-RENDER_SIZES = {"draft": (960, 540), "hd": (1920, 1080)}
+RENDER_SIZES = {"draft": (960, 540), "hd": (1920, 1080), "exr": (1920, 1080)}
+
+
+def render_range(profile, bounds=None):
+    if profile not in RENDER_SIZES:
+        raise ValueError("Unknown render profile")
+    if bounds is None:
+        return 0, ARC_FRAMES
+    if (
+        profile != "exr"
+        or len(bounds) != 2
+        or not all(type(v) is int for v in bounds)
+        or not 0 <= bounds[0] < bounds[1] <= ARC_FRAMES
+    ):
+        raise ValueError("Choose an EXR range inside the shot, end exclusive")
+    return tuple(bounds)
 
 
 def check_edit(profile, cuts, sources):
@@ -27,8 +42,22 @@ def check_edit(profile, cuts, sources):
         previous = start
 
 
+CHART = {
+    "ChipBlack": (0.0,) * 3,
+    "ChipToe": (0.02,) * 3,
+    "ChipGrey": (0.18,) * 3,
+    "ChipHalf": (0.5,) * 3,
+    "ChipWhite": (1.0,) * 3,
+    "ChipRed": (1.0, 0.0, 0.0),
+    "ChipGreen": (0.0, 1.0, 0.0),
+    "ChipBlue": (0.0, 0.0, 1.0),
+    "ChipTwo": (2.0,) * 3,
+    "ChipFour": (4.0,) * 3,
+}
+
 # Closed material presets for primitive sets. The second field enables emission.
 SURFACES = {
+    **{label: (rgb, True) for label, rgb in CHART.items()},
     "walnut": ((0.23, 0.083, 0.036), False),
     "birch": ((0.58, 0.30, 0.13), False),
     "ivory": ((0.78, 0.73, 0.58), False),
@@ -74,6 +103,9 @@ def validate(scene):
             "product": {"scale"},
         }
         keys = set(actor)
+        if kind == "camera" and "exposure_bias" in keys:
+            number(actor["exposure_bias"], -8, 8)
+            keys.remove("exposure_bias")
         if "surface" in keys:
             if (
                 kind not in ("cube", "cylinder", "sphere")

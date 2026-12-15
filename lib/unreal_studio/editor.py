@@ -8,7 +8,15 @@ import re
 import traceback
 
 import unreal as ue
-from stage import ARC_FPS, ARC_FRAMES, RENDER_SIZES, SURFACES, validate, name
+from stage import (
+    ARC_FPS,
+    ARC_FRAMES,
+    RENDER_SIZES,
+    SURFACES,
+    validate,
+    name,
+    render_range,
+)
 
 root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 box = root / "Saved" / "Studio" / os.environ["STUDIO_RUN"]
@@ -100,6 +108,22 @@ def apply(scene):
             )
             cine = obj.get_cine_camera_component()
             cine.set_editor_property("current_focal_length", float(spec["lens"]))
+            if "exposure_bias" in spec or "exposure_bias" in current.get(label, {}):
+                settings = ue.PostProcessSettings()
+                if "exposure_bias" in spec:
+                    for prop, value in {
+                        "auto_exposure_method": ue.AutoExposureMethod.AEM_MANUAL,
+                        "auto_exposure_apply_physical_camera_exposure": False,
+                        "auto_exposure_bias": float(spec["exposure_bias"]),
+                        "bloom_intensity": 0.0,
+                        "vignette_intensity": 0.0,
+                        "expand_gamut": 0.0,
+                        "blue_correction": 0.0,
+                        "tone_curve_amount": 0.0,
+                    }.items():
+                        settings.set_editor_property("override_" + prop, True)
+                        settings.set_editor_property(prop, value)
+                cine.set_editor_property("post_process_settings", settings)
             focus = ue.CameraFocusSettings()
             focus.set_editor_property(
                 "manual_focus_distance", math.dist(spec["position"], spec["target"])
@@ -245,8 +269,11 @@ def finished(executor, success):
     movie["success"] = bool(success)
 
 
-def render(token, label, profile):
+def render(token, label, profile, bounds):
     global movie
+    first, stop = render_range(profile, bounds)
+    if profile == "exr" and "exposure_bias" not in current.get("Camera", {}):
+        raise ValueError("EXR requires a fixed exposure camera")
     if not re.fullmatch("Arc_[0-9a-f]{10}", label):
         raise ValueError("Choose a generated Arc sequence")
     seq_path = "/Game/" + label
@@ -266,7 +293,7 @@ def render(token, label, profile):
         output = setting(ue.MoviePipelineOutputSetting)
         output.output_directory = ue.DirectoryPath(str(dest))
         output.output_resolution = ue.IntPoint(*RENDER_SIZES[profile])
-        if profile == "hd":
+        if profile in ("hd", "exr"):
             aa = setting(ue.MoviePipelineAntiAliasingSetting)
             aa.spatial_sample_count = 4
             aa.temporal_sample_count = 1
@@ -275,10 +302,24 @@ def render(token, label, profile):
         output.file_name_format = "shot_{frame_number}"
         output.zero_pad_frame_numbers = 4
         setting(ue.MoviePipelineDeferredPassBase)
-        setting(ue.MoviePipelineImageSequenceOutput_PNG)
+        if profile == "exr":
+            output.use_custom_playback_range = True
+            output.custom_start_frame = first
+            output.custom_end_frame = stop
+            setting(ue.MoviePipelineColorSetting).disable_tone_curve = True
+            setting(ue.MoviePipelineImageSequenceOutput_EXR)
+        else:
+            setting(ue.MoviePipelineImageSequenceOutput_PNG)
         executor = ue.MoviePipelinePIEExecutor(service)
         executor.on_executor_finished_delegate.add_callable_unique(finished)
-        movie = dict(executor=executor, job=job, queue=queue, dest=dest)
+        movie = dict(
+            executor=executor,
+            job=job,
+            queue=queue,
+            dest=dest,
+            count=stop - first,
+            ext="exr" if profile == "exr" else "png",
+        )
         service.render_queue_with_executor_instance(executor)
     except Exception:
         movie = None
@@ -290,7 +331,9 @@ def dispatch(req):
     global pending
     op = req["op"]
     if op == "render":
-        return render(req["id"], req["sequence"], req.get("profile", "draft"))
+        return render(
+            req["id"], req["sequence"], req.get("profile", "draft"), req.get("bounds")
+        )
     if op == "sequence":
         return sequence(req["id"], req.get("degrees"), req.get("reading"))
     if op == "cast":
@@ -352,10 +395,11 @@ def tick(dt):
             done["queue"].delete_job(done["job"])
             if (
                 not done["success"]
-                or len(list(done["dest"].glob("shot_*.png"))) != ARC_FRAMES
+                or len(list(done["dest"].glob("shot_*." + done["ext"])))
+                != done["count"]
             ):
                 raise RuntimeError("Render failed or frames missing")
-            result = {"frames": ARC_FRAMES, "directory": str(done["dest"])}
+            result = {"frames": done["count"], "directory": str(done["dest"])}
         elif pending:
             task, png = pending
             if not task.is_task_done() or not png.exists():

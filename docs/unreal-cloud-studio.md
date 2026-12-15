@@ -83,7 +83,7 @@ The initial interface is the CLI because it records complete changes, bounds cal
 | draft | 1 to 5 s | 960 by 540 camera viewport, compare lights and colour |
 | preview | 5 to 30 s | five-second queue example, deferred PNG, default sampling. Screenshot preview exceeds this target here |
 | review | 30 to 120 s | [Local hd trial](unreal/discoveries/hd-review.md) at 1920 by 1080, four spatial samples. Exposure control remains open |
-| production | measured per scene | proposed EXR, locked colour management and passes. No production preset yet |
+| production | measured per scene | [Local linear EXR trial](unreal/discoveries/linear-exr.md) with a fixed exposure chart. OCIO, display calibration and separate passes remain open |
 
 The stills show stronger edges and faceting than the queue frames. A viewport can change exposure between requests. For review lock filmback, shutter, aperture, focal distance, exposure and display transform. Record texture streaming completion, screen percentage, scalability, TSR history and engine and render warm-up. Test motion blur with the intended shutter. Change spatial and temporal samples independently. Record ghosting and noise before increasing either. Verify OCIO transform with a chart, alpha with a composite and supported passes against the chosen renderer. Path tracing is a separate convergence trial. Do not promise alpha or arbitrary AOVs across deferred, Lumen and path tracing.
 
