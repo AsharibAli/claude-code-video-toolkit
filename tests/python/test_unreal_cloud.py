@@ -67,6 +67,48 @@ class Lifecycle(unittest.TestCase):
         self.terminate.assert_called_once_with("pods/pod")
         self.assertEqual(self.entries[0]["status"], "terminated")
 
+    def test_deadlines_compare_instants_and_require_offsets(self):
+        deadline = "2026-12-15T14:00:00.000Z"
+        for stamp in ("2026-12-15T14:00:00+00:00", "2026-12-15T15:00:00+01:00"):
+            self.assertTrue(cloud.same_deadline(stamp, deadline))
+        for stamp in (None, "bad", "2026-12-15T14:00:00", "2026-12-15T14:00:01Z"):
+            self.assertFalse(cloud.same_deadline(stamp, deadline))
+
+    def test_both_engines_refuse_a_simultaneous_allocation(self):
+        self.args.image = cloud.IMAGE
+        with patch("blender_session.ROOT", self.root), cloud.provider.allocation_lock():
+            with self.assertRaisesRegex(RuntimeError, "Already busy"):
+                cloud.start(self.args, self.entries)
+            with self.assertRaisesRegex(RuntimeError, "Already busy"):
+                with cloud.provider.lease(self.args, self.root / "blender", {}, 1000):
+                    self.fail("Concurrent lease")
+        self.api.assert_not_called()
+        self.pods.assert_not_called()
+
+    def test_cancel_marker_removed_on_failure(self):
+        def cancel(entry, data):
+            (self.root / entry["name"]).touch()
+            raise InterruptedError("Cancelled")
+
+        self.boot.side_effect = cancel
+        self.terminate.side_effect = lambda path: setattr(self.pods, "return_value", [])
+        with self.assertRaises(InterruptedError):
+            cloud.start(self.args, self.entries)
+        self.assertFalse((self.root / self.entries[0]["name"]).exists())
+        self.assertEqual(self.entries[0]["status"], "terminated")
+
+    def test_worker_commands_match_bundle(self):
+        import zipfile
+
+        target = self.root / "worker.zip"
+        cloud.bundle(target, worker=True)
+        with zipfile.ZipFile(target) as archive:
+            controller = cloud.STUDIO[1].removeprefix("/opt/toolkit/")
+            self.assertIn(controller, archive.namelist())
+            self.assertNotIn("tools/unreal.py", archive.namelist())
+        script = (cloud.ROOT / "examples/unreal-studio/worker.sh").read_text()
+        self.assertIn('"$t/' + Path(controller).name + '"', script)
+
     def test_cleanup_after_failure(self):
         self.boot.side_effect = TimeoutError()
         self.terminate.side_effect = lambda path: setattr(self.pods, "return_value", [])

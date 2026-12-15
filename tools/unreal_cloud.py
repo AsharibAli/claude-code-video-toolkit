@@ -34,7 +34,12 @@ USER = [
     "PATH=/usr/bin:/bin",
     "LANG=C.UTF-8",
 ]
-STUDIO = ["python3", "/opt/toolkit/tools/unreal_controller.py", "--project", "/home/ue4/film"]
+STUDIO = [
+    "python3",
+    "/opt/toolkit/tools/unreal_controller.py",
+    "--project",
+    "/home/ue4/film",
+]
 
 
 def quote(args):
@@ -107,11 +112,25 @@ def identity(entry, pod):
         raise RuntimeError("Pod identity mismatch. Inspect the receipt")
 
 
+def same_deadline(actual, expected):
+    """Require the same instant, with explicit offsets on both timestamps."""
+    if not all(isinstance(value, str) for value in (actual, expected)):
+        return False
+    try:
+        a, b = (
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+            for value in (actual, expected)
+        )
+    except ValueError:
+        return False
+    return a.tzinfo is not None and b.tzinfo is not None and a == b
+
+
 def check(entry):
     pod = provider.api("GET", path(entry))
     identity(entry, pod)
     if (
-        pod["stopAt"] != entry["deadline"]
+        not same_deadline(pod.get("stopAt"), entry["deadline"])
         or pod.get("dataCenterId") not in entry["locations"]
         or not 0 < float(pod["cost"]) <= entry["ceiling"]
         or pod["ports"]
@@ -306,13 +325,18 @@ def recover(entry, entries):
     candidate = dict(entry, id=matches[0]["id"])
     pod = provider.api("GET", path(candidate))
     identity(candidate, pod)
-    if pod["stopAt"] != entry["deadline"] or pod["image"] != IMAGE:
+    if not same_deadline(pod.get("stopAt"), entry["deadline"]) or pod["image"] != IMAGE:
         raise RuntimeError("Pending worker profile mismatch")
     entry.update(id=candidate["id"], status="allocated")
     write(HOME / "pod-receipts.json", entries)
 
 
 def start(args, entries):
+    with provider.allocation_lock():
+        return allocate(args, entries)
+
+
+def allocate(args, entries):
     if not re.fullmatch("[a-zA-Z0-9_-]+", args.volume) or not re.fullmatch(
         "[a-f0-9]{64}", args.take
     ):
@@ -385,6 +409,8 @@ def start(args, entries):
         if entry.get("id"):
             close(entry, entries)
         raise
+    finally:
+        (HOME / entry["name"]).unlink(missing_ok=True)
 
 
 def main():

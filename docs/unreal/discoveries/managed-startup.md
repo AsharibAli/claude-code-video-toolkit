@@ -39,3 +39,9 @@ The status and inspect commands identified matching engine version, scene, actor
 At $0.89 per GPU hour and $0.10 per GB per month for temporary disk, the controller reserved $0.457 per 30 minute attempt using a conservative 28 day month. Cancelled and successful attempts were estimated at $0.224 and $0.117. Billing returned no records immediately after cleanup. Keep these separate from posted costs, persistent volume charges and requests. See [Runpod pricing](https://docs.runpod.io/pods/pricing) and [global storage](https://docs.runpod.io/storage/globalvolume/overview).
 
 Use the successful worker for a group of previews. Keep the approved source and independent project backup. Lost-create recovery and mismatched limits have offline tests. Idle expiry after a client disconnect and provider failure during deletion still need live validation. Cloud replay of this example cannot replace a local editor for an arbitrary project or unsupported plugin.
+
+## Review checks, 15 December 2026
+
+A paginated list alone leaves a race when Blender and Unreal start simultaneously. Both managed launchers now take scratch/studio-allocation.lock before listing and creating a worker. Their ledgers and spending limits remain separate. This coordinates a single checkout only. Offline tests hold the shared lock and verify that both launchers refuse a second allocation before any provider request.
+
+The deadline check now compares timezone-aware instants including during lost-response recovery. Equivalent UTC spellings and explicit offsets pass. Missing offsets, malformed values and different instants fail. Cancellation clears its marker when the startup controller unwinds. The worker bundle and shell launcher use unreal_controller.py. Rebuild old bundles before running the new controller. These revisions were tested offline without a fresh GPU lease.

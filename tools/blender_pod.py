@@ -362,6 +362,15 @@ class Pod:
         return self.ssh + ["cd /tmp/studio-scene && exec " + shlex.join(argv)]
 
 
+def allocation_lock():
+    """Serialize Blender and Unreal stock checks and creation within this checkout."""
+    from blender_session import ROOT, lock
+
+    scratch = ROOT / "scratch"
+    scratch.mkdir(exist_ok=True)
+    return lock(scratch / "studio-allocation.lock")
+
+
 @contextlib.contextmanager
 def lease(args, folder, files, deadline):
     from blender_session import lock, read, write
@@ -370,7 +379,7 @@ def lease(args, folder, files, deadline):
         raise ValueError("Need --authorize-spend and a pinned --image after quote and approval")
     # One checkout-wide lock and ledger, even across differently named sessions.
     ledger = folder.parent / "pod-receipts.json"
-    with lock(folder.parent / "pod.lock"), contextlib.ExitStack() as stack:
+    with allocation_lock(), lock(folder.parent / "pod.lock"), contextlib.ExitStack() as stack:
         entries = read(ledger) if ledger.exists() else []
         if any(e["status"] != "terminated" and not rejected(e) for e in entries) or pods():
             raise RuntimeError("Reconcile outstanding studio Pods and receipts before another start")
