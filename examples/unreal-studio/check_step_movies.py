@@ -61,10 +61,8 @@ def alignment(reference, candidate, start, stop):
         shift: similarity(a, reference[start - 1 + shift : stop - 1 + shift])
         for shift in range(-4, 5)
     }
-    return dict(
-        scores=scores,
-        aligned=scores[0] > max(0.5, max(v for k, v in scores.items() if k)),
-    )
+    margin = scores[0] - max(v for k, v in scores.items() if k)
+    return dict(scores=scores, margin=margin, aligned=scores[0] > 0.5 and margin > 0)
 
 
 def assess(references, candidate, label):
@@ -73,12 +71,13 @@ def assess(references, candidate, label):
     hand = alignment(ref["hand"], candidate["hand"], 75, 140)
     other = "pause" if label == "prompt" else "prompt"
     alternative = alignment(references[other]["hand"], candidate["hand"], 75, 140)
-    distinct = hand["scores"][0] > max(alternative["scores"].values())
+    margin = hand["scores"][0] - max(alternative["scores"].values())
     return dict(
         feet=feet,
         hand=hand,
         other_hand=alternative["scores"],
-        passed=feet["aligned"] and hand["aligned"] and distinct,
+        reading_margin=margin,
+        passed=feet["aligned"] and hand["aligned"] and margin > 0,
     )
 
 
@@ -86,6 +85,8 @@ def compare(reference, replay):
     pictures = {}
     for label in LABELS:
         name = label + ".mp4"
+        if (reference / name).samefile(replay / name):
+            raise ValueError(f"Choose a separate replay file for {label}")
         info = compare_arc(reference / name, replay / name)
         if (info["width"], info["height"]) != (960, 540):
             raise ValueError("Use the locked 960 by 540 step stage")
@@ -98,11 +99,19 @@ def compare(reference, replay):
     return results
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("replay", type=Path)
     args = parser.parse_args()
-    report = compare(args.reference, args.replay)
+    try:
+        report = compare(args.reference, args.replay)
+    except (OSError, ValueError, subprocess.SubprocessError, KeyError) as exc:
+        print(json.dumps(dict(error=str(exc))), file=sys.stderr)
+        return 2
     print(json.dumps(report, indent=2))
-    raise SystemExit(0 if all(r["passed"] for r in report.values()) else 1)
+    return 0 if all(r["passed"] for r in report.values()) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

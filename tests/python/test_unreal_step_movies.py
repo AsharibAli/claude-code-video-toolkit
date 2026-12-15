@@ -3,11 +3,47 @@
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
+import tempfile
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/unreal-studio"))
 from check_step_movies import assess, motion
+import check_step_movies as movies
+
+
+class CompareInputs(unittest.TestCase):
+    def test_self_comparison_and_wrong_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "prompt.mp4").touch()
+            with self.assertRaisesRegex(ValueError, "separate replay"):
+                movies.compare(root, root)
+            replay = root / "other"
+            replay.mkdir()
+            (replay / "prompt.mp4").touch()
+            with patch.object(
+                movies, "compare_arc", return_value=dict(width=1920, height=1080)
+            ):
+                with self.assertRaisesRegex(ValueError, "960 by 540"):
+                    movies.compare(root, replay)
+
+    def test_exit_codes(self):
+        with (
+            patch.object(sys, "argv", ["check", "ref", "replay"]),
+            patch("builtins.print"),
+            patch.object(movies, "compare") as compare,
+        ):
+            compare.return_value = {
+                "prompt": {"passed": True},
+                "pause": {"passed": True},
+            }
+            self.assertEqual(movies.main(), 0)
+            compare.return_value["pause"]["passed"] = False
+            self.assertEqual(movies.main(), 1)
+            compare.side_effect = FileNotFoundError("missing")
+            self.assertEqual(movies.main(), 2)
 
 
 class StepMovies(unittest.TestCase):
