@@ -16,14 +16,14 @@ through the lift. Inspect the shot from the render camera too. A thumb can
 disappear behind a palm even when the joints are right.
 
 Run this inside Blender with the toolkit root on the Python path. Supply the
-object names and the first closed frame for the shot. Use a deforming mesh
+object names and the first and last locked frames, both inclusive. Use a deforming mesh
 with stable vertex order for the finger and a rigid prop.
 
 ```python
 import bpy
 from lib.blender.contacts import Surface, geometry, relative_drift
 
-def inspect_grip(finger, handle, body, start, closed, release, end):
+def inspect_grip(finger, handle, body, start, contact_start, contact_end, end):
     scene = bpy.context.scene
     for frame in range(start, end + 1):
         scene.frame_set(frame)
@@ -32,10 +32,10 @@ def inspect_grip(finger, handle, body, start, closed, release, end):
         grip = Surface(handle, graph).measure(points)
         cup = Surface(body, graph).measure(points)
         matrix = handle.evaluated_get(graph).matrix_world
-        if frame == closed:
+        if frame == contact_start:
             anchors = [matrix.inverted() @ point for point in points]
         drift = None
-        if closed <= frame < release:
+        if contact_start <= frame <= contact_end:
             drift = max(relative_drift(matrix, point, anchor)
                         for point, anchor in zip(points, anchors, strict=True))
         print(frame, grip, cup, drift)
@@ -140,6 +140,11 @@ faceting of the 64 sided shaft and sampled pads. The larger pad centre
 sits farther from the slope, so the expected penetration is its radius
 minus the perpendicular distance to the slope. The sliding pad stayed on
 the shaft with zero depth. A small gap alone passed even the clipped pose.
+
+The embedded variant starts contact with the thumb already inside the
+flare. It detects penetration on frames 4 through 6 at both sizes while
+maximum drift stays below 0.000001. A drift check alone misses all three
+frames. Frame 6 is the last locked frame and frame 7 starts release.
 
 From the toolkit root, run the suite and print the measurements directly
 with the second command. Both use factory Blender and synthetic geometry.
