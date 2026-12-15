@@ -26,8 +26,9 @@ rig = SimpleNamespace(pose=SimpleNamespace(bones={"ring.a.L": None}))
 cup = SimpleNamespace(parent_bone="hand.L", parent=rig)
 profile = json.loads(Path("examples/blender-kitchen/grips.json").read_text())["conal"]
 validate(profile)
-def reject(message, pickup=49, release=247, **changes):
+def reject(message, pickup=49, release=247, sips=(103, 170), **changes):
     events = [{"frame": pickup, "kind": "pick_up"}, {"frame": release, "kind": "put_down"}]
+    events.extend({"kind": "sip", "frame": f} for f in sips)
     with case.assertRaisesRegex(SpecError, message):
         calibrate(rig, {1: None}, cup, None, events, {**profile, **changes})
 
@@ -41,6 +42,24 @@ reject("Rest must follow", rest=[265, 301, .02])
 move = profile["carry"][0]
 reject("pause needs", carry=[{**move, "pause": [103, 163, .5]}])
 reject("forward needs", carry=[{**move, "forward": [[76, 0], [96, .1], [162, .1]]}])
+reject("two increasing frames", rest=[280, 265, .02])
+reject("two increasing frames", rest=[265, 280, False])
+reject("peak frame", sip={"peak": True, "path": []})
+reject("Sip path needs", sip={"peak": 170, "path": [[162, 0, 0], [168, 0, -.01], [190, 0, .1]]})
+reject("Sip path needs", sip={"peak": 170, "path": [[162, 0, 0], [162, 0, -.01], [190, 0, 0]]})
+reject("join two", carry=[move])
+reject("one sip event", sips=(103, 171))
+reject("one sip event", sips=(170, 172))
+
+# Fail before pinning any handles on a rig with incomplete channels.
+pole = bpy.data.objects["Cube"]
+arm = SimpleNamespace(constraints=[])
+rig.pose.bones["hand.L"] = SimpleNamespace(parent=arm, path_from_id=lambda name: name)
+reject("elbow pole")
+arm.constraints.append(SimpleNamespace(type="IK", target=None, pole_target=pole))
+reject("keyed elbow")
+pole.keyframe_insert("location", frame=79)
+reject("start and end on elbow")
 print("contact checks passed")
 """)
 

@@ -19,7 +19,7 @@ def _numbers(values, count):
 def validate(profile):
     """Reject partial calibrations before changing the action."""
     fields = {"curl", "path", "frames", "align_pickup", "fold", "ring_tip", "free_hand", "initial_curl",
-              "carry", "rest"}
+              "carry", "rest", "sip"}
     if not isinstance(profile, dict) or set(profile) - fields:
         raise SpecError("mug.grip expects a calibration object with known fields")
     curl = profile.get("curl")
@@ -66,6 +66,16 @@ def validate(profile):
         if (not _numbers(pause, 3) or not all(type(f) is int for f in pause[:2])
                 or not keys[0][0] < pause[0] < pause[1] < keys[-1][0] or not 0 <= pause[2] <= 1):
             raise SpecError("Carry pause needs two interior frames and a turn fraction")
+    if "sip" in profile:
+        sip = profile["sip"]
+        if not isinstance(sip, dict) or set(sip) != {"peak", "path"} or type(sip["peak"]) is not int:
+            raise SpecError("mug.grip.sip needs a peak frame and a path")
+        keys = sip["path"]
+        if (not isinstance(keys, list) or len(keys) < 3
+                or not all(_numbers(k, 3) and type(k[0]) is int for k in keys)
+                or any(a[0] >= b[0] for a, b in zip(keys, keys[1:]))
+                or any(keys[0][1:] + keys[-1][1:]) or not keys[0][0] < sip["peak"] < keys[-1][0]):
+            raise SpecError("Sip path needs increasing frame, Y and Z keys with zero ends around the peak")
     if "fold" in profile:
         fold = profile["fold"]
         if ("little" not in curl or not isinstance(fold, dict)
@@ -120,6 +130,10 @@ def _carry_turn(scene, wrist, pole, move):
         u = fraction * _ease((f - start) / (stop - start)) + (1 - fraction) * _ease((f - resume) / (end - resume))
         kit.key(pole, "location", f, a.lerp(b, u))
         turns[f] = first.slerp(last, u)
+    _wrist_keys(scene, wrist, turns)
+
+
+def _wrist_keys(scene, wrist, turns):
     # Convert the rig space turn back to a local key after the arm IK solve.
     poses = {}
     for f, turn in turns.items():
@@ -137,6 +151,7 @@ def calibrate(rig, targets, cup, table, events, profile):
     validate(profile)
     scene = bpy.context.scene
     target = targets[1]
+    sip_frames = [e["frame"] for e in events if e["kind"] == "sip"]
     events = [e for e in events if e["kind"] in ("pick_up", "put_down")]
     times = {e["kind"]: e["frame"] for e in events}
     if (len(events) != 2 or set(times) != {"pick_up", "put_down"} or cup.parent_bone != "hand.L"
@@ -170,6 +185,15 @@ def calibrate(rig, targets, cup, table, events, profile):
         rest_start, rest_end, sideways = profile["rest"]
         if release < pickup or rest_start <= release + opening or rest_end > scene.frame_end:
             raise SpecError("Rest must follow opening and finish within the scene")
+    sip = profile.get("sip")
+    if sip:
+        path = sip["path"]
+        first, last = path[0][0], path[-1][0]
+        if not any(a["forward"][-1][0] == first and b["forward"][0][0] == last
+                   for a, b in zip(moves, moves[1:])):
+            raise SpecError("Sip path must join two consecutive carry moves")
+        if [f for f in sip_frames if first < f < last] != [sip["peak"]]:
+            raise SpecError("Sip peak must match the one sip event between the moves")
     wrist = rig.pose.bones["hand.L"]
     if moves:
         pole = next((c.pole_target for c in wrist.parent.constraints if c.type == "IK" and c.target == target), None)
@@ -291,4 +315,24 @@ def calibrate(rig, targets, cup, table, events, profile):
         kit.key(targets[-1], "delta_location", f, (x, y, z))
     for move in moves:
         _carry_turn(scene, wrist, pole, move)
+    if sip:
+        # Keep the original tilt. Sample the whole turn before moving the
+        # target, then compensate for the change in forearm direction.
+        turns = {}
+        shifts = {}
+        world = {f: Vector((0, y, z)) for f, y, z in sip["path"]}
+        for f in range(first + 1, last):
+            scene.frame_set(f)
+            turns[f] = wrist.matrix.to_quaternion()
+            if f in world:
+                shifts[f] = target.parent.matrix_world.to_3x3().inverted() @ world[f]
+        # A new target key can change the slope into the next carry move.
+        for curve in kit.fcurves(target):
+            if curve.data_path == "delta_location":
+                for point in curve.keyframe_points:
+                    if point.co.x in (first, last):
+                        point.handle_left_type = point.handle_right_type = "FREE"
+        for f, shift in shifts.items():
+            kit.key(target, "delta_location", f, shift)
+        _wrist_keys(scene, wrist, turns)
     scene.frame_set(frame, subframe=sub)

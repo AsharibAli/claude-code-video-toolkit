@@ -391,6 +391,8 @@ and measure wrist travel as well as rotation.
 Test the gripping hand and mug against the torso even while carrying.
 If they cross, [guide the elbow and wrist together](../../../docs/blender/discoveries/grasp-contact.md#clear-the-chest-during-a-sip).
 Compare the grip in wrist space and recheck the full sip and table switches.
+[Check the rim at the lower lip](../../../docs/blender/discoveries/grasp-contact.md#keep-the-rim-at-the-lower-lip).
+Test the cup wall and rim against the head and mouth separately.
 
 If the grip clears but the sleeve stretches, inspect the shoulder and
 cuff at the frame in `checks.json`. A fitted cast member can try

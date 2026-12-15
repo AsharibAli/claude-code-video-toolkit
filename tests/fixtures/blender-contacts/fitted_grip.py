@@ -52,7 +52,13 @@ if name == "conal":
     spine = body.vertex_groups["spine"].index
     torso = patch({v.index for v in body.data.vertices
                    if v.groups and max(v.groups, key=lambda g: g.weight).group == spine})
-    assert torso[0]
+    neck = body.vertex_groups["neck"].index
+    head = patch({v.index for v in body.data.vertices
+                  if v.groups and max(v.groups, key=lambda g: g.weight).group == neck})
+    assert torso[0] and head[0]
+    # This fitted mouth has only the lower lip in material slot zero.
+    lip = {i for p in objects["conal_mouth"].data.polygons if p.material_index == 0 for i in p.vertices}
+    assert len(lip) == 33 * 8
 
 
 def surface_tree(mesh, patch):
@@ -126,6 +132,7 @@ else:
     targets = {s: objects[f"{name}_hand_t{s}"] for s in (1, -1)}
     calibrate(rig, targets, objects["cup_hand"], objects["cup_table"], events, profile)
 gaps = []
+lip_gaps = []
 release = next(e["frame"] for e in events if e["kind"] == "put_down")
 previous = None
 peak_travel = 0
@@ -135,6 +142,15 @@ for t, graph, prefix, handle, wrist in samples():
         assert finger_points(graph) == original_points[t], ("finger surface moved", t)
     changing = not smooth and any(m["forward"][0][0] < t < m["forward"][-1][0]
                                   for m in profile.get("carry", []))
+    sipping = name == "conal" and 162 < t < 190
+    if name == "conal" and t in (153, 197):
+        # The neighbouring carry ramps run between zero and 105 mm.
+        # An unpinned sip pulled the second midpoint forward by 7.47 mm.
+        assert abs(objects["conal_hand_t1"].delta_location.y + .0525) < 1e-6, ("carry midpoint", t)
+    if sipping and not smooth:
+        changing = True
+        if t == int(t):
+            assert same(original.to_3x3(), wrist.to_3x3()), ("sip rotation", t)
     if changing:
         assert wrist is not None
         old_lock = (rig.matrix_world @ original).inverted() @ mug
@@ -163,11 +179,23 @@ for t, graph, prefix, handle, wrist in samples():
         chest = surface_tree(mesh, torso)
         assert not hand.overlap(chest), ("hand against torso", t)
         assert not bar.tree.overlap(chest), ("handle against torso", t)
+    check_face = name == "conal" and 160 <= t <= 194
+    if check_face:
+        face = surface_tree(mesh, head)
+        points, polygons = geometry(objects["conal_mouth"], graph)
+        mouth = BVHTree.FromPolygons(points, polygons)
+        assert not hand.overlap(face) and not hand.overlap(mouth), ("hand against face", t)
+        assert not bar.tree.overlap(face) and not bar.tree.overlap(mouth), ("handle against face", t)
     assert not hand.overlap(bar.tree) and not other.overlap(bar.tree), ("handle", t)
     for part in (prefix + "body", prefix + "rim", "desk_top", "lap_base", "lid"):
         surface = Surface(objects[part], graph)
         if name == "conal" and part.startswith(prefix):
             assert not surface.tree.overlap(chest), (part, "against torso", t)
+            if check_face:
+                assert not surface.tree.overlap(face), (part, "against head", t)
+                assert not surface.tree.overlap(mouth), (part, "against mouth", t)
+                if part.endswith("_rim") and 165 <= t <= 185:
+                    lip_gaps.append((min(surface.tree.find_nearest(points[i])[3] for i in lip), t))
         assert not hand.overlap(surface.tree), (part, t)
         # Allow intentional contact with the laptop while opening it.
         if part.startswith(prefix) or (name == "mara" and t >= 420):
@@ -180,6 +208,8 @@ for t, graph, prefix, handle, wrist in samples():
         gaps.append((gap, t))
 
 if name == "conal":
+    assert lip_gaps and max(lip_gaps)[0] < .001, max(lip_gaps, default=None)
+    print("Largest lower lip gap", max(lip_gaps))
     assert 0 < peak_travel < .73, ("wrist speed after release", peak_travel)
 assert gaps and max(gaps)[0] < .001, max(gaps)
 after = peaks()
