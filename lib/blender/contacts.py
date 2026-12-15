@@ -30,6 +30,12 @@ class Surface:
             raise ValueError(f"{obj.name} has no faces")
         self.tree = BVHTree.FromPolygons(points, polygons)
 
+    def overlaps(self, points, polygons):
+        """Check surface intersections. A fully enclosed mesh can still return False."""
+        if not polygons:
+            return None
+        return bool(self.tree.overlap(BVHTree.FromPolygons(points, polygons)))
+
     def measure(self, points):
         """Return nearest absolute gap and deepest inward sample.
 
@@ -68,6 +74,16 @@ class _FingerPatch:
         self.indices = indices
         self.count = len(body.data.vertices)
 
+    def faces(self):
+        """Remap complete faces only. Palm and neighbouring finger vertices stay out."""
+        local = {index: i for i, index in enumerate(self.indices)}
+        faces = []
+        for face in self.body.data.polygons:
+            indices = face.vertices
+            if all(index in local for index in indices):
+                faces.append([local[index] for index in indices])
+        return faces
+
     def points(self, graph):
         evaluated = self.body.evaluated_get(graph)
         vertices = evaluated.data.vertices
@@ -98,8 +114,11 @@ def fitted_fingers(body, side):
     return {name: _FingerPatch(body, ids) for name, ids in patches.items() if ids}
 
 
-def grip_samples(context, handle, fingers, frames, *, contact_start=None, contact_end=None):
+def grip_samples(context, handle, fingers, frames, *, contact_start=None, contact_end=None, check_faces=False):
     """Yield per-finger measurements for ordered (frame, phase) pairs in Blender.
+
+    With check_faces, face_overlap flags surface intersections between samples
+    or is None without complete faces. Fitted meshes must retain their topology.
 
     Pass fitted_fingers(body, side) or a map of names to finger objects. Include
     the first contact frame or omit both limits for an unlocked approach.
@@ -112,6 +131,8 @@ def grip_samples(context, handle, fingers, frames, *, contact_start=None, contac
         raise ValueError("Provide both contact limits or neither")
     if contact_start is not None and contact_start > contact_end:
         raise ValueError("Contact ends before it starts")
+    patches = {name: pad.faces() for name, pad in fingers.items()
+               if isinstance(pad, _FingerPatch)} if check_faces else {}
     anchors = {}
     for frame, phase in frames:
         context.scene.frame_set(frame)
@@ -125,9 +146,12 @@ def grip_samples(context, handle, fingers, frames, *, contact_start=None, contac
         for name, finger in fingers.items():
             if isinstance(finger, _FingerPatch):
                 points = finger.points(graph)
+                faces = patches.get(name)
             else:
-                points, _ = geometry(finger, graph)
+                points, faces = geometry(finger, graph)
             distances = surface.measure(points)
+            if check_faces:
+                distances["face_overlap"] = surface.overlaps(points, faces)
             drift = None
             if contact_start is not None and contact_start <= frame <= contact_end:
                 if frame == contact_start:
