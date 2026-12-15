@@ -1,11 +1,12 @@
 # Unreal cloud studio
 
-Living specification and implementation plan, 15 December 2026. Target UE 5.9.0. Keep a product stage open, change one creative decision and judge the returned frame on the laptop. A warm editor is the first experiment. Character authoring, public streaming and a farm can wait.
+Living specification and implementation plan, 15 December 2026. Target UE 5.9.0. Keep a product stage open, change one creative decision and judge the returned frame on the laptop. One jointed character and a short interior have draft evidence. Public streaming and distributed rendering remain outside the tested workflow.
 
 ## Where to start
 
 | Goal | Start here | Evidence |
 |---|---|---|
+| Light a primitive set | Add an optional surface to a cube, cylinder or sphere | [Interior lighting and edit recovery](unreal/discoveries/night-call.md) |
 | Compare a jointed performance | [Beacon walkthrough](../examples/unreal-studio/README.md#compare-two-beacon-performances) | [Timing checks](unreal/discoveries/beacon.md) |
 | Direct a fresh product shot | [Blank stage and selection journal](../examples/unreal-studio/README.md#direct-a-new-radio-shot) | [Managed authoring trials](unreal/discoveries/managed-authoring.md) |
 | Operate an existing cloud take | [Runpod lifecycle commands](../examples/unreal-studio/README.md#operate-a-saved-take-from-the-laptop) | [Startup measurements](unreal/discoveries/managed-startup.md) |
@@ -110,6 +111,6 @@ Epic changed source-sharing terms in 5.9. Fork notices, release forms, Engine Pr
 
 1. Repeat the idle and interrupted save checks on another host. Test a network loss during a request. Require an explicit private deployment decision before a paid test.
 2. Repeat the [first ten-minute study](unreal/discoveries/managed-authoring.md) after measuring a batched review. Record missing features and cost discrepancies before extracting a generic GPU lease. Do not enable provisioning on mock evidence.
-3. Validate a rigged performance, exposure-matched sequence and controlled final preset. Only then consider hybrid distribution. Match engine and plugins, hash all inputs, warm caches, distribute shots before frames and test overlaps for history and simulation differences.
+3. Extend the planted performance test to moving roots and contact. Validate exposure across cameras and a controlled final preset. Only then consider hybrid distribution. Match engine and plugins, hash all inputs, warm caches, distribute shots before frames and test overlaps for history and simulation differences.
 
 For every significant discovery update this page or add a linked note in docs/unreal/discoveries/ before ending the session. Capture objective, revision, environment, attempts, failures, cause, outcome, reproduction, evidence, limitations, next practice and official sources. Label research, single observations, repeated verification, recommendations and superseded advice explicitly. Keep project critique private. Promote repeated findings to a test, helper, preset or skill.

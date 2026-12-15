@@ -7,6 +7,21 @@ import re
 ARC_FPS = 30
 ARC_FRAMES = 150
 
+# Closed material presets for primitive sets. The second field enables emission.
+SURFACES = {
+    "walnut": ((0.23, 0.083, 0.036), False),
+    "birch": ((0.58, 0.30, 0.13), False),
+    "ivory": ((0.78, 0.73, 0.58), False),
+    "ink": ((0.008, 0.016, 0.036), False),
+    "marine": ((0.012, 0.09, 0.13), False),
+    "poppy": ((0.65, 0.064, 0.025), False),
+    "ochre": ((0.95, 0.34, 0.036), False),
+    "jade": ((0.015, 0.34, 0.19), False),
+    "moon": ((0.012, 0.055, 0.18), True),
+    "signal": ((0.12, 1.5, 0.85), True),
+    "bulb": ((1.8, 0.61, 0.14), True),
+}
+
 
 def number(value, lo, hi):
     if type(value) not in (int, float) or not lo <= value <= hi:
@@ -38,7 +53,16 @@ def validate(scene):
             "sphere": {"scale"},
             "product": {"scale"},
         }
-        if kind not in fields or set(actor) != {"type", "position"} | fields[kind]:
+        keys = set(actor)
+        if "surface" in keys:
+            if (
+                kind not in ("cube", "cylinder", "sphere")
+                or not isinstance(actor["surface"], str)
+                or actor["surface"] not in SURFACES
+            ):
+                raise ValueError("Choose a known surface for a primitive")
+            keys.remove("surface")
+        if kind not in fields or keys != {"type", "position"} | fields[kind]:
             raise ValueError("Check actor type and required properties")
         for key in fields[kind] | {"position"}:
             value = actor[key]

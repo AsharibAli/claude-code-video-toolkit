@@ -286,6 +286,19 @@ class Studio(unittest.TestCase):
                 studio.validate(scene)
             self.assertNotEqual(views[0][1], views[-1][1])
 
+    def test_surfaces_are_closed_and_primitive_only(self):
+        for label, surface in (("Floor", "walnut"), ("Body", "signal"), ("Dial", "bulb")):
+            self.scene[label]["surface"] = surface
+        studio.validate(self.scene)
+        for label, value in (("Floor", "/Game/X"), ("Floor", []), ("Key", "jade"), ("Camera", "moon")):
+            scene = self.scene.copy()
+            scene[label] = dict(scene[label], surface=value)
+            with self.assertRaisesRegex(ValueError, "surface"):
+                studio.validate(scene)
+        self.scene["Body"]["type"] = "product"
+        with self.assertRaisesRegex(ValueError, "surface"):
+            studio.validate(self.scene)
+
     def test_closed_scene(self):
         for value in (True, float("inf"), float("nan"), -1, "secret", None):
             self.scene["Key"]["intensity"] = value

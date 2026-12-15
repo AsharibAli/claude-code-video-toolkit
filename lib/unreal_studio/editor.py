@@ -8,7 +8,7 @@ import re
 import traceback
 
 import unreal as ue
-from stage import ARC_FPS, ARC_FRAMES, validate, name
+from stage import ARC_FPS, ARC_FRAMES, SURFACES, validate, name
 
 root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 box = root / "Saved" / "Studio" / os.environ["STUDIO_RUN"]
@@ -39,7 +39,7 @@ def setup():
         raise RuntimeError("new level failed")
 
 
-def finish(label, rgb):
+def finish(label, rgb, emissive=False):
     path = "/Game/" + label
     if asset.does_asset_exist(path):
         return ue.load_asset(path)
@@ -49,8 +49,13 @@ def finish(label, rgb):
     edit = ue.MaterialEditingLibrary
     color = edit.create_material_expression(mat, ue.MaterialExpressionConstant3Vector)
     color.set_editor_property("constant", ue.LinearColor(*rgb, 1))
-    if not edit.connect_material_property(color, "", ue.MaterialProperty.MP_BASE_COLOR):
-        raise RuntimeError("Could not connect base color")
+    output = (
+        ue.MaterialProperty.MP_EMISSIVE_COLOR
+        if emissive
+        else ue.MaterialProperty.MP_BASE_COLOR
+    )
+    if not edit.connect_material_property(color, "", output):
+        raise RuntimeError("Could not connect material color")
     edit.recompile_material(mat)
     asset.save_loaded_asset(mat)
     return mat
@@ -121,6 +126,9 @@ def apply(scene):
                     else:
                         material = finish("Ink", (0.012, 0.037, 0.052))
                     comp.set_material(slot, material)
+            elif "surface" in spec:
+                surface = spec["surface"]
+                comp.set_material(0, finish("Stage_" + surface, *SURFACES[surface]))
             else:
                 comp.set_material(
                     0,
