@@ -8,6 +8,7 @@ COLORS = {
     "Lagoon": (0.008, 0.27, 0.27),
     "Marigold": (0.99, 0.26, 0.025),
     "Ice": (0.32, 0.95, 1),
+    "HarbourGlass": (4.0, 1.65, 0.32),
 }
 
 
@@ -41,7 +42,9 @@ def cast(root, actors, finish):
     comp.set_skeletal_mesh_asset(mesh)
     slots = list(map(str, comp.get_material_slot_names()))
     for index, key in enumerate(slots):
-        comp.set_material(index, finish("Beacon" + key, COLORS[key]))
+        comp.set_material(
+            index, finish("Beacon" + key, COLORS[key], emissive=key == "HarbourGlass")
+        )
     return dict(
         assets=paths,
         slots=slots,
