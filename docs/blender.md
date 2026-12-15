@@ -33,6 +33,7 @@ its own page, so read the one the job needs.
 
 | For | Read |
 |-----|------|
+| A swept mesh disappears at a flat rim | [Repeated ring centres](blender/discoveries/sweep-endpoints.md) |
 | Checking finger contact and slip on a moving prop | [Grasp diagnostics](blender/discoveries/grasp-contact.md) |
 | Inspecting bend and angular speed across adjacent frames | [Joint motion](blender/discoveries/joint-motion.md) |
 | Choosing a worker for a pose, a sequence or a portrait batch | [Complete session times and costs](blender/benchmarks/workloads.md) |
