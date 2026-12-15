@@ -11,7 +11,7 @@ uv run tools/unreal_controller.py --project "$PROJECT" sample > "$P/imported.jso
 uv run examples/unreal-studio/check_step.py "$P"
 ```
 
-Generate both locked readings and render the returned sequences locally. Check feet at frames 18, 35, 50 and 66. Compare the hand at 94, 106 and 118. Save output separately. The managed wave command assumes the original joint list and stage. This variant was tested locally only.
+Generate both locked readings and render the returned sequences locally. Check feet at frames 18, 35, 50 and 66. Compare the hand at 94, 106 and 118. Save output separately. The managed wave command defaults to the original joint list and stage. The later [managed step trial](managed-step.md#mac-and-linux-comparison) used the step option to repeat this comparison on Linux.
 
 ## Measurements and limits
 
