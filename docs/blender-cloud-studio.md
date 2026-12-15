@@ -32,6 +32,8 @@ Private local files and [key based SSH](https://docs.runpod.io/pods/configuratio
 
 ## Quality and measurement
 
+Use the [workload comparison](blender/benchmarks/workloads.md) for measured session times from startup through cleanup, including returned files and posted charges. The table below gives targets for an already running worker.
+
 | Profile | Size | Warm target per frame |
 |---|---|---|
 | inspect | 640x360 | 1 to 3 s |
