@@ -1153,6 +1153,11 @@ class BlenderCheckTests(unittest.TestCase):
             self.assertLessEqual(checks[kind], 0.03, kind)
         self.assertLessEqual(checks['snap_m'], 0.02)
 
+    def check_fitted_grip(self, scene):
+        probe = ROOT / 'tests/fixtures/blender-contacts/fitted_grip.py'
+        subprocess.run([blender_render.find_blender(), '-b', '--factory-startup', '--disable-autoexec',
+                        scene, '--python-exit-code', '1', '-P', probe], check=True)
+
     def test_a_mug_is_taken_by_its_handle_drunk_from_and_put_down_level(self):
         """Someone at the kitchen table takes the mug by its handle, lifts it, starts a sip that stops short,
         drinks, and puts it down. The mug is level in the hand throughout (the tip of a sip is the mug's own),
@@ -1170,6 +1175,7 @@ class BlenderCheckTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / 'spec.json').write_text(json.dumps(spec))
             checks = blender_render.run_compiler(Path(tmp) / 'spec.json', Path(tmp) / 'out', 'check', '480x270', None)
+            self.check_fitted_grip(Path(tmp) / 'out' / 'scene.blend')
             events = json.loads((Path(tmp) / 'out' / 'events.json').read_text())
         self.assertEqual([e['kind'] for e in events['events'] if e['kind'] in ('pick_up', 'sip', 'put_down')],
                          ['pick_up', 'sip', 'sip', 'put_down'])
@@ -1304,6 +1310,7 @@ class BlenderCheckTests(unittest.TestCase):
             release = ROOT / 'tests/fixtures/blender-contacts/kitchen_release.py'
             subprocess.run([blender_render.find_blender(), '-b', '--factory-startup', '--disable-autoexec',
                             tmp / 'film' / 'scene.blend', '--python-exit-code', '1', '-P', release], check=True)
+            self.check_fitted_grip(tmp / 'film' / 'scene.blend')
             at_table = json.loads((tmp / 'kitchen.json').read_text())
             shut = {**at_table, 'beats': at_table['beats'] + [{'at': 'T9_claude+0.5', 'do': 'close_lid', 'by': 'mara'}]}
             (tmp / 'shut.json').write_text(json.dumps(shut))

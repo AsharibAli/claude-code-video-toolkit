@@ -316,3 +316,103 @@ hand cleared the mug and furniture on 2,887 additional fractional samples.
 These trials used edited finger poses. The compiler change alone leaves
 existing finger intersections and skin stretch for separate work. Recheck
 both fits after changing the grip or wrist path.
+
+### Calibrate a fitted grip
+
+**Verified with Blender 5.3.0 on macOS, 15 December 2026.** Refit the
+two public kitchen bodies on 9377128. With face checks on, the ring finger
+crossed the handle on all 57 sampled hold frames after the first character
+picked up the mug and all 198 on the second. The second little finger
+crossed on 177. The baseline wrist stayed fixed relative to the grip.
+
+Use the [kitchen calibrations](../../../examples/blender-kitchen/grips.json)
+as starting points for those exact actions. Put one object in
+`set.mug.grip` as in the [example](../../../examples/blender-kitchen/README.md#test-a-fitted-grip).
+The experimental option supports a fitted left hand and one pickup and
+release in either order. The uncalibrated action remains the default.
+
+* `curl` gives the change in degrees at the base and tip of each named
+  finger from the pose one frame after pickup. Zeroes keep that pose while
+  changing when the finger closes. Omit a finger to keep its animation.
+* `path` sets three offsets in metres in the table mug's axes. Positive X
+  goes out along the handle, Y crosses it and Z lifts the fingers.
+  `frames.span` controls how long the wrist follows the grip before
+  returning to its original path. The outward offset ends at 1.2 times
+  that span. `delay` postpones the outward motion and `retreat` sets the
+  time to reach the side offset. `close` and `open` count frames back
+  from pickup and forward from release.
+* `align_pickup` corrects the position of the reaching hand after the
+  elbow turns. Trying to correct the wrist rotation directly raised the
+  second pickup's peak wrist speed from 120 to 539 degrees per second
+  over frames 35 to 52, sampled eight times per frame.
+* `fold` protects the little finger near the desk. Use the same curl
+  convention, then `swing` about the bone's local `axis` and `twist` about
+  its Y axis in degrees. At `low` metres above the resting mug centre,
+  start relaxing the tuck over `lift` metres. Increasing that distance
+  from 85 to 107 mm removed a speed peak before release.
+* `ring_tip` lists pairs of mug tilt and extra tip curl in degrees.
+  The correction interpolates linearly and holds the end values outside
+  the range. One fixed curl cleared both switches but crossed the handle
+  during 52 whole frames of the second character's sips.
+* `free_hand` moves the opposite hand. Each key gives an absolute frame
+  followed by X, Y and Z offsets in metres in the wrist target parent's
+  axes. Start and end at zero offset. Recheck these keys after retiming.
+  The first example needed 12 cm of clearance while rolling the chair in.
+  During the sip that hand crossed the mug on frames 489 through 514.
+  Moving it 12 cm still caught the rim. A 16 cm offset cleared it.
+
+Key the approaching hand target's delta location. Leave the wrist rotation and
+the original target curves alone. Hold the selected finger poses until
+the half frame switch. A linear offset over the half frame on the table
+side kept up with the table mug. Easing that last half frame left
+crossings between quarter frame probes.
+
+Run the regressions from the toolkit root with Blender on PATH.
+
+```bash
+uv run python -m unittest discover -s tests/python -p test_blender_spec.py \
+  -k invented_model -k a_mug_is_taken -v
+```
+
+The [probe](../../../tests/fixtures/blender-contacts/fitted_grip.py)
+applies each calibration in memory to its original checked scene. It
+compares the mug and held wrist matrices and the pairs of intersecting
+fingers with the originals. It checks all whole frames from the start of
+the study, 127 more samples inside each switch interval and eighth frame
+angular speeds across the two transitions separately. To repeat the
+denser comparison on a saved original with its events.json alongside,
+run the following before applying a calibration.
+
+```bash
+blender -b --factory-startup --disable-autoexec examples/blender-kitchen/out/scene.blend \
+  --python-exit-code 1 -P tests/fixtures/blender-contacts/fitted_grip.py -- --dense
+```
+
+| Measurement | Kitchen example | Two sips |
+| --- | ---: | ---: |
+| Frames checked | 1 to 662 | 25 to 300 |
+| Samples including quarter frames and switches | 2,893 | 1,349 |
+| Largest sampled ring gap in hand, mm | 0.166 | 0.652 |
+| Peak finger speed around pickup before, degrees/s | 717.5 | 816.6 |
+| Peak finger speed around pickup after, degrees/s | 437.4 | 792.1 |
+| Peak finger speed around release before, degrees/s | 423.4 | 363.8 |
+| Peak finger speed around release after, degrees/s | 326.2 | 363.8 |
+
+The gripping hand cleared the handle, mug body, rim, tabletop, lid and
+laptop base at those samples. No new finger pair intersected. The gap
+is an upper bound on the nearest ring surface distance, sampled from
+both surfaces. It cannot prove a firm hold. The hand travels farther
+to get around the mug. Its angular speed can stay the same while its
+centre moves faster. On the second release, peak wrist travel rose
+from 0.726 to 1.387 m/s over frames 245 to 270. Peak forearm rotation
+rose from 217 to 321 degrees per second. Inspect the approach in motion.
+
+The probe checks both hands against the mug and the gripping hand
+against furniture. It also checks the free hand against the desk and
+laptop from frame 420 in the first example, after opening the lid.
+It does not check the two hands against each other. The second fit
+retains finger overlaps and fails the compiler's skin check. Peak
+stretch rose from 5.47 at frame 148 to 5.57 at frame 106, above the
+limit of 4. A trial that shifted the resting wrist 75 mm towards the
+actor also put the hand 46 mm inside the body. Removing that shift
+cleared the body and kept the hand clear of the desk.

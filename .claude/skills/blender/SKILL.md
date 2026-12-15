@@ -380,7 +380,11 @@ frames from the render camera. Repeat the correction at a second hand size.
 For one skinned body, use [fitted_fingers](../../../docs/blender/discoveries/grasp-contact.md#fingers-on-a-single-fitted-mesh)
 with the anatomical side. Measure the mug body and handle before pickup,
 then switch to the carried copy. Anchor drift only after the grip closes.
-Check for gaps as well as penetration on a second fit.
+Check for gaps as well as penetration on a second fit. For a fitted
+left hand in the kitchen, [calibrate the grip](../../../docs/blender/discoveries/grasp-contact.md#calibrate-a-fitted-grip)
+with `set.mug.grip` only after measuring the original action. Check
+finger faces, the tabletop and the wrist path through both switches.
+Repeat at fractional frames. Each fit needs its own measurements.
 
 A wrist can twist while its centre stays still. For a fitted rig, run
 [joint_motion](../../../docs/blender/discoveries/joint-motion.md) on the
