@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch, Mock
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageStat
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import unreal as studio
@@ -220,7 +220,14 @@ class Studio(unittest.TestCase):
         changed = studio.request(
             root, "capture", scene=self.scene, camera="Camera", mode="inspect"
         )
-        self.assertNotEqual(ref["sha256"], changed["sha256"])
+
+        # Temporal noise can change a digest without a meaningful edit.
+        def green_minus_red(result):
+            with Image.open(result["png"]) as frame:
+                red, green, _ = ImageStat.Stat(frame.convert("RGB")).mean
+                return green - red
+
+        self.assertGreater(green_minus_red(changed) - green_minus_red(ref), 10)
         state = studio.request(root, "inspect")
         self.assertEqual(result["pid"], state["pid"])
         self.assertEqual(self.scene, state["scene"])

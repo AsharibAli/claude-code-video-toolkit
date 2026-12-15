@@ -69,7 +69,7 @@ Wait for the first terminal to exit. Restart with the same folder and inspect be
 
 ## Automated smoke test
 
-Only run this on a **disposable** editor. The test replaces the managed scene and checks two different frame digests in one PID. It needs no production assets.
+Only run this on a **disposable** editor. The test replaces the managed scene and checks that changing the key from orange to green shifts the actual pixel colours in one PID. It needs no production assets.
 
 ```sh
 uv run tools/unreal.py --project scratch/verification start

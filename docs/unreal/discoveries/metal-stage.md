@@ -4,7 +4,7 @@
 
 ## Can one process make useful alternatives?
 
-Yes for this scene. The live test loaded primitive actors and compared two different PNG digests after a light change on the same editor PID. Two manual sessions produced different images at six angles and three light settings. The six tile sheet lets a director judge when the dial clears the silhouette. View 1 almost hides it. View 4 shows both the top rim and the dial. Gold gives stronger separation around the dial than the red rim in blueHour. We kept view 4 and the gold levels.
+Yes for this scene. The live test loaded primitive actors and compared the rendered colour response after a light change on the same editor PID. Two manual sessions produced different images at six angles and three light settings. The six tile sheet lets a director judge when the dial clears the silhouette. View 1 almost hides it. View 4 shows both the top rim and the dial. Gold gives stronger separation around the dial than the red rim in blueHour. We kept view 4 and the gold levels.
 
 | Local observation | Seconds | Interval |
 |---|---:|---|
@@ -34,3 +34,13 @@ Each movie is five seconds at 30 fps. Both H.264 outputs passed silent QC. Inspe
 * **Verified dimensions, incomplete material equivalence.** Blender exported a 0.68 m mesh. Unreal reported half extents of 31.2, 32.6 and 34.0 cm. The dial faces towards positive Y here. Imported finishes initially looked white. On reimport only the mesh was returned. Rebuilding by numeric slot made a gold body because the last joined grille came first. Naming slots InkBody, BrassBand and Grille and matching prefixes restored the reference layout. Smooth by angle reduced visible facets. Compare the neutral Blender reference with the coloured lights in the [actual queue frames](../../../examples/unreal-studio/arc.jpg). No claim of identical BRDF, exposure or camera calibration.
 * **Observed lifecycle.** A startup QUIT command left the process alive. The supervisor requests termination, waits and can kill its own child. Epic's bundled MCP also announced port 8000 on early runs. Setting bAutoStartServer=False in the per-project defaults removed that startup message on two subsequent projects. This log observation is not a network audit. Use host isolation regardless.
 * **Recommended next check.** Hash a stopped snapshot, restore into another private machine, compare map and bindings and repeat this shot. Keep the report, hardware, driver, shader counts, cold and warm timings and receipt together with the project. Publish only sanitised measurements and freely shareable frames.
+
+## Replay after a process restart
+
+**Observed twice on the named-slot project.** The next editor started in 22.43 s. Before any edits, all eight actors, the goldFour checkpoint state and saved Arc asset were present. The same 150-frame queue job took 10.274 s and the encoded file passed silent QC again. Comparing both ordered frame sets gave zero identical PNG hashes out of 150. Mean absolute differences in each RGB channel stayed below 0.04 on a 0 to 255 scale at frames 0, 75 and 149. FFmpeg reported overall SSIM 0.996153 on the two encoded clips.
+
+```sh
+ffmpeg -i first/studio.mp4 -i replay/studio.mp4 -lavfi ssim -f null -
+```
+
+**Superseded check.** A changed digest proves a byte difference only. Keep SHA-256 for file transfer. The live test now requires a directional change in mean green minus red after changing the key colour. For render regression use decoded frames and a tolerance calibrated on repeated controls. Neither the cause of the variation nor a universal tolerance has been established.
