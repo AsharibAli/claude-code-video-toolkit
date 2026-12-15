@@ -19,3 +19,14 @@ All 90 patch checks passed on nine corrected Mac Metal frames at minus one, zero
 Three interior frames viewed at zero, one and two extra stops showed how strongly the choice affects the actor against a dark background. Apply creative exposure before the view and keep it separate from chart compensation. The source EXRs stayed unchanged.
 
 The ACES comparison exercises the same processor on both sides. It tests agreement with the expected chart under that view. It cannot independently establish ACES conformance, monitor calibration, encoded video playback or agreement with another machine.
+
+## Check the viewing copy
+
+The first five-second H.264 encode passed silent QC but ffprobe reported unknown transfer and primaries. For the sRGB view I used limited-range YUV with a BT.709 matrix and set the H.264 metadata explicitly during a stream copy. Use this only for pixels that have already received that display transform. A metadata change does not convert colour.
+
+```sh
+ffmpeg -i review.mp4 -c copy -bsf:v h264_metadata=colour_primaries=1:transfer_characteristics=13:matrix_coefficients=1 -colorspace bt709 -color_trc iec61966-2-1 -color_primaries bt709 tagged.mp4
+ffprobe -v error -show_entries stream=color_space,color_transfer,color_primaries,color_range,nb_frames -of compact tagged.mp4
+```
+
+The corrected stream reported BT.709 primaries and matrix, IEC 61966-2-1 transfer, limited range and 150 frames. At 12 sampled frames the largest frame mean absolute RGB difference from the pre-encode display pixels was 1.02 on a 0 to 255 scale. This is a local decoder check. Keep the source EXRs for further editing.
