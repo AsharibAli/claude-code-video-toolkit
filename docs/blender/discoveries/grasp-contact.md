@@ -275,3 +275,44 @@ Recheck both penetration and separation on each fit.
 Applying the same offsets on the fresh second fit increased maximum ring
 finger depth from 7.46 to 7.67 mm. Keep any correction specific to the
 measured hand until it passes on another one.
+
+### One full size mug through pickup and release
+
+**Verified on macOS with Blender 5.3.0, 15 December 2026.** On d2bdc77
+the kitchen switched between a mug attached to the wrist and another on
+the table by interpolating their scales. Both appeared at reduced size
+between frames. Stepping those keys alone still left a jump. In two
+fitted trials the largest change across a switch was 4.59 mm and 3.69
+degrees, measured 0.002 frames to either side.
+
+After keying the actor, sample the world pose of the hand mug's
+pour pivot halfway between the adjacent keys. This includes any tilt
+from a sip. Key the table mug there, using the Euler turn closest to
+its resting turn. Keep the original table pose on both surrounding
+frames. Switch scale in a single step at the midpoint. This preserves
+the wrist animation. The two paths meet, though their speeds can differ.
+
+Run the synthetic pickup and release without a character asset.
+
+```bash
+uv run python -m unittest discover -s tests/python -p test_blender_handoff.py -v
+```
+
+The test samples both transitions in steps of 1/128 frame, including a
+turn across 180 degrees. It also checks the visible pose on either side
+of the switch and compares every whole frame with the original. The
+[kitchen check](../../../tests/fixtures/blender-contacts/kitchen_release.py)
+repeats the switch probes after a source build and reload.
+
+**Observed on two edited fits.** Across four transfers the largest change
+fell to 0.0421 mm and 0.037 degrees or less at the same sample spacing.
+Moving the probes ten times closer reduced those bounds to 0.0041 mm and
+0.0037 degrees. For a small turn use the relative
+quaternion and compute `2 * atan2(hypot(q.x, q.y, q.z), abs(q.w))`.
+Reading its angle directly rounded these turns to zero.
+
+The original whole frame reports matched on all 799 samples. The gripping
+hand cleared the mug and furniture on 2,887 additional fractional samples.
+These trials used edited finger poses. The compiler change alone leaves
+existing finger intersections and skin stretch for separate work. Recheck
+both fits after changing the grip or wrist path.

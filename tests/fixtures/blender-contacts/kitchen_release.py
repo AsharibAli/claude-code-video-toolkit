@@ -32,3 +32,16 @@ for frame in range(start + 1, end):
         assert hit["depth"] < 0.0001, (frame, name, hit)
         if name == "desk_top" and frame == (start + end) // 2:
             assert hit["gap"] < 0.015, ("hand lifted off the desk", frame, hit)
+
+# Check the visible geometry after the compiler has saved and reloaded the rig.
+hand, table = (scene.objects["cup_" + name + "_body"] for name in ("hand", "table"))
+for frame, outgoing, incoming in ((start, hand, table), (end - 1, table, hand)):
+    poses = []
+    for phase, visible, hidden in ((.498, outgoing, incoming), (.502, incoming, outgoing)):
+        scene.frame_set(frame, subframe=phase)
+        assert all(abs(s - 1) < 1e-5 for s in visible.matrix_world.to_scale())
+        assert hidden.matrix_world.to_scale().length < 1e-5
+        poses.append(visible.matrix_world.copy())
+    a, b = poses
+    assert (a.translation - b.translation).length < .0002, (frame, a, b)
+    assert max(row.length for row in a.to_3x3() - b.to_3x3()) < .003, (frame, a, b)
