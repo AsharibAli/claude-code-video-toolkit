@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -254,6 +255,72 @@ class CommandTests(unittest.TestCase):
             cutdown.parse_args(['-i', str(self.video), '--subtitle-font', 'some.ttf'])
         with self.assertRaises(SystemExit):
             cutdown.parse_args(['-i', str(self.video), '--subtitles', str(self.srt), '--subtitle-size', '4'])
+
+
+class BrandTests(unittest.TestCase):
+    """--brand gives the plate the brand's dark ground and the text what reads on it."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        root = Path(self.folder.name)
+        self.video, self.srt = root / 'black.mp4', root / 'black.srt'
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=320x180:r=10:d=6',
+                        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(self.video)], check=True, capture_output=True)
+        self.srt.write_text(SRT, encoding='utf-8')
+        self.brands = root / 'brands'
+        patcher = patch.object(cutdown, 'brand_colors', self.colors)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.palette = {'bgDark': '#323E66', 'textDark': '#222326'}
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def colors(self, brand):
+        if brand != 'house':
+            raise ValueError(f'brand not found: {brand}')
+        return Path('brands/house/brand.json'), self.palette
+
+    def subtitles(self, *argv) -> dict:
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            self.assertEqual(cutdown.main(['-i', str(self.video), '--subtitles', str(self.srt), *argv,
+                                           '--dry-run', '--json']), 0)
+        plan = json.loads(stream.getvalue())
+        return {**plan['outputs'][0]['subtitles'], 'warnings': plan['warnings']}
+
+    def test_without_a_brand_the_plate_is_near_black_and_the_text_white(self):
+        plan = self.subtitles()
+        self.assertEqual((plan['color'], plan['plate']), ('#FFFFFF', '#101014'))
+
+    def test_a_brand_gives_its_dark_ground_as_the_plate_and_white_text(self):
+        plan = self.subtitles('--brand', 'house')
+        self.assertEqual((plan['color'], plan['plate']), ('#FFFFFF', '#323E66'))
+        self.assertEqual(plan['warnings'], [])
+
+    def test_a_brand_whose_ground_is_light_gets_its_dark_text(self):
+        self.palette = {'bgDark': '#F2EDE4', 'textDark': '#222326'}
+        plan = self.subtitles('--brand', 'house')
+        self.assertEqual((plan['color'], plan['plate']), ('#222326', '#F2EDE4'))
+
+    def test_a_colour_given_by_hand_stays_and_the_brand_fills_in_the_other(self):
+        plan = self.subtitles('--brand', 'house', '--subtitle-color', '#FFD400')
+        self.assertEqual((plan['color'], plan['plate']), ('#FFD400', '#323E66'))
+        plan = self.subtitles('--brand', 'house', '--subtitle-plate', '#FFFFFF')
+        self.assertEqual((plan['color'], plan['plate']), ('#222326', '#FFFFFF'))
+
+    def test_the_same_brand_still_sets_the_pad_colour(self):
+        self.assertEqual(cutdown.parse_args(['-i', str(self.video), '--mode', 'pad', '--brand', 'house']).pad_color,
+                         '0x323E66')
+
+    def test_text_that_is_hard_to_read_on_its_plate_is_warned_about(self):
+        plan = self.subtitles('--subtitle-color', '#3A3A3A')
+        self.assertEqual(len(plan['warnings']), 1)
+        self.assertIn('hard to read on the plate', plan['warnings'][0])
+
+    def test_contrast_runs_from_one_to_twenty_one(self):
+        self.assertAlmostEqual(cutdown.contrast('0x000000', '0xFFFFFF'), 21.0, places=1)
+        self.assertAlmostEqual(cutdown.contrast('0x777777', '0x777777'), 1.0, places=3)
 
 
 class RenderTests(unittest.TestCase):
