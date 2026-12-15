@@ -362,8 +362,8 @@ release in either order. The uncalibrated action remains the default.
   During the sip that hand crossed the mug on frames 489 through 514.
   Moving it 12 cm still caught the rim. A 16 cm offset cleared it.
 
-Key the approaching hand target's delta location. Leave the wrist rotation and
-the original target curves alone. Hold the selected finger poses until
+For the approach, key the hand target's delta location. Leave the wrist
+rotation and the original target curves alone. Hold the selected finger poses until
 the half frame switch. A linear offset over the half frame on the table
 side kept up with the table mug. Easing that last half frame left
 crossings between quarter frame probes.
@@ -378,7 +378,8 @@ uv run python -m unittest discover -s tests/python -p test_blender_spec.py \
 The [probe](../../../tests/fixtures/blender-contacts/fitted_grip.py)
 applies each calibration in memory to its original checked scene. It
 compares the mug and held wrist matrices and the pairs of intersecting
-fingers with the originals. It checks all whole frames from the start of
+fingers with the originals. Inside an authored carry move it compares
+the handle relative to the wrist. It checks all whole frames from the start of
 the study, 127 more samples inside each switch interval and eighth frame
 angular speeds across the two transitions separately. To repeat the
 denser comparison on a saved original with its events.json alongside,
@@ -531,3 +532,46 @@ found crossings on 125 whole frames, down from 136. These include the
 partial sip and the resting palm after release. The compiler's palm
 and fingertip distance checks skip a carrying hand and missed the
 resting palm crossing. A clean finger report alone cannot certify the pose.
+
+## Clear the chest during a sip
+
+At frame 100 the mug disappeared into the shirt on the second fit. The
+resting palm crossed it at 300. Moving the wrist forward alone tipped
+the mug. Keeping the hand level while the elbow swung back still gave
+a fast twist. Guide the elbow and wrist together.
+
+The second [profile](../../../examples/blender-kitchen/grips.json) uses
+two optional controls. Both use absolute frames and distances in metres
+along the wrist target parent's axes. Refit them after a timing change.
+
+* Each move in `carry` has `forward` pairs of frame and distance along
+  negative Y. Start and finish at zero on existing elbow and wrist keys.
+  Keep moves separate, in order and at least two frames inside the hold.
+  Give `pause` as the stop frame, resume frame and fraction of the turn
+  to complete before stopping. The elbow pole and hand orientation
+  ease together. The mug keeps its original tilt relative to the hand.
+  Pin the boundary handles first. Automatic smoothing changed the mug
+  pose even at 246.75 when the last edited interval ended at 242.
+* `rest` gives the start and end frames of a sideways move and its
+  signed X offset. Begin after the fingers finish opening. The palm
+  moves 23 mm outward here and holds that offset through the last frame.
+
+Run the two sip tests with `-k a_mug_is_taken -k fitted_skin_smoothing`
+and repeat the dense probe above. On the second fit it tests the gripping
+hand, handle, rim and mug body against faces touching a vertex weighted
+most strongly to the spine. It compares the original and revised poses
+outside the moves and measures the wrist every eighth frame during the hold.
+
+| Second fit | Previous | Guided carry |
+| --- | ---: | ---: |
+| Peak wrist rotation during hold, degrees per second | 2055 | 427 |
+| Peak wrist travel during hold, m/s | 1.739 | 1.733 |
+| Compiler stretch with 20 passes | 3.75 | 3.61 |
+| Peak stretch in the two eighth frame windows above | 3.831 | 3.350 |
+
+The chest probe found no crossings in 1,445 samples. The other fit
+kept its original calibration. The chest check excludes the head.
+A separate check of the mesh outside the arms found rim contact at
+165 through 174 and mug body contact at 166 through 172 on the head.
+The rim should meet the lips. Inspect the cup wall and face separately
+before accepting the close shot.

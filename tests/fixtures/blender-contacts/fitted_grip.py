@@ -28,21 +28,34 @@ assert len(switches) == 2
 
 # Include palm and boundary faces in the collision test, even when only
 # one vertex belongs to the hand. Use complete finger faces for self contact.
-def hand_patch(side, fingers):
-    palm = body.vertex_groups["hand." + side].index
-    ids = {i for p in fingers.values() for i in p.indices}
-    ids.update(v.index for v in body.data.vertices if v.groups and max(v.groups, key=lambda g: g.weight).group == palm)
+def patch(ids):
     polys = [tuple(p.vertices) for p in body.data.polygons if ids.intersection(p.vertices)]
     indices = sorted({i for p in polys for i in p})
     lookup = {v: i for i, v in enumerate(indices)}
     return indices, [[lookup[i] for i in p] for p in polys]
 
 
+def hand_patch(side, fingers):
+    palm = body.vertex_groups["hand." + side].index
+    ids = {i for p in fingers.values() for i in p.indices}
+    ids.update(v.index for v in body.data.vertices if v.groups and max(v.groups, key=lambda g: g.weight).group == palm)
+    return patch(ids)
+
+
 left = hand_patch("L", pads)
 right = hand_patch("R", fitted_fingers(body, "right"))
 
 
-def hand_tree(mesh, patch):
+if name == "conal":
+    # The head is weighted to the neck. Include the chest and its seams,
+    # leaving the deliberate rim contact at the mouth out of this probe.
+    spine = body.vertex_groups["spine"].index
+    torso = patch({v.index for v in body.data.vertices
+                   if v.groups and max(v.groups, key=lambda g: g.weight).group == spine})
+    assert torso[0]
+
+
+def surface_tree(mesh, patch):
     indices, polygons = patch
     vertices = mesh.data.vertices
     mat = mesh.matrix_world
@@ -78,6 +91,9 @@ def peaks():
         rows = joint_motion(bpy.context, rig, bones, start, end, subdivisions=8)
         for wrist in (True, False):
             result.append(max(row["speed_deg_s"] or 0 for row in rows if (row["bone"] == "hand.L") == wrist))
+    if name == "conal":
+        rows = joint_motion(bpy.context, rig, ["hand.L"], switches[0] + 1, switches[1], subdivisions=8)
+        result.append(max(row["speed_deg_s"] or 0 for row in rows))
     return result
 
 
@@ -117,9 +133,17 @@ for t, graph, prefix, handle, wrist in samples():
     mug, original, overlaps = before[t]
     if t in original_points:
         assert finger_points(graph) == original_points[t], ("finger surface moved", t)
-    assert same(mug, handle.matrix_world), ("mug moved", t)
+    changing = not smooth and any(m["forward"][0][0] < t < m["forward"][-1][0]
+                                  for m in profile.get("carry", []))
+    if changing:
+        assert wrist is not None
+        old_lock = (rig.matrix_world @ original).inverted() @ mug
+        new_lock = (rig.matrix_world @ wrist).inverted() @ handle.matrix_world
+        assert same(old_lock, new_lock), ("grip moved", t)
+    else:
+        assert same(mug, handle.matrix_world), ("mug moved", t)
     assert (wrist is None) == (original is None)
-    if wrist is not None:
+    if wrist is not None and not changing:
         assert same(original, wrist), ("held wrist moved", t)
     current = pairs(graph)
     assert current <= overlaps, ("new finger intersection", t)
@@ -132,12 +156,18 @@ for t, graph, prefix, handle, wrist in samples():
                 peak_travel = max(peak_travel, (position - previous[1]).length / elapsed)
             previous = t, position
     mesh = body.evaluated_get(graph)
-    hand = hand_tree(mesh, left)
-    other = hand_tree(mesh, right)
+    hand = surface_tree(mesh, left)
+    other = surface_tree(mesh, right)
     bar = Surface(handle, graph)
+    if name == "conal":
+        chest = surface_tree(mesh, torso)
+        assert not hand.overlap(chest), ("hand against torso", t)
+        assert not bar.tree.overlap(chest), ("handle against torso", t)
     assert not hand.overlap(bar.tree) and not other.overlap(bar.tree), ("handle", t)
     for part in (prefix + "body", prefix + "rim", "desk_top", "lap_base", "lid"):
         surface = Surface(objects[part], graph)
+        if name == "conal" and part.startswith(prefix):
+            assert not surface.tree.overlap(chest), (part, "against torso", t)
         assert not hand.overlap(surface.tree), (part, t)
         # Allow intentional contact with the laptop while opening it.
         if part.startswith(prefix) or (name == "mara" and t >= 420):
@@ -153,5 +183,7 @@ if name == "conal":
     assert 0 < peak_travel < .73, ("wrist speed after release", peak_travel)
 assert gaps and max(gaps)[0] < .001, max(gaps)
 after = peaks()
+if name == "conal":
+    assert after[-1] < 450, ("wrist speed during carry", after[-1])
 assert all(a <= b + .1 for a, b in zip(after, speeds)), (speeds, after)
 print("Grip samples", len(before), "worst ring gap", max(gaps), "peak wrist and finger speeds", speeds, after)
