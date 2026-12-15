@@ -1,5 +1,6 @@
 """Check the pose and picture timing of Beacon's two listening takes."""
 
+from fractions import Fraction
 import json
 from pathlib import Path
 import sys
@@ -66,7 +67,37 @@ def compare(first, second):
     )
 
 
+def audio_timing(streams):
+    if len(streams) != 1:
+        raise ValueError("Expected one audio stream")
+    track = streams[0]
+    if (
+        track.get("start_pts") != 0
+        or track.get("channels") != 2
+        or track.get("sample_rate") != "48000"
+        or track.get("duration_ts", 0) * Fraction(track["time_base"]) != 5
+    ):
+        raise ValueError("Expected five seconds of 48 kHz stereo starting at zero")
+
+
 def audio(path):
+    probe = subprocess.check_output(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream=channels,sample_rate,start_pts,duration_ts,time_base",
+            "-of",
+            "json",
+            str(path.resolve()),
+        ],
+        timeout=30,
+    )
+    audio_timing(json.loads(probe)["streams"])
+    # Drop any AAC padding after the verified presentation interval.
     raw = subprocess.check_output(
         [
             "ffmpeg",

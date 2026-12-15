@@ -24,6 +24,8 @@ uv run examples/unreal-studio/check_listening.py "$P"
 cp examples/unreal-studio/listening.html "$P/"
 ```
 
+Keep the session record and both render receipts with the imported sample. From inside the export folder, run `shasum -a 256 Beacon.fbx source.json set.json stage.json imported.json A.mp4 B.mp4 > SHA256SUMS` when you assemble the takes. Verify with `shasum -a 256 -c SHA256SUMS` before reuse. This detects later substitutions. The checker cannot establish that a pose file and movies came from the same run.
+
 ## Timing key for the director
 
 | Event at 30 fps, from zero | A | B |

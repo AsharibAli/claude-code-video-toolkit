@@ -8,7 +8,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/unreal-studio"))
 from listening import beats
-from check_listening import compare, matched_audio, check_eyes
+from check_listening import audio_timing, compare, matched_audio, check_eyes
 
 
 class Listening(unittest.TestCase):
@@ -49,6 +49,24 @@ class Listening(unittest.TestCase):
         b[12] = 200
         with self.assertRaisesRegex(ValueError, "shared"):
             compare(a, b)
+
+    def test_audio_timing(self):
+        track = dict(
+            start_pts=0,
+            channels=2,
+            sample_rate="48000",
+            duration_ts=240000,
+            time_base="1/48000",
+        )
+        audio_timing([track])
+        for bad in (
+            [],
+            [track, track],
+            [dict(track, duration_ts=240001)],
+            [dict(track, start_pts=1)],
+        ):
+            with self.assertRaises(ValueError):
+                audio_timing(bad)
 
     def test_audio_controls(self):
         a = np.zeros((240000, 2), np.float32)

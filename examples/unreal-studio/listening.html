@@ -65,9 +65,10 @@ Let the shot finish. If there is no clear moment, leave it unmarked.</p>
   start.onclick = async () => {
     start.disabled = true
     try {
+      if (film.error) film.load()
       await film.play()
       started = true
-      mark.disabled = false
+      mark.disabled = order[index] in marks
       message.textContent = 'Watch the whole shot.'
     } catch (error) {
       start.disabled = false
@@ -88,9 +89,17 @@ Let the shot finish. If there is no clear moment, leave it unmarked.</p>
       if (!event.repeat) record()
     }
   })
+  film.onpause = () => {
+    if (film.ended || !started) return
+    started = false
+    start.disabled = false
+    mark.disabled = true
+    start.textContent = 'Resume'
+    message.textContent = 'Playback paused. Your earlier marks are safe.'
+  }
   film.onended = () => {
     started = false
-    mark.disabled = true
+    start.disabled = mark.disabled = true
     advance.disabled = false
     advance.textContent = index ? 'See comparison' : 'Continue'
     message.textContent = order[index] in marks ? 'Response recorded.' : 'No clear moment marked.'
