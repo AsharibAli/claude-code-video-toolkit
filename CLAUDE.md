@@ -105,6 +105,10 @@ using the [review loop](docs/blender/performance-review.md). Stop at the first l
 Finish by recording evidence and failed attempts on the relevant Blender page or in docs/blender/discoveries/.
 Keep private decisions with the project. Promote repeatable lessons to tests, helpers and skill guidance.
 
+## Unreal Engine (experimental)
+
+Read [Unreal studio](docs/unreal-cloud-studio.md) and its discovery notes. Use the private example stage for local camera and light comparisons. Ask before engine installation, asset transfer or spending. The controller cannot provision GPUs. Record findings with evidence and version before finishing.
+
 ## Manim (optional, experimental)
 
 `tools/manim_render.py doctor|render scene.py Scene --out clip.mp4` renders a Manim scene file as a clip: a

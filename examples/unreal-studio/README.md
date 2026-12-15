@@ -1,0 +1,81 @@
+# A speaker on a turntable stage
+
+![Three frames from Movie Render Queue](arc.jpg)
+
+These are local Unreal 5.9 frames. The camera moves and the speaker stays put. See the [measurements and failed attempts](../../docs/unreal/discoveries/metal-stage.md). Everything needed to author the geometry is here. Obtain your own licensed editor separately.
+
+## Start a private stage
+
+Run from the toolkit root. Use a disposable folder owned by one trusted user. Never aim this at an existing film. The controller installs its own startup script and owns every actor labelled AVT_ in its map. Keep the editor window and other clients out of the way. Normal commands print JSON. The first terminal stays attached and prints a run identifier when ready.
+
+```sh
+uv sync
+uv run tools/unreal.py doctor
+uv run tools/unreal.py start --idle-timeout 600 --max-seconds 1800
+```
+
+If necessary set UNREAL_EDITOR to the full executable path. On Mac this is inside the app under Contents/MacOS. The example pins 5.9, with Python, editor utilities, Sequencer scripting and Movie Render Queue. Check the build before starting. The first shader build may need a higher startup limit. Idle and maximum limits end the editor process only. No provider is contacted by the controller.
+
+In terminal two try the primitive version with no Blender dependency. Keep the reference and the next PNG side by side. Inspect the dial, the shadow and the separation from the wall.
+
+```sh
+uv run tools/unreal.py status
+uv run tools/unreal.py load
+uv run tools/unreal.py inspect
+uv run tools/unreal.py capture --mode inspect
+uv run tools/unreal.py set Key intensity 5
+uv run tools/unreal.py capture
+uv run tools/unreal.py create Bounce '{"type":"light","position":[-50,80,40],"color":[1,0.2,0.1],"intensity":3}'
+uv run tools/unreal.py checkpoint lowKey
+uv run tools/unreal.py save
+```
+
+Use a new checkpoint name every time. A checkpoint stores the managed scene JSON, including camera and lights. Save writes the current level and its scene sidecar. Changes to imported assets or materials require a separate project snapshot. Restore a checkpoint with `uv run tools/unreal.py restore lowKey`. A full load replaces managed actors, including Bounce.
+
+## Bring in the speaker
+
+With Blender 5.3 installed, export into the running project. The optional reference is a neutral Cycles view. Only import trusted files. The import operation reads the fixed Product.fbx and can replace assets in /Game/Product.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 --python examples/unreal-studio/export.py -- scratch/unreal/Product.fbx --reference
+uv run tools/unreal.py import
+uv run tools/unreal.py load examples/unreal-studio/product.json
+uv run tools/unreal.py capture
+uv run tools/unreal_experiment.py cameras --mode draft
+uv run tools/unreal_experiment.py variants --file examples/unreal-studio/lighting.json
+```
+
+![Six views](cameras.jpg)
+![Three light settings](lights.jpg)
+
+Each experiment prints its own directory. Open sheet.png there, inspect the full frames and use the camera report for the next command. The gallery above used view4 and the gold key and fill levels. The custom variant file maps names to absolute property changes on existing actors. Keep the Camera actor. The camera generator orbits this particular product at a fixed radius.
+
+```sh
+uv run tools/unreal_experiment.py select --file CAMERA_DIRECTORY/report.json --label view4
+uv run tools/unreal.py set Key intensity 42
+uv run tools/unreal.py set Fill intensity 3
+uv run tools/unreal.py checkpoint goldFour
+uv run tools/unreal.py save
+uv run tools/qc.py --project scratch/unreal
+uv run tools/unreal.py sequence
+uv run tools/unreal.py render Arc_REPLACE_WITH_ID
+uv run tools/qc.py --render PATH_FROM_VIDEO_FIELD --allow-silent
+uv run tools/unreal.py stop
+```
+
+Use the short Arc name preceding the dot in the sequence result. The demo keys an independent 28 to 74 degree arc on the saved Camera. It keeps the chosen lens and lighting. Rebuild the sequence after replacing its bound camera. Rendering requires an empty editor queue and writes a new 960 by 540 PNG directory. FFmpeg adds an H.264 MP4 when available. Run QC, inspect first, middle and last and check motion at speed. The optional `uv run tools/unreal_experiment.py preview --mode draft` creates a slower screenshot sequence with its own 29 mm lens. Use the queue for motion.
+
+Wait for the first terminal to exit. Restart with the same folder and inspect before editing. Compare the saved labels, positions, arc, sidecar and new capture against the selected take. To isolate several studios, place `--project scratch/another` before the unreal.py command and pass the same directory to the experiment. Keep separate editor processes within machine limits.
+
+## Automated smoke test
+
+Only run this on a **disposable** editor. The test replaces the managed scene and checks two different frame digests in one PID. It needs no production assets.
+
+```sh
+uv run tools/unreal.py --project scratch/verification start
+# In another terminal
+RUN_UNREAL_STAGE_TEST=1 UNREAL_TEST_PROJECT=scratch/verification uv run python -m unittest discover -s tests/python -p test_unreal.py
+uv run tools/unreal.py --project scratch/verification stop
+```
+
+If a command times out, check the last editor.log in Saved/Studio under the project and run inspect. A late operation can still finish. Stop the supervisor before restarting. Never post raw logs or project state to a public issue.

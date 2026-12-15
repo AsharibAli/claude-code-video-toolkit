@@ -1226,6 +1226,30 @@
         "dry-run": "Validate and print report without writing outputs"
       }
     },
+    "unreal": {
+      "path": "tools/unreal.py",
+      "description": "Keep a private Unreal 5.9 product stage open, direct cameras and lights and render a saved Sequencer arc locally",
+      "usage": "uv run tools/unreal.py doctor",
+      "status": "experimental"
+    },
+    "unreal_experiment": {
+      "path": "tools/unreal_experiment.py",
+      "description": "Compare camera or lighting changes, collect timings and save a chosen stage",
+      "usage": "uv run tools/unreal_experiment.py cameras",
+      "status": "experimental"
+    },
+    "unreal_remote": {
+      "path": "tools/unreal_remote.py",
+      "description": "Relay stage edits and retrieve checked PNGs from an existing private editor over SSH",
+      "usage": "uv run tools/unreal_remote.py status --host studio",
+      "status": "experimental"
+    },
+    "unreal_benchmark": {
+      "path": "tools/unreal_benchmark.py",
+      "description": "Check host graphics evidence, bound projected spend and compare private project manifests offline",
+      "usage": "uv run tools/unreal_benchmark.py probe",
+      "status": "experimental"
+    },
     "blender_session": {
       "path": "tools/blender_session.py",
       "description": "Keep a checked Blender scene open for incremental edits, diagnostic frames and ranges, and named checkpoints. Local CPU or an explicitly approved Runpod lease",

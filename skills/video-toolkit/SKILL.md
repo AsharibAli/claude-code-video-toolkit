@@ -61,6 +61,8 @@ written, QC can judge the result, and there's a cost cap. Offer a `job` when one
 | A presenter talking to camera | `soulx.py` (below), placed in a template with `NarratorPiP` | tool, or session | Talking heads, below | |
 | Change an existing video: new voice, music, vertical cut, highlight reel, subtitles, watermark | `redub.py`, `addmusic.py`, `cutdown.py`, `highlights.py`, `captions.py --srt`, `dewatermark.py` | tool | QC, captions, cut-downs, below | |
 
+**Unreal Engine 5.9** is experimental. For product staging and Sequencer on an installed editor, read [Unreal studio](../../docs/unreal-cloud-studio.md). Run `uv run tools/unreal.py doctor` first. Use `tools/unreal_experiment.py` for alternative views, `tools/unreal_remote.py` for a prearranged private host and `tools/unreal_benchmark.py` for host and storage checks. Use Blender for asset construction or established character shots, Remotion for graphics and the edit. Never rent a GPU from a doctor result.
+
 **Blender is optional, so check before offering it.** `uv run tools/blender_render.py doctor --no-bench` exits 0
 when the host has it. If it does, suggest a 3D shot wherever one fits while planning any video, not only when the
 user says "3D": its clips are ordinary video files, so one can sit in a Remotion scene, in a moviepy build, or as a
