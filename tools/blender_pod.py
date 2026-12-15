@@ -1,5 +1,6 @@
 """Runpod v2 Pod lease. No serverless endpoint, public asset URLs or key on the Pod."""
 
+import argparse
 import contextlib
 from datetime import datetime, timezone
 import ipaddress
@@ -25,6 +26,13 @@ DISK = 30
 STORAGE = DISK * 0.10 / (28 * 24)
 
 
+def provision_seconds(value):
+    seconds = int(value)
+    if seconds <= 0:
+        raise argparse.ArgumentTypeError("expected a positive number of seconds")
+    return seconds
+
+
 def arguments(start, sub):
     plan = sub.add_parser(
         "quote", help="Read Runpod stock and estimate a maximum duration without creating a Pod"
@@ -45,6 +53,10 @@ def arguments(start, sub):
     start.add_argument("--budget-usd", type=float)
     start.add_argument("--project-budget-usd", type=float)
     start.add_argument("--max-hourly-usd", type=float, help="Approved GPU rate ceiling")
+    start.add_argument(
+        "--provision-timeout", type=provision_seconds, default=240, metavar="SECONDS",
+        help="Runpod creation through SSH readiness, inside --max-seconds (default 240)",
+    )
     start.add_argument(
         "--authorize-spend", action="store_true", help="Only after reviewing quote and obtaining approval"
     )
@@ -360,9 +372,12 @@ class Pod:
 
 
 @contextlib.contextmanager
-def lease(args, folder, files, deadline):
+def lease(args, folder, files, deadline, *, progress=None):
     from blender_session import lock, read, write
 
+    timeout = getattr(args, "provision_timeout", 240)
+    if type(timeout) is not int or timeout <= 0:
+        raise ValueError("--provision-timeout must be a positive number of seconds")
     if not args.authorize_spend or not re.fullmatch(r"[a-z0-9./_-]+@sha256:[0-9a-f]{64}", args.image or ""):
         raise ValueError("Need --authorize-spend and a pinned --image after quote and approval")
     # One checkout-wide lock and ledger, even across differently named sessions.
@@ -427,6 +442,7 @@ def lease(args, folder, files, deadline):
             entries.append(entry)
             write(ledger, entries)
             started = time.monotonic()
+            until = min(deadline, started + timeout)
             try:
                 created = api("POST", "pods", request)
             except ProviderError as exc:
@@ -447,11 +463,42 @@ def lease(args, folder, files, deadline):
             stack.callback(cleanup, path)
             entry.update(id=created["id"], status="allocated")
             write(ledger, entries)
-        api("PATCH", path, {"stopAt": when})
-        while time.monotonic() < min(deadline, started + 240):
+        # Only report observed milestones. A missing port alone cannot tell
+        # us whether the image is downloading or the container has failed.
+        def report(stage, *, timed_out=False):
+            now = time.monotonic()
+            detail = dict(
+                stage=stage, elapsed_s=round(now - started, 2),
+                limit_s=round(until - started, 2), timed_out=timed_out,
+            )
+            previous = entry.get("provision", {})
+            if (previous.get("stage") == stage and not timed_out
+                    and detail["elapsed_s"] - previous["elapsed_s"] < 15):
+                return
+            entry["provision"] = detail
+            write(ledger, entries)
+            if progress:
+                progress(detail)
+
+        def check_wait():
             if (folder / "cancel").exists():
                 raise InterruptedError("Cancelled")
+            if time.monotonic() >= until:
+                stage = entry["provision"]["stage"]
+                report(stage, timed_out=True)
+                limit = "session deadline" if until == deadline else "--provision-timeout"
+                raise TimeoutError(
+                    f"Runpod startup reached {limit} after {time.monotonic() - started:.1f}s "
+                    f"at {stage}. Check Pod events and termination in the lease ledger."
+                )
+
+        report("confirming_stop_timer")
+        # Always set the provider stop time, even after a slow creation.
+        api("PATCH", path, {"stopAt": when})
+        while True:
+            check_wait()
             pod = api("GET", path)
+            check_wait()
             if (
                 not pod.get("stopAt")
                 or datetime.fromisoformat(pod["stopAt"].replace("Z", "+00:00")).timestamp() > stop
@@ -466,12 +513,14 @@ def lease(args, folder, files, deadline):
                 raise RuntimeError("Pod exceeds quote or GPU mismatch")
             direct = (pod.get("ssh") or {}).get("direct")
             if direct and direct.get("host") and direct.get("port"):
+                report("waiting_for_host_key")
                 provider = Pod(path, folder, files, deadline, rate + STORAGE)
                 try:
                     provider.connect(direct)
                 except HostNotReady:
-                    time.sleep(3)
+                    time.sleep(max(0, min(3, until - time.monotonic())))
                     continue
+                check_wait()
                 if args.temporary_key:
                     provider.ssh[1:1] = [
                         "-i",
@@ -483,8 +532,8 @@ def lease(args, folder, files, deadline):
                     ]
                 provider.provision_s = time.monotonic() - started
                 entry.update(status="connected", provision_s=provider.provision_s, hourly=provider.hourly)
-                write(ledger, entries)
+                report("connected")
                 yield provider
                 return
-            time.sleep(3)
-        raise TimeoutError("No direct SSH before provision timeout")
+            report("waiting_for_direct_port")
+            time.sleep(max(0, min(3, until - time.monotonic())))
