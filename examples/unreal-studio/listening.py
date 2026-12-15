@@ -7,9 +7,10 @@ DELAY = 18
 ONSET = 89
 
 
-def beats(t, late):
+def beats(t, late, *, smile_only=False):
     """Picture frames, zero based. Keep the listening business identical."""
-    beat = t - ONSET - (DELAY if late else 0)
+    delay = DELAY if late else 0
+    beat = t - ONSET - (0 if smile_only else delay)
 
     def rise(start, length):
         return smooth((beat - start) / length)
@@ -20,7 +21,7 @@ def beats(t, late):
         eyes=rise(0, 5),
         lift=rise(3, 10),
         release=rise(14, 14),
-        smile=rise(13, 14),
+        smile=smooth((t - ONSET - delay - 13) / 14),
         blink=smooth((t - 46) / 3) - smooth((t - 49) / 4) + rise(16, 4) - rise(20, 7),
         widen=rise(0, 5) - rise(13, 6),
     )
@@ -34,7 +35,7 @@ def stage(scene):
     return scene
 
 
-def direct(rig, t, late, pose):
+def direct(rig, t, late, pose, *, smile_only=False):
     from math import radians
     import bpy
     from mathutils import Quaternion, Vector
@@ -52,7 +53,7 @@ def direct(rig, t, late, pose):
         bone.location = (0, z, 0)
         bone.keyframe_insert("location")
 
-    b = beats(t, late)
+    b = beats(t, late, smile_only=smile_only)
     # A small breath catches as the news arrives, then the shoulders drop.
     height("Chest", 0.8 * b["turn"] + b["widen"] - 1.8 * b["release"])
     pose("Shoulder", (0, 1, 0), -5 + 4 * b["release"])
