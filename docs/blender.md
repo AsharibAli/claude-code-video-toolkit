@@ -33,6 +33,7 @@ its own page, so read the one the job needs.
 
 | For | Read |
 |-----|------|
+| Timing repeated object creation before rendering | [Sphere build benchmark](blender/benchmarks/spheres.md) |
 | A swept mesh disappears at a flat rim | [Repeated ring centres](blender/discoveries/sweep-endpoints.md) |
 | Checking finger contact and slip on a moving prop | [Grasp diagnostics](blender/discoveries/grasp-contact.md) |
 | Inspecting bend and angular speed across adjacent frames | [Joint motion](blender/discoveries/joint-motion.md) |
