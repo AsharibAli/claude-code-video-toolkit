@@ -280,6 +280,20 @@ class LeaseTests(unittest.TestCase):
         )
         self.plan = dict(stock="HIGH", gpu_usd_h=0.8, model="NVIDIA GeForce RTX 4090")
 
+    def test_invalid_provision_limit_stops_before_blender(self):
+        for value in ("0", "-1", "1.5"):
+            argv = ["studio", "start", "test.blend", "--cloud", "runpod", "--provision-timeout", value]
+            with (
+                self.subTest(value=value),
+                patch.object(sys, "argv", argv),
+                patch.object(sys, "stderr"),
+                patch.object(studio, "serve") as serve,
+                self.assertRaises(SystemExit) as result,
+            ):
+                studio.main()
+            self.assertEqual(result.exception.code, 2)
+            serve.assert_not_called()
+
     def test_invalid_provision_limit_never_reserves(self):
         with patch.object(pod, "api") as api:
             for value in (0, -1):

@@ -1,5 +1,6 @@
 """Runpod v2 Pod lease. No serverless endpoint, public asset URLs or key on the Pod."""
 
+import argparse
 import contextlib
 from datetime import datetime, timezone
 import ipaddress
@@ -25,6 +26,13 @@ DISK = 30
 STORAGE = DISK * 0.10 / (28 * 24)
 
 
+def provision_seconds(value):
+    seconds = int(value)
+    if seconds <= 0:
+        raise argparse.ArgumentTypeError("expected a positive number of seconds")
+    return seconds
+
+
 def arguments(start, sub):
     plan = sub.add_parser(
         "quote", help="Read Runpod stock and estimate a maximum duration without creating a Pod"
@@ -46,8 +54,8 @@ def arguments(start, sub):
     start.add_argument("--project-budget-usd", type=float)
     start.add_argument("--max-hourly-usd", type=float, help="Approved GPU rate ceiling")
     start.add_argument(
-        "--provision-timeout", type=int, default=240, metavar="SECONDS",
-        help="RunPod creation through SSH readiness, inside --max-seconds (default 240)",
+        "--provision-timeout", type=provision_seconds, default=240, metavar="SECONDS",
+        help="Runpod creation through SSH readiness, inside --max-seconds (default 240)",
     )
     start.add_argument(
         "--authorize-spend", action="store_true", help="Only after reviewing quote and obtaining approval"
@@ -480,7 +488,7 @@ def lease(args, folder, files, deadline, *, progress=None):
                 report(stage, timed_out=True)
                 limit = "session deadline" if until == deadline else "--provision-timeout"
                 raise TimeoutError(
-                    f"RunPod startup reached {limit} after {time.monotonic() - started:.1f}s "
+                    f"Runpod startup reached {limit} after {time.monotonic() - started:.1f}s "
                     f"at {stage}. Check Pod events and termination in the lease ledger."
                 )
 
