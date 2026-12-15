@@ -385,6 +385,9 @@ left hand in the kitchen, [calibrate the grip](../../../docs/blender/discoveries
 with `set.mug.grip` only after measuring the original action. Check
 finger faces, the tabletop and the wrist path through both switches.
 Repeat at fractional frames. Each fit needs its own measurements.
+Check the first pose and the entire withdrawal for finger intersections.
+[Adjust the curl and timing](../../../docs/blender/discoveries/grasp-contact.md#separate-the-fingers-during-the-reach)
+and measure wrist travel as well as rotation.
 
 If the grip clears but the sleeve stretches, inspect the shoulder and
 cuff at the frame in `checks.json`. A fitted cast member can try

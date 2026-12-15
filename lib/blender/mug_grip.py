@@ -18,17 +18,24 @@ def _numbers(values, count):
 
 def validate(profile):
     """Reject partial calibrations before changing the action."""
-    fields = {"curl", "path", "frames", "align_pickup", "fold", "ring_tip", "free_hand"}
+    fields = {"curl", "path", "frames", "align_pickup", "fold", "ring_tip", "free_hand", "initial_curl"}
     if not isinstance(profile, dict) or set(profile) - fields:
         raise SpecError("mug.grip expects a calibration object with known fields")
     curl = profile.get("curl")
     if (not isinstance(curl, dict) or not curl or set(curl) - {"thumb", "index", "middle", "ring", "little"}
             or not all(_numbers(pair, 2) for pair in curl.values())):
         raise SpecError("mug.grip.curl needs two angles per named finger")
+    if "initial_curl" in profile:
+        initial = profile["initial_curl"]
+        if (not isinstance(initial, dict) or not initial or set(initial) - set(curl)
+                or not all(_numbers(pair, 2) for pair in initial.values())):
+            raise SpecError("mug.grip.initial_curl needs two angles per calibrated finger")
     frames = profile.get("frames")
-    if (not isinstance(frames, dict) or set(frames) != {"span", "close", "open", "delay", "retreat"}
-            or any(type(x) != int or x < 1 for x in frames.values()) or frames["span"] <= 4):
-        raise SpecError("mug.grip.frames needs positive span, close, open, delay and retreat. Span must exceed four.")
+    required = {"span", "close", "open", "delay", "retreat"}
+    if (not isinstance(frames, dict) or set(frames) - {"release_span"} != required
+            or any(type(x) != int or x < 1 for x in frames.values())
+            or frames["span"] <= 4 or frames.get("release_span", frames["span"]) <= 4):
+        raise SpecError("mug.grip.frames needs positive span, close, open, delay and retreat. Both spans must exceed four.")
     if not _numbers(profile.get("path"), 3):
         raise SpecError("mug.grip.path needs three offsets in metres")
     if not isinstance(profile.get("align_pickup", False), bool):
@@ -93,11 +100,14 @@ def calibrate(rig, targets, cup, table, events, profile):
         raise SpecError("mug.grip requires one left pickup and release on a fitted hand")
     pickup, release = times["pick_up"], times["put_down"]
     timing = profile["frames"]
-    span, close, opening = timing["span"], timing["close"], timing["open"]
+    pickup_span = timing["span"]
+    release_span = timing.get("release_span", pickup_span)
+    close, opening = timing["close"], timing["open"]
     delay, retreat = timing["delay"], timing["retreat"]
-    if (pickup - close < 1 or release + opening > scene.frame_end or pickup + 1 > scene.frame_end
-            or (release < pickup and pickup - release <= max(close + opening, 3 * span))
-            or (release > pickup and release <= pickup + 1)):
+    if (pickup - close < scene.frame_start or release + opening > scene.frame_end or pickup + 1 > scene.frame_end
+            or (release < pickup and pickup - release <= max(close + opening, 3 * max(pickup_span, release_span)))
+            or (release > pickup and release <= pickup + 1)
+            or ("release_span" in timing and release + math.ceil(1.2 * release_span) > scene.frame_end)):
         raise SpecError("mug.grip needs room for the approach and withdrawal")
     if "free_hand" in profile:
         free = profile["free_hand"]
@@ -111,6 +121,13 @@ def calibrate(rig, targets, cup, table, events, profile):
         return {d: tuple(b.rotation_quaternion.copy() for b in pair) for d, pair in bones.items()}
 
     frame, sub = scene.frame_current, scene.frame_subframe
+    if "initial_curl" in profile:
+        if release < pickup or pickup - close <= scene.frame_start:
+            raise SpecError("mug.grip.initial_curl needs a free first frame before the approach")
+        scene.frame_set(scene.frame_start)
+        for d, angles in profile["initial_curl"].items():
+            for bone, angle in zip(bones[d], angles):
+                kit.key(bone, "rotation_quaternion", scene.frame_start, _turn(bone.rotation_quaternion, angle))
     scene.frame_set(pickup + 1)
     base = read()
     rest_z = table.location.z
@@ -134,6 +151,7 @@ def calibrate(rig, targets, cup, table, events, profile):
             poses[f] = closed()
             continue
         event = min(anchors, key=lambda k: abs(k - f))
+        span = pickup_span if event == pickup else release_span
         t = abs(event - f)
         lock, grip, opened, duration = anchors[event]
         if t <= duration:
@@ -151,7 +169,10 @@ def calibrate(rig, targets, cup, table, events, profile):
         weight = 1 - _ease((t - 2) / (span - 2))
         loc = (rig.matrix_world @ wrist.head).lerp(goal.translation, weight)
         x, y, z = profile["path"]
-        x *= _ease((t - delay) / (.5 * span)) * (1 - _ease((t - .6 * span) / (.6 * span)))
+        # Returning over a longer arc should not keep pushing the hand
+        # along the handle once it has cleared the mug.
+        outward = (min(pickup_span, span) + span) / 2
+        x *= _ease((t - delay) / (.5 * outward)) * (1 - _ease((t - .6 * outward) / (.6 * outward)))
         y *= _ease(t / retreat) * (1 - _ease((t - 4) / (span - 4)))
         z *= _ease(t / 2) * (1 - _ease((t - 3) / 5))
         loc += m.to_3x3() @ Vector((x, y, z))
