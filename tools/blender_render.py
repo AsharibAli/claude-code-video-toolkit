@@ -154,6 +154,10 @@ def run_compiler(spec: Path, out: Path, mode: str, res: str | None, engine: str 
     if proc.returncode != 0 or "COMPILE_DONE" not in text:
         err = json.loads(checks_path.read_text()).get("spec_error") if checks_path.exists() else None
         tail = "\n".join(ln for ln in text.splitlines() if "Error" in ln or "Traceback" in ln or ln.startswith("  File"))[-2000:]
+        # On macOS Eevee can abort with only a Metal warning. A startup
+        # add-on error can otherwise be the only line in the exception.
+        if "no default Metal device available" in text:
+            tail += "\nBlender reported no default Metal device available. Check GPU access in this session."
         raise RuntimeError(err or f"Blender failed (exit {proc.returncode}); see {log}\n{tail}")
     checks = json.loads(checks_path.read_text())
     checks["seconds"] = round(time.time() - t, 1)
