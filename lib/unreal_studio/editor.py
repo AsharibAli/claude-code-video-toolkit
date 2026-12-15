@@ -312,7 +312,7 @@ def render(token, label, profile, bounds):
         output.file_name_format = "shot_{frame_number}"
         output.zero_pad_frame_numbers = 4
         setting(ue.MoviePipelineDeferredPassBase)
-        if bounds is not None:
+        if profile == "exr" or bounds is not None:
             output.use_custom_playback_range = True
             output.custom_start_frame = first
             output.custom_end_frame = stop

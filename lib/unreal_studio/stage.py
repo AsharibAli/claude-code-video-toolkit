@@ -41,7 +41,7 @@ def render_range(profile, bounds=None):
     return tuple(bounds)
 
 
-def plan_ranges(cuts, clip_starts, stop, before=0, after=0):
+def plan_ranges(cuts, setup_starts, stop, before=0, after=0):
     """Map story cuts to one half-open sequence range per setup at 30 fps."""
     if not all(type(v) is int and v >= 0 for v in (stop, before, after)):
         raise ValueError("Use nonnegative integer frame counts")
@@ -52,7 +52,7 @@ def plan_ranges(cuts, clip_starts, stop, before=0, after=0):
         end = cuts[i + 1][0] if i + 1 < len(cuts) else stop
         if type(start) is not int or type(end) is not int or start >= end:
             raise ValueError("Expected increasing integer cuts before the end")
-        offset = clip_starts.get(label) if isinstance(label, str) else None
+        offset = setup_starts.get(label) if isinstance(label, str) else None
         if type(offset) is not int or offset < 0:
             raise ValueError("Each setup needs a nonnegative clip start")
         first, last = start - offset, end - offset
