@@ -17,6 +17,7 @@ import unittest
 
 sys.path.insert(0, "lib/blender")
 from joints import joint_motion
+from mathutils import Quaternion
 
 case = unittest.TestCase()
 scene = bpy.context.scene
@@ -96,6 +97,31 @@ for name in ("missing", "upper"):
     case.assertEqual(scene.frame_current, 9)
 with case.assertRaises(ValueError):
     joint_motion(bpy.context, rig, ["fore"], 1, 1)
+
+# Both encodings end ten degrees from rest. One interpolates through a half turn.
+elbow.rotation_mode = "QUATERNION"
+for sign in (-1, 1):
+    elbow.rotation_quaternion = Quaternion()
+    elbow.keyframe_insert("rotation_quaternion", frame=6)
+    turn = Quaternion((1, 0, 0), math.radians(10))
+    elbow.rotation_quaternion = -turn if sign < 0 else turn
+    elbow.keyframe_insert("rotation_quaternion", frame=7)
+    whole = joint_motion(bpy.context, rig, "fore", 6, 7)
+    case.assertAlmostEqual(whole[1]["speed_deg_s"], 10 * 30 / 1.001, delta=.01)
+    sampled = joint_motion(bpy.context, rig, "fore", 6, 7, subdivisions=2)
+    case.assertEqual([row["frame"] for row in sampled], [6, 6.5, 7])
+    case.assertIsNone(sampled[0]["speed_deg_s"])
+    step_angle = 175 if sign < 0 else 5
+    for row in sampled[1:]:
+        case.assertAlmostEqual(row["speed_deg_s"], step_angle * 60 / 1.001, delta=.1)
+    case.assertEqual((scene.frame_current, scene.frame_subframe), (9, .25))
+
+rows = joint_motion(bpy.context, rig, "fore", 5, 7, subdivisions=4)
+case.assertEqual([r["frame"] for r in rows], [5, 5.25, 5.5, 5.75, 6, 6.25, 6.5, 6.75, 7])
+case.assertTrue(all(isinstance(row["frame"], int) for row in rows[::4]))
+for bad in (0, -1, 1.5, True):
+    with case.assertRaisesRegex(ValueError, "subdivisions"):
+        joint_motion(bpy.context, rig, "fore", 6, 7, subdivisions=bad)
 print("motion checks passed")
 """
         result = subprocess.run(
