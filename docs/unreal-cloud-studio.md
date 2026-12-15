@@ -2,6 +2,15 @@
 
 Living specification and implementation plan, 15 December 2026. Target UE 5.9.0. Keep a product stage open, change one creative decision and judge the returned frame on the laptop. A warm editor is the first experiment. Character authoring, public streaming and a farm can wait.
 
+## Where to start
+
+| Goal | Start here | Evidence |
+|---|---|---|
+| Render the original product locally | [Install prerequisites and open a disposable stage](../examples/unreal-studio/README.md#start-a-private-stage) | [Mac editor results](unreal/discoveries/metal-stage.md) |
+| Check whether a host can change lighting | [Two-frame smoke command](../examples/unreal-studio/README.md#one-command-editor-check) | Compare both images and check the graphics adapter. A passing doctor only finds a build. |
+| Move a take between machines | [Save and restore](../examples/unreal-studio/README.md#restore-the-speaker-in-a-fresh-project), then [replicate](../examples/unreal-studio/README.md#copy-a-saved-take-to-private-storage) | [Real local project and synthetic cloud test](unreal/discoveries/stage-restore.md) |
+| Evaluate a cloud editor | Read the [provider runbook](unreal/providers.md#private-deployment-runbook) and [known registry failures](unreal/discoveries/epic-images.md) before the [private staging procedure](../examples/unreal-studio/README.md#stage-the-pinned-private-editor) | Linux image delivery remains experimental. Budget and verify shutdown before renting anything. |
+
 ## Decision 1. Keep the editor on one machine
 
 ```

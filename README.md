@@ -67,6 +67,7 @@ Then in Claude Code:
 - **Templates** for sprint reviews, product demos, release notes, tutorials, vertical explainers and a presenter at a chalkboard.
 - **Skills** that teach the agent each craft: Remotion, voice, music, image and video models, design for video, 3D in Blender.
 - **Tools** for voiceover, music, images, captions, loudness and picture checks, vertical cut-downs and publishing to YouTube.
+- **[Unreal Studio](examples/unreal-studio/README.md)** for camera comparisons and a five-second product film in Unreal Editor 5.9. The [cloud setup](docs/unreal-cloud-studio.md#where-to-start) is experimental.
 - **Brands** that carry your colours, fonts and voice into every video.
 
 The full list, with every command, tool and example, is in [docs/features.md](docs/features.md).
