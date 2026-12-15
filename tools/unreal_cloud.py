@@ -24,6 +24,9 @@ from blender_render import contact_sheet
 from stage import ARC_FRAMES, selected_view
 import unreal_snapshot as snapshot
 
+sys.path.insert(0, str(EXAMPLE))
+import check_step
+
 HOME = ROOT / "scratch/unreal-leases"
 IMAGE = "docker.io/library/ubuntu@sha256:b7521181b30c566b297c6b60a0a59124213353c05552c67c76285ffef2866486"
 DISK = 160
@@ -286,26 +289,48 @@ def send_performer(entry, data, expected):
     remote(entry, USER + ["ln", pending, "/home/ue4/film/Beacon.fbx"])
 
 
-def perform(entry, data, expected, scene):
+def perform(entry, data, expected, scene, *, step_source=None):
     """Stage two five-second readings on one skeleton and a locked camera."""
     if job_result(entry, ["inspect"])["scene"]:
         raise ValueError("Use an empty stage for the Beacon trial")
     send_performer(entry, data, expected)
     apply_stage(entry, scene)
     rig = job_result(entry, ["cast"])
+    joints = "Anchor Chest Head Eyes Smile Shoulder Elbow Wrist".split()
+    if step_source is not None:
+        joints.extend("Pad LeftArm FootL LegL FootR LegR".split())
     if (
-        rig["joints"]
-        != ["Anchor", "Chest", "Head", "Eyes", "Smile", "Shoulder", "Elbow", "Wrist"]
+        rig["joints"] != joints
         or set(rig["slots"]) != {"Marigold", "Graphite", "Lagoon", "Porcelain", "Ice"}
         or abs(rig["seconds"] - 10) > 0.001
         or not 50 <= rig["bounds"][2] <= 54
     ):
         raise RuntimeError("Unexpected Beacon skeleton, materials, duration or height")
     job_result(entry, ["save"])
+    evidence = {}
+    if step_source is not None:
+        samples = job_result(entry, ["sample"])
+        folder = HOME / uuid.uuid4().hex
+        folder.mkdir()
+        write(folder / "imported.json", samples)
+        write(folder / "stage.json", dict(scene=scene, fbx_sha256=expected))
+        try:
+            report = check_step.check(
+                step_source, samples["samples"], scene["Sensor"], exact_holds=True
+            )
+        except (KeyError, TypeError, ValueError, IndexError) as exc:
+            raise ValueError(f"{exc}. Inspect step evidence in {folder}") from exc
+        write(folder / "contact.json", dict(fbx_sha256=expected, **report))
+        evidence = dict(contact=report, evidence=str(folder))
     motions = {
         label: job_result(entry, ["sequence", "--degrees", "0", "--reading", label])
         for label in ("prompt", "pause")
     }
+    if step_source is not None and (
+        motions["prompt"]["sequence"] == motions["pause"]["sequence"]
+        or any(m.get("last") != scene["Camera"] for m in motions.values())
+    ):
+        raise RuntimeError("Expected distinct step sequences with a locked camera")
     state = job_result(entry, ["inspect"])
     if (
         state["scene"] != scene
@@ -316,6 +341,7 @@ def perform(entry, data, expected, scene):
     for label, motion in motions.items():
         arc = motion["sequence"].split("/")[-1].split(".")[0]
         decision = dict(
+            **evidence,
             lease=entry["name"],
             reading=label,
             fbx_sha256=expected,
@@ -331,7 +357,7 @@ def perform(entry, data, expected, scene):
         journal = HOME / (uuid.uuid4().hex + ".json")
         write(journal, decision)
         results[label] = dict(arc=arc, journal=str(journal))
-    return dict(rig=rig, fbx_sha256=expected, **results)
+    return dict(rig=rig, fbx_sha256=expected, **results, **evidence)
 
 
 def stage_plan(base):
@@ -810,6 +836,11 @@ def main():
     )
     action.add_argument("file", type=Path)
     action.add_argument("--sha256", required=True)
+    action.add_argument(
+        "--step",
+        action="store_true",
+        help="Check the step export against its local source.json",
+    )
     action.add_argument("--allow-upload", action="store_true", required=True)
     sub.add_parser("review").add_argument("stage", type=Path)
     choose = sub.add_parser("select")
@@ -834,7 +865,11 @@ def main():
     args = parser.parse_args()
     if args.op == "perform":
         data = performer_source(args.file, args.sha256)
-        scene = validate(read(EXAMPLE / "beacon.json"))
+        scene = validate(read(EXAMPLE / ("step.json" if args.step else "beacon.json")))
+        step_source = None
+        if args.step:
+            step_source = read(args.file.with_name("source.json"))["samples"]
+            check_step.preflight(step_source, scene["Sensor"])
     if args.op == "review":
         scenes = stage_plan(read(args.stage))
     if args.op == "select":
@@ -901,7 +936,7 @@ def main():
             raise ValueError("Restore the selected snapshot first")
         check(entry)
         if args.op == "perform":
-            return perform(entry, data, args.sha256, scene)
+            return perform(entry, data, args.sha256, scene, step_source=step_source)
         if args.op == "review":
             return review(entry, scenes)
         if args.op == "select":
