@@ -89,6 +89,17 @@ uv run tools/blender_session.py start scratch/studio-kitchen/out/scene.blend \
   --max-hourly-usd "$GPU_CEILING" --authorize-spend
 ```
 
+**Allow time for a cold start.** Two trials reached the four minute limit while the provider still reported an image download. Neither returned a frame. Check the Pod events before choosing a longer wait. The optional `--provision-timeout 360` allows up to six minutes from the create request through host key verification. The default is 240 seconds. The session clock starts earlier, so a 600 second session with a six minute wait leaves at most four minutes for upload, Blender startup and rendering. The provider stop time and spending limits stay fixed. A call in progress can delay cleanup.
+
+Run `uv run tools/blender_session.py status` with the same session name. After allocation the `provision` field shows the last observed stage, elapsed seconds, effective limit and whether startup timed out. The controller prints changes and refreshes the receipt roughly every 15 seconds while polling. The final stage remains in the receipt after termination.
+
+| Stage | What to check |
+| --- | --- |
+| `confirming_stop_timer` | The provider must confirm a stop time within the session limit. |
+| `waiting_for_direct_port` | Look at the Pod events for image download or container startup messages. The missing port alone cannot distinguish them. |
+| `waiting_for_host_key` | The direct port appeared. The controller is waiting for the host key before transferring files. |
+| `connected` | The host key is pinned. Wait for the session to report `ready` before sending render requests. |
+
 The Pod exposes only SSH. A direct port can appear while the container is still starting. Retry Pod exec conflicts and missing host keys within the startup deadline. Fail closed on malformed keys. The controller reads the host public key via [Pod exec](https://docs.runpod.io/api-reference-v2/pods/run-a-command-in-a-pod), pins it and uses full SSH for cache, stdin and stdout. It uploads SHA256 misses and links the files into a relative tree. Uploads can use the remaining session time. Other SSH commands have a 120 second ceiling. Reuse lasts for the Pod's lifetime. Remote dependencies must be simple relative paths inside the scene directory. Supported extensions are blend, png, jpg, jpeg, exr, hdr and webp. Pack other files. Nested libraries, sequences, external caches and simulations require a separate audit. Use factory settings. Do not rely on add-ons.
 
 Only OptiX devices are enabled remotely. Startup checks the Blender version and GPU name. A post-render nvidia-smi sample records Blender compute contexts where visible. A context alone cannot prove which kernels ran. Treat acceleration as unverified until cross-checked with Cycles logs or a profiler. No CPU fallback is offered on the Pod.

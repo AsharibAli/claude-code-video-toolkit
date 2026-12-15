@@ -317,7 +317,13 @@ def serve(args, folder):
 
             local_version = info["blender"]
             worker.close()
-            worker.provider = stack.enter_context(lease(args, folder, files, deadline))
+
+            def progress(detail):
+                state["provision"] = detail
+                write(status, state)
+                print(json.dumps({"provision": detail}), flush=True)
+
+            worker.provider = stack.enter_context(lease(args, folder, files, deadline, progress=progress))
             stack.callback(worker.close)
             info = worker.start()
             if info["blender"] != local_version or args.gpu not in info["device"]:

@@ -102,6 +102,27 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(studio.status_of(self.folder)["status"], "closed")
         self.assertTrue((self.folder / "closed").exists())
 
+    def test_provision_status_survives_controller_shutdown(self):
+        scene = self.folder / "empty.blend"
+        scene.touch()
+        args = argparse.Namespace(scene=scene, cloud="runpod", max_seconds=60, idle_timeout=10)
+        detail = dict(stage="waiting_for_direct_port", elapsed_s=5, limit_s=5, timed_out=True)
+
+        def timeout(*args, progress):
+            progress(detail)
+            self.assertEqual(studio.read(self.folder / "status.json")["provision"], detail)
+            raise TimeoutError("startup")
+
+        with (
+            patch.object(studio.Worker, "start", return_value=dict(blender="5", dependencies=[])),
+            patch.object(pod, "lease", timeout),
+            self.assertRaisesRegex(TimeoutError, "startup"),
+        ):
+            studio.serve(args, self.folder)
+        status = studio.status_of(self.folder)
+        self.assertEqual(status["status"], "closed")
+        self.assertEqual(status["provision"], detail)
+
     def test_restore_restarts_only_after_checkpoint_validation(self):
         class Fake(studio.Worker):
             counter = 0
@@ -258,6 +279,86 @@ class LeaseTests(unittest.TestCase):
             image="test@sha256:" + "a" * 64,
         )
         self.plan = dict(stock="HIGH", gpu_usd_h=0.8, model="NVIDIA GeForce RTX 4090")
+
+    def test_invalid_provision_limit_never_reserves(self):
+        with patch.object(pod, "api") as api:
+            for value in (0, -1):
+                self.args.provision_timeout = value
+                with self.assertRaisesRegex(ValueError, "provision-timeout"):
+                    with pod.lease(self.args, Path("."), {}, time.monotonic() + 600):
+                        self.fail()
+            api.assert_not_called()
+
+    def test_provision_deadline_and_receipts(self):
+        # A fake clock lets us test slow boots without paying for a Pod or sleeping.
+        for scenario in ("default", "extended", "short", "key", "late", "cancel"):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                folder = root / "session"
+                folder.mkdir()
+                now = 0
+                calls, events = [], []
+                if scenario != "default":
+                    self.args.provision_timeout = 360 if scenario in ("extended", "short") else 5
+                deadline = 60 if scenario == "short" else 600
+
+                def sleep(seconds):
+                    nonlocal now
+                    now += seconds
+                    if scenario == "cancel":
+                        (folder / "cancel").touch()
+
+                def fake(method, path, body=None):
+                    calls.append(method)
+                    if method == "POST":
+                        fake.timer = body["stopAt"]
+                        return {"id": "test"}
+                    if method == "PATCH":
+                        self.assertEqual(body["stopAt"], fake.timer)
+                    if method == "GET":
+                        direct = {}
+                        if now >= 246 or scenario in ("key", "late"):
+                            direct = dict(host="192.0.2.1", port=22)
+                        return dict(stopAt=fake.timer, cost=0.8, gpu=dict(id=self.plan["model"], count=1),
+                                    ssh=dict(direct=direct))
+
+                def connect(direct):
+                    if scenario == "key":
+                        raise pod.HostNotReady()
+                    if scenario == "late":
+                        sleep(6)
+
+                with (
+                    patch.object(pod, "pods", return_value=[]),
+                    patch.object(pod, "inspect_cloud", return_value=self.plan),
+                    patch.object(pod, "api", fake),
+                    patch.object(pod.time, "monotonic", lambda: now),
+                    patch.object(pod.time, "sleep", sleep),
+                    patch.object(pod.Pod, "connect", side_effect=connect),
+                ):
+                    lease = pod.lease(self.args, folder, {}, deadline, progress=events.append)
+                    if scenario == "extended":
+                        with lease as provider:
+                            self.assertEqual(provider.provision_s, 246)
+                            self.assertEqual(provider.deadline, deadline)
+                        self.assertEqual(events[-1]["stage"], "connected")
+                    elif scenario == "cancel":
+                        with self.assertRaises(InterruptedError), lease:
+                            self.fail()
+                    else:
+                        reason = "session deadline" if scenario == "short" else "--provision-timeout"
+                        with self.assertRaisesRegex(TimeoutError, reason), lease:
+                            self.fail()
+                        self.assertTrue(events[-1]["timed_out"])
+                        expected = "waiting_for_host_key" if scenario in ("key", "late") else "waiting_for_direct_port"
+                        self.assertEqual(events[-1]["stage"], expected)
+                        self.assertEqual(now, dict(default=240, short=60, key=5, late=6)[scenario])
+                self.assertEqual(calls.count("POST"), 1)
+                self.assertEqual(calls[-1], "DELETE")
+                entry, = studio.read(root / "pod-receipts.json")
+                self.assertEqual(entry["status"], "terminated")
+                self.assertEqual(entry["provision"], events[-1])
+                self.assertNotIn("192.0.2.1", json.dumps(events))
 
     def test_charge_requires_posted_records(self):
         with tempfile.TemporaryDirectory() as tmp:
