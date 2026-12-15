@@ -18,7 +18,8 @@ def _numbers(values, count):
 
 def validate(profile):
     """Reject partial calibrations before changing the action."""
-    fields = {"curl", "path", "frames", "align_pickup", "fold", "ring_tip", "free_hand", "initial_curl"}
+    fields = {"curl", "path", "frames", "align_pickup", "fold", "ring_tip", "free_hand", "initial_curl",
+              "carry", "rest"}
     if not isinstance(profile, dict) or set(profile) - fields:
         raise SpecError("mug.grip expects a calibration object with known fields")
     curl = profile.get("curl")
@@ -47,6 +48,24 @@ def validate(profile):
                 or any(a[0] >= b[0] for a, b in zip(free, free[1:]))
                 or any(free[0][1:] + free[-1][1:])):
             raise SpecError("mug.grip.free_hand needs increasing frame and XYZ keys starting and ending at zero offset")
+    if "rest" in profile:
+        rest = profile["rest"]
+        if not (_numbers(rest, 3) and all(type(f) is int for f in rest[:2]) and rest[0] < rest[1]):
+            raise SpecError("mug.grip.rest needs two increasing frames and a sideways offset")
+    if not isinstance(profile.get("carry", []), list):
+        raise SpecError("mug.grip.carry needs a list of moves")
+    for move in profile.get("carry", []):
+        if not isinstance(move, dict) or set(move) != {"forward", "pause"}:
+            raise SpecError("Each carry move needs forward and pause")
+        keys, pause = move["forward"], move["pause"]
+        if (not isinstance(keys, list) or len(keys) < 3
+                or not all(_numbers(k, 2) and type(k[0]) is int for k in keys)
+                or any(a[0] >= b[0] for a, b in zip(keys, keys[1:]))
+                or keys[0][1] or keys[-1][1]):
+            raise SpecError("Carry forward needs increasing frame and distance keys with zero ends")
+        if (not _numbers(pause, 3) or not all(type(f) is int for f in pause[:2])
+                or not keys[0][0] < pause[0] < pause[1] < keys[-1][0] or not 0 <= pause[2] <= 1):
+            raise SpecError("Carry pause needs two interior frames and a turn fraction")
     if "fold" in profile:
         fold = profile["fold"]
         if ("little" not in curl or not isinstance(fold, dict)
@@ -88,8 +107,33 @@ def _closed(profile, base, tilt, height):
     return pose
 
 
+def _carry_turn(scene, wrist, pole, move):
+    """Ease the elbow and hand together, retaining the interrupted sip's pause."""
+    start, end = move["forward"][0][0], move["forward"][-1][0]
+    stop, resume, fraction = move["pause"]
+    scene.frame_set(start)
+    a, first = pole.location.copy(), wrist.matrix.to_quaternion()
+    scene.frame_set(end)
+    b, last = pole.location.copy(), wrist.matrix.to_quaternion()
+    turns = {}
+    for f in range(start + 1, end):
+        u = fraction * _ease((f - start) / (stop - start)) + (1 - fraction) * _ease((f - resume) / (end - resume))
+        kit.key(pole, "location", f, a.lerp(b, u))
+        turns[f] = first.slerp(last, u)
+    # Convert the rig space turn back to a local key after the arm IK solve.
+    poses = {}
+    for f, turn in turns.items():
+        scene.frame_set(f)
+        q = wrist.rotation_quaternion.normalized() @ wrist.matrix.to_quaternion().inverted() @ turn
+        if q.dot(wrist.rotation_quaternion) < 0:
+            q.negate()
+        poses[f] = q
+    for f, q in poses.items():
+        kit.key(wrist, "rotation_quaternion", f, q)
+
+
 def calibrate(rig, targets, cup, table, events, profile):
-    """Sample the original action first. Only the free wrist target gets an offset."""
+    """Sample the original action first. Apply optional carry turns after the free hand paths."""
     validate(profile)
     scene = bpy.context.scene
     target = targets[1]
@@ -113,7 +157,40 @@ def calibrate(rig, targets, cup, table, events, profile):
         free = profile["free_hand"]
         if free[0][0] < scene.frame_start or free[-1][0] > scene.frame_end:
             raise SpecError("mug.grip.free_hand keys must lie within the scene")
+    if "initial_curl" in profile and (release < pickup or pickup - close <= scene.frame_start):
+        raise SpecError("mug.grip.initial_curl needs a free first frame before the approach")
+    moves = profile.get("carry", [])
+    previous = pickup + 1
+    for move in moves:
+        start, end = move["forward"][0][0], move["forward"][-1][0]
+        if start <= previous or end >= release - 1:
+            raise SpecError("Carry moves must be ordered and clear of both transfers")
+        previous = end
+    if "rest" in profile:
+        rest_start, rest_end, sideways = profile["rest"]
+        if release < pickup or rest_start <= release + opening or rest_end > scene.frame_end:
+            raise SpecError("Rest must follow opening and finish within the scene")
     wrist = rig.pose.bones["hand.L"]
+    if moves:
+        pole = next((c.pole_target for c in wrist.parent.constraints if c.type == "IK" and c.target == target), None)
+        if pole is None:
+            raise SpecError("Carry moves require an elbow pole on the fitted arm")
+        # Blender smooths Bezier handles across several neighbouring keys.
+        # Pin the boundaries before editing, or the turn leaks into the sip
+        # and even the last subframe before the release.
+        boundaries = {k[0] for m in moves for k in (m["forward"][0], m["forward"][-1])}
+        pins = []
+        for obj, path in ((pole, "location"), (rig, wrist.path_from_id("rotation_quaternion"))):
+            curves = [c for c in kit.fcurves(obj) if c.data_path == path]
+            if {c.array_index for c in curves} != set(range(3 if obj == pole else 4)):
+                raise SpecError("Carry moves require keyed elbow and wrist channels")
+            for curve in curves:
+                keys = [k for k in curve.keyframe_points if k.co.x in boundaries]
+                if len(keys) != len(boundaries):
+                    raise SpecError("Carry moves must start and end on elbow and wrist keys")
+                pins.extend(keys)
+        for point in pins:
+            point.handle_left_type = point.handle_right_type = "FREE"
     pour = next(child for child in cup.children if child.name.endswith("_pour"))
     bones = {d: [rig.pose.bones[f"{d}.{part}.L"] for part in "ab"] for d in profile["curl"]}
 
@@ -122,8 +199,6 @@ def calibrate(rig, targets, cup, table, events, profile):
 
     frame, sub = scene.frame_current, scene.frame_subframe
     if "initial_curl" in profile:
-        if release < pickup or pickup - close <= scene.frame_start:
-            raise SpecError("mug.grip.initial_curl needs a free first frame before the approach")
         scene.frame_set(scene.frame_start)
         for d, angles in profile["initial_curl"].items():
             for bone, angle in zip(bones[d], angles):
@@ -195,6 +270,13 @@ def calibrate(rig, targets, cup, table, events, profile):
                 kit.key(bone, "rotation_quaternion", f, q)
                 if f in anchors:
                     kit.key(bone, "rotation_quaternion", f + (.5 if f == release else -.5), q)
+    for move in moves:
+        for f, forward in move["forward"]:
+            offsets[f] = Vector((0, -forward, 0))
+    if "rest" in profile:
+        for f in range(rest_start, scene.frame_end + 1):
+            distance = sideways * _ease((f - rest_start) / (rest_end - rest_start))
+            offsets[f] = offsets.get(f, Vector()) + Vector((distance, 0, 0))
     for f, offset in sorted(offsets.items()):
         kit.key(target, "delta_location", f, offset)
     # The table mug moves linearly over its half frame. Easing here lets
@@ -207,4 +289,6 @@ def calibrate(rig, targets, cup, table, events, profile):
             curve.update()
     for f, x, y, z in profile.get("free_hand", []):
         kit.key(targets[-1], "delta_location", f, (x, y, z))
+    for move in moves:
+        _carry_turn(scene, wrist, pole, move)
     scene.frame_set(frame, subframe=sub)

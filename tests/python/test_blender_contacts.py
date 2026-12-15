@@ -8,6 +8,42 @@ from pathlib import Path
 
 @unittest.skipUnless(shutil.which("blender"), "Blender required")
 class ContactTest(unittest.TestCase):
+    def test_grip_timing(self):
+        self.run_blender("""
+import bpy
+import json
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+sys.path.insert(0, "lib/blender")
+from mug_grip import calibrate, validate
+from timeline import SpecError
+
+case = unittest.TestCase()
+bpy.context.scene.frame_end = 300
+rig = SimpleNamespace(pose=SimpleNamespace(bones={"ring.a.L": None}))
+cup = SimpleNamespace(parent_bone="hand.L", parent=rig)
+profile = json.loads(Path("examples/blender-kitchen/grips.json").read_text())["conal"]
+validate(profile)
+def reject(message, pickup=49, release=247, **changes):
+    events = [{"frame": pickup, "kind": "pick_up"}, {"frame": release, "kind": "put_down"}]
+    with case.assertRaisesRegex(SpecError, message):
+        calibrate(rig, {1: None}, cup, None, events, {**profile, **changes})
+
+reject("free first frame", pickup=21)
+reject("free first frame", pickup=247, release=49)
+reject("withdrawal", frames={**profile["frames"], "release_span": 45})
+reject("both transfers", pickup=78)
+reject("both transfers", carry=profile["carry"][::-1])
+reject("Rest must follow", rest=[263, 280, .02])
+reject("Rest must follow", rest=[265, 301, .02])
+move = profile["carry"][0]
+reject("pause needs", carry=[{**move, "pause": [103, 163, .5]}])
+reject("forward needs", carry=[{**move, "forward": [[76, 0], [96, .1], [162, .1]]}])
+print("contact checks passed")
+""")
+
     def test_fitted_fingers(self):
         self.run_blender("""
 import bpy

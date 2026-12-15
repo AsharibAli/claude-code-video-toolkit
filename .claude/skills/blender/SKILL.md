@@ -388,6 +388,9 @@ Repeat at fractional frames. Each fit needs its own measurements.
 Check the first pose and the entire withdrawal for finger intersections.
 [Adjust the curl and timing](../../../docs/blender/discoveries/grasp-contact.md#separate-the-fingers-during-the-reach)
 and measure wrist travel as well as rotation.
+Test the gripping hand and mug against the torso even while carrying.
+If they cross, [guide the elbow and wrist together](../../../docs/blender/discoveries/grasp-contact.md#clear-the-chest-during-a-sip).
+Compare the grip in wrist space and recheck the full sip and table switches.
 
 If the grip clears but the sleeve stretches, inspect the shoulder and
 cuff at the frame in `checks.json`. A fitted cast member can try
