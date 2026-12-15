@@ -62,7 +62,9 @@ def discover():
 def check_save(root):
     marker = root / ".save-pending"
     if marker.exists() or marker.is_symlink():
-        raise ValueError("Incomplete level save. Restore a verified take in a new project")
+        raise ValueError(
+            "Incomplete level save. Restore a verified take in a new project"
+        )
 
 
 def prepare(root):
@@ -82,6 +84,7 @@ def prepare(root):
         "Content/Python/init_unreal.py",
         "Content/Python/editor.py",
         "Content/Python/stage.py",
+        "Content/Python/performer.py",
         ".studio",
     ):
         if (root / path).is_symlink():
@@ -94,7 +97,7 @@ def prepare(root):
     scripts = root / "Content/Python"
     scripts.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(EXAMPLE / "Stage.uproject", root / "Stage.uproject")
-    for src in ("editor.py", "stage.py"):
+    for src in ("editor.py", "stage.py", "performer.py"):
         shutil.copyfile(LIB / src, scripts / src)
     (scripts / "init_unreal.py").write_text(
         'import os\nif os.getenv("STUDIO_RUN"):\n    import editor\n'
@@ -306,8 +309,12 @@ def command(args):
         session(root)
         return read(root / "session.json")
     if op == "sequence":
-        return request(root, op, degrees=args.degrees)
-    if op in ("inspect", "save", "import"):
+        if args.reading and args.degrees not in (0, None):
+            raise ValueError("Keep the camera locked for matched readings")
+        return request(
+            root, op, degrees=0 if args.reading else args.degrees, reading=args.reading
+        )
+    if op in ("inspect", "save", "import", "cast"):
         return request(root, op)
     if op == "render":
         result = request(root, "render", sequence=name(args.sequence), timeout=900)
@@ -378,7 +385,10 @@ def main():
         "--project", type=Path, default=DEFAULT, help="Private stage directory"
     )
     sub = parser.add_subparsers(dest="op", required=True)
-    sub.add_parser("sequence").add_argument(
+    sub.add_parser("cast", help="Import the example Beacon.fbx from the project")
+    seq = sub.add_parser("sequence")
+    seq.add_argument("--reading", choices=["prompt", "pause"])
+    seq.add_argument(
         "--degrees", type=float, help="Orbit from the saved Camera by up to 45 degrees"
     )
     sub.add_parser("apply").add_argument(

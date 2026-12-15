@@ -1,0 +1,177 @@
+"""Build an original mechanical performer and two matched reactions in Blender."""
+
+import json
+import math
+from pathlib import Path
+import sys
+
+import bpy
+from mathutils import Quaternion, Vector
+
+out = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
+out.mkdir(parents=True, exist_ok=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+scene.unit_settings.system = "METRIC"
+scene.unit_settings.scale_length = 0.01
+scene.render.fps = 30
+scene.frame_start, scene.frame_end = 1, 301
+
+palette = {
+    "Porcelain": (0.84, 0.74, 0.54),
+    "Graphite": (0.009, 0.021, 0.04),
+    "Lagoon": (0.008, 0.27, 0.27),
+    "Marigold": (0.99, 0.26, 0.025),
+    "Ice": (0.32, 0.95, 1),
+}
+materials = {}
+for label, rgb in palette.items():
+    material = bpy.data.materials.new(label)
+    material.use_nodes = True
+    material.node_tree.nodes.get("Principled BSDF").inputs[
+        "Base Color"
+    ].default_value = (*rgb, 1)
+    material.diffuse_color = (*rgb, 1)
+    materials[label] = material
+
+bones = {
+    "Anchor": ((0, 0, 0), None),
+    "Chest": ((0, 0, 26), "Anchor"),
+    "Head": ((0, 0, 58), "Chest"),
+    "Eyes": ((0, -14, 74), "Head"),
+    "Smile": ((0, -14, 67), "Head"),
+    "Shoulder": ((22, 0, 49), "Chest"),
+    "Elbow": ((22, 0, 33), "Shoulder"),
+    "Wrist": ((22, 0, 17), "Elbow"),
+}
+parts = []
+
+
+def part(bone, color, loc, size, bevel=1.5, sphere=False):
+    if sphere:
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=0.5)
+    else:
+        bpy.ops.mesh.primitive_cube_add(size=1)
+    obj = bpy.context.object
+    obj.location = loc
+    obj.scale = size
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    obj.data.materials.append(materials[color])
+    if not sphere and bevel:
+        edge = obj.modifiers.new("Radius", "BEVEL")
+        edge.width = bevel
+        edge.segments = 4
+        bpy.ops.object.modifier_apply(modifier=edge.name)
+    bpy.ops.object.shade_smooth_by_angle(angle=0.78)
+    group = obj.vertex_groups.new(name=bone)
+    group.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
+    parts.append(obj)
+
+
+for side in (-1, 1):
+    part("Anchor", "Graphite", (10 * side, -2, 4), (16, 22, 8), 3)
+    part("Anchor", "Lagoon", (10 * side, -2, 7), (15, 21, 6), 2)
+    part("Anchor", "Porcelain", (10 * side, 0, 17), (10, 11, 19), 3)
+    part("Head", "Marigold", (24 * side, 0, 74), (7, 15, 18), 3)
+    part("Eyes", "Ice", (9 * side, -15, 74), (4.5, 2, 9), 0.9)
+part("Anchor", "Graphite", (0, 0, 26), (30, 17, 9), 3)
+part("Chest", "Lagoon", (0, 0, 42), (36, 24, 29), 6)
+part("Chest", "Porcelain", (0, -12, 43), (23, 3, 14), 1.4)
+for i in range(3):
+    part(
+        "Chest",
+        "Marigold" if i == 0 else "Graphite",
+        (-6 + 6 * i, -13.7, 43),
+        (3, 1, 7),
+        0.45,
+    )
+part("Chest", "Graphite", (0, 0, 57), (11, 11, 9), 2)
+part("Head", "Porcelain", (0, 0, 74), (47, 26, 32), 7)
+part("Head", "Graphite", (0, -11, 74), (40, 7, 23), 3.4)
+part("Head", "Graphite", (13, 0, 94), (2, 2, 12), 0.6)
+part("Head", "Marigold", (13, 0, 101), (7, 7, 7), sphere=True)
+part("Smile", "Marigold", (0, -15, 67), (8, 1.8, 1.7), 0.7)
+for side in (-1, 1):
+    arm, elbow, hand = ("Shoulder", "Elbow", "Wrist") if side == 1 else ("Chest",) * 3
+    x = side * 22
+    part(arm, "Marigold", (x, 0, 49), (11, 12, 11), sphere=True)
+    part(arm, "Porcelain", (x, 0, 41), (7, 8, 14), 2)
+    part(elbow, "Graphite", (x, 0, 33), (9, 9, 9), sphere=True)
+    part(elbow, "Lagoon", (x, 0, 25), (8, 9, 13), 2.5)
+    part(hand, "Marigold", (x, 0, 15), (10, 10, 11), 3)
+    part(hand, "Marigold", (x + side * 5, -1, 18), (4, 6, 6), 1.8)
+
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.object.join()
+mesh = bpy.context.object
+mesh.name = "Beacon"
+rig = bpy.data.objects.new("Armature", bpy.data.armatures.new("Mechanism"))
+scene.collection.objects.link(rig)
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode="EDIT")
+for label, (head, parent) in bones.items():
+    bone = rig.data.edit_bones.new(label)
+    bone.head = head
+    bone.tail = Vector(head) + Vector((0, 0, 5))
+    if parent:
+        bone.parent = rig.data.edit_bones[parent]
+bpy.ops.object.mode_set(mode="OBJECT")
+mesh.modifiers.new("Joints", "ARMATURE").object = rig
+mesh.parent = rig
+
+
+def ease(a, b, t):
+    v = max(0, min(1, (t - a) / (b - a)))
+    return v * v * (3 - 2 * v)
+
+
+def pose(name, axis, degrees, scale=(1, 1, 1)):
+    joint = rig.pose.bones[name]
+    basis = joint.bone.matrix_local.to_quaternion()
+    joint.rotation_quaternion = (
+        basis.inverted() @ Quaternion(axis, math.radians(degrees)) @ basis
+    )
+    joint.scale = scale
+    joint.keyframe_insert("rotation_quaternion")
+    joint.keyframe_insert("scale")
+
+
+samples = []
+for i in range(301):
+    frame = min(i, 299)
+    scene.frame_set(i + 1)
+    t = frame % 150
+    # Match the cue and initial glance. Delay only the response.
+    beat = t - (20 if frame >= 150 else 0)
+    look = ease(16, 32, t) - ease(100, 125, t)
+    lift = ease(31, 53, beat) - ease(90, 116, beat)
+    wave = math.sin((beat - 53) * math.pi / 12) * (
+        ease(50, 56, beat) - ease(87, 92, beat)
+    )
+    blink = ease(20, 23, t) - ease(23, 27, t)
+    pose("Anchor", (0, 0, 1), 0)
+    pose("Chest", (0, 0, 1), 7 * look)
+    pose("Head", (0, 0, 1), 19 * look)
+    pose("Shoulder", (0, 1, 0), -66 * lift)
+    pose("Elbow", (0, 1, 0), -104 * lift + 19 * wave)
+    pose("Wrist", (0, 1, 0), 10 * wave)
+    pose("Eyes", (0, 0, 1), 0, (1, 1 - 0.88 * blink, 1))
+    pose("Smile", (0, 0, 1), 0, (1 - 0.65 * lift, 1 + 1.6 * lift, 1))
+    bpy.context.view_layer.update()
+    samples.append({k: list(b.head) for k, b in rig.pose.bones.items()})
+scene.frame_set(1)
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.export_scene.fbx(
+    filepath=str(out / "Beacon.fbx"),
+    use_selection=True,
+    object_types={"ARMATURE", "MESH"},
+    add_leaf_bones=False,
+    use_armature_deform_only=True,
+    bake_anim=True,
+    bake_anim_use_all_actions=False,
+    bake_anim_use_nla_strips=False,
+    bake_anim_simplify_factor=0,
+    mesh_smooth_type="FACE",
+)
+(out / "source.json").write_text(json.dumps(dict(colors=palette, samples=samples)))
+bpy.ops.wm.save_as_mainfile(filepath=str(out / "Beacon.blend"))

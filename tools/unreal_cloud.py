@@ -245,6 +245,95 @@ def download(entry, file, sha):
     return data
 
 
+def performer_source(path, expected):
+    """Only take the named test export, never neighbouring files or the source blend."""
+    if (
+        path.name != "Beacon.fbx"
+        or path.is_symlink()
+        or not path.is_file()
+        or not 0 < path.stat().st_size <= 2 * 1024 * 1024
+    ):
+        raise ValueError("Choose the original Beacon.fbx export up to 2 MiB")
+    data = path.read_bytes()
+    if (
+        not data.startswith(b"Kaydara FBX Binary  ")
+        or hashlib.sha256(data).hexdigest() != expected
+    ):
+        raise ValueError("Expected the approved binary FBX and matching SHA256")
+    return data
+
+
+def send_performer(entry, data, expected):
+    # Provider exec limits individual arguments. Stage a fresh temporary copy as ue4.
+    pending = "/home/ue4/" + uuid.uuid4().hex + ".part"
+    encoded = base64.b64encode(data).decode()
+    for i in range(0, len(encoded), 38000):
+        chunks = re.findall(".{1,3800}", encoded[i : i + 38000])
+        remote(
+            entry,
+            USER
+            + [
+                "bash",
+                "-c",
+                'set -eo pipefail; f=$1; shift; printf %s "$@" | base64 -d >> "$f"',
+                "-",
+                pending,
+                *chunks,
+            ],
+        )
+    if remote(entry, USER + ["sha256sum", pending]).split()[0] != expected:
+        raise ValueError("Worker FBX digest mismatch")
+    remote(entry, USER + ["ln", pending, "/home/ue4/film/Beacon.fbx"])
+
+
+def perform(entry, data, expected, scene):
+    """Stage two five-second readings on one skeleton and a locked camera."""
+    if job_result(entry, ["inspect"])["scene"]:
+        raise ValueError("Use an empty stage for the Beacon trial")
+    send_performer(entry, data, expected)
+    apply_stage(entry, scene)
+    rig = job_result(entry, ["cast"])
+    if (
+        rig["joints"]
+        != ["Anchor", "Chest", "Head", "Eyes", "Smile", "Shoulder", "Elbow", "Wrist"]
+        or set(rig["slots"]) != {"Marigold", "Graphite", "Lagoon", "Porcelain", "Ice"}
+        or abs(rig["seconds"] - 10) > 0.001
+        or not 50 <= rig["bounds"][2] <= 54
+    ):
+        raise RuntimeError("Unexpected Beacon skeleton, materials, duration or height")
+    job_result(entry, ["save"])
+    motions = {
+        label: job_result(entry, ["sequence", "--degrees", "0", "--reading", label])
+        for label in ("prompt", "pause")
+    }
+    state = job_result(entry, ["inspect"])
+    if (
+        state["scene"] != scene
+        or sum(a["label"] == "Beacon" for a in state["actors"]) != 1
+    ):
+        raise RuntimeError("Expected a single Beacon in the original stage")
+    results = {}
+    for label, motion in motions.items():
+        arc = motion["sequence"].split("/")[-1].split(".")[0]
+        decision = dict(
+            lease=entry["name"],
+            reading=label,
+            fbx_sha256=expected,
+            rig=rig,
+            scene=scene,
+            degrees=0,
+            arc=arc,
+            motion=motion,
+            actors=state["actors"],
+            assets=state["assets"],
+        )
+        validate_decision(decision)
+        journal = HOME / (uuid.uuid4().hex + ".json")
+        write(journal, decision)
+        results[label] = dict(arc=arc, journal=str(journal))
+    return dict(rig=rig, fbx_sha256=expected, **results)
+
+
 def stage_plan(base):
     """Produce independent lighting and camera trials before any provider I/O."""
     validate(base)
@@ -716,6 +805,12 @@ def main():
     for field in ("budget-usd", "project-budget-usd", "max-hourly-usd"):
         p.add_argument("--" + field, type=float, required=True)
     p.add_argument("--authorize-spend", action="store_true", required=True)
+    action = sub.add_parser(
+        "perform", help="Upload only the approved Beacon FBX and stage both readings"
+    )
+    action.add_argument("file", type=Path)
+    action.add_argument("--sha256", required=True)
+    action.add_argument("--allow-upload", action="store_true", required=True)
     sub.add_parser("review").add_argument("stage", type=Path)
     choose = sub.add_parser("select")
     choose.add_argument("report", type=Path)
@@ -737,6 +832,9 @@ def main():
     for op in ("status", "stop", "inspect", "capture", "reconcile", "pods"):
         sub.add_parser(op)
     args = parser.parse_args()
+    if args.op == "perform":
+        data = performer_source(args.file, args.sha256)
+        scene = validate(read(EXAMPLE / "beacon.json"))
     if args.op == "review":
         scenes = stage_plan(read(args.stage))
     if args.op == "select":
@@ -792,16 +890,18 @@ def main():
                 status="absent",
                 hint="Run stop to verify deletion and close the receipt",
             )
-        if args.op in ("review", "select", "publish"):
+        if args.op in ("review", "select", "publish", "perform"):
             if entry["take"] is not None:
                 raise ValueError("Authoring requires a blank lease")
-            if args.op != "review" and decision["lease"] != entry["name"]:
+            if args.op in ("select", "publish") and decision["lease"] != entry["name"]:
                 raise ValueError("Selection belongs to another lease")
         if args.op == "verify" and (
             not entry["take"] or entry["take"] != decision["snapshot"]
         ):
             raise ValueError("Restore the selected snapshot first")
         check(entry)
+        if args.op == "perform":
+            return perform(entry, data, args.sha256, scene)
         if args.op == "review":
             return review(entry, scenes)
         if args.op == "select":

@@ -535,3 +535,111 @@ class Authoring(unittest.TestCase):
         for key, value in (("arc", "Arc_0000000000"), ("degrees", 19), ("assets", [])):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 cloud.validate_decision(dict(decision, **{key: value}))
+
+    def test_performer_requires_named_export_hash_and_permission(self):
+        path = self.root / "Beacon.fbx"
+        data = b"Kaydara FBX Binary  " + b"ab" * 20000
+        path.write_bytes(data)
+        expected = cloud.digest(path)
+        self.assertEqual(cloud.performer_source(path, expected), data)
+        linked = self.root / "link"
+        linked.mkdir()
+        (linked / path.name).symlink_to(path)
+        for file, sha in (
+            (linked / path.name, expected),
+            (path, "0" * 64),
+            (self.root / "studio.blend", expected),
+        ):
+            with self.assertRaises(ValueError):
+                cloud.performer_source(file, sha)
+        with patch.object(cloud, "remote", return_value="bad  file") as remote:
+            with self.assertRaisesRegex(ValueError, "digest"):
+                cloud.send_performer(self.entry, data, expected)
+            self.assertFalse(
+                any("ln" in call.args[1] for call in remote.call_args_list)
+            )
+            self.assertLessEqual(
+                max(len(arg) for call in remote.call_args_list for arg in call.args[1]),
+                3800,
+            )
+        with (
+            patch.object(cloud.provider, "api") as api,
+            patch("sys.stderr"),
+            patch.object(
+                sys, "argv", ["cloud", "perform", str(path), "--sha256", expected]
+            ),
+        ):
+            with self.assertRaises(SystemExit):
+                cloud.main()
+            api.assert_not_called()
+
+    def test_performer_does_not_replace_an_existing_stage(self):
+        with (
+            patch.object(cloud, "job_result", return_value={"scene": self.base}),
+            patch.object(cloud, "send_performer") as send,
+        ):
+            with self.assertRaisesRegex(ValueError, "empty"):
+                cloud.perform(self.entry, b"", "", self.base)
+            send.assert_not_called()
+
+    def test_performer_choices_share_camera_and_rig(self):
+        scene = cloud.read(cloud.EXAMPLE / "beacon.json")
+        rig = dict(
+            joints="Anchor Chest Head Eyes Smile Shoulder Elbow Wrist".split(),
+            slots="Marigold Graphite Lagoon Porcelain Ice".split(),
+            seconds=10,
+            bounds=[25, 38, 52],
+        )
+        assets = ["/Game/Arc_" + c * 10 + ".Arc_" + c * 10 for c in "ab"]
+        keys = [
+            dict(sequence=asset, frames=150, first=scene["Camera"], degrees=0)
+            for asset in assets
+        ]
+        final = dict(scene=scene, actors=[dict(label="Beacon")], assets=assets)
+        with (
+            patch.object(cloud, "send_performer"),
+            patch.object(cloud, "apply_stage"),
+            patch.object(
+                cloud, "job_result", side_effect=[{"scene": {}}, rig, {}, *keys, final]
+            ) as job,
+        ):
+            result = cloud.perform(self.entry, b"", "x", scene)
+            self.assertEqual(
+                [x.args[1][-1] for x in job.call_args_list[3:5]], ["prompt", "pause"]
+            )
+            for name in ("prompt", "pause"):
+                record = cloud.read(Path(result[name]["journal"]))
+                self.assertEqual(record["reading"], name)
+                self.assertEqual(record["scene"], scene)
+                self.assertEqual(record["assets"], assets)
+                self.assertEqual(record["rig"], rig)
+
+
+class BeaconChecks(unittest.TestCase):
+    def test_motion_checks_discriminate_ear_and_hand(self):
+        import importlib.util
+        import numpy as np
+
+        spec = importlib.util.spec_from_file_location(
+            "check_beacon", cloud.EXAMPLE / "check_beacon.py"
+        )
+        check = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(check)
+
+        def frames(delay):
+            for i in range(150):
+                frame = np.full((270, 480, 3), 120, dtype=np.uint8)
+                frame[239:242, 205:268] = 0
+                frame[104:118, 280:291] = [255, 120, 0]
+                if i != 23:
+                    frame[80:90, 215:229] = 255
+                if 41 + delay <= i <= 105 + delay:
+                    frame[120:135, 309:318] = [255, 120, 0]
+                yield frame
+
+        for offset in (0, 20):
+            row = check.measure(frames(offset))
+            self.assertTrue(check.matches(row, offset))
+            self.assertFalse(check.matches(row, 20 - offset))
+            self.assertFalse(check.matches(dict(row, feet_max=[244, 241]), offset))
+            self.assertFalse(check.matches(dict(row, closed=[]), offset))

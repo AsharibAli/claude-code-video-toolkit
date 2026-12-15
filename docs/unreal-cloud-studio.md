@@ -6,6 +6,7 @@ Living specification and implementation plan, 15 December 2026. Target UE 5.9.0.
 
 | Goal | Start here | Evidence |
 |---|---|---|
+| Compare a jointed performance | [Beacon walkthrough](../examples/unreal-studio/README.md#compare-two-beacon-performances) | [Timing checks](unreal/discoveries/beacon.md) |
 | Direct a fresh product shot | [Blank stage and selection journal](../examples/unreal-studio/README.md#direct-a-new-radio-shot) | [Managed authoring trials](unreal/discoveries/managed-authoring.md) |
 | Operate an existing cloud take | [Runpod lifecycle commands](../examples/unreal-studio/README.md#operate-a-saved-take-from-the-laptop) | [Startup measurements](unreal/discoveries/managed-startup.md) |
 | Render the original product locally | [Install prerequisites and open a disposable stage](../examples/unreal-studio/README.md#start-a-private-stage) | [Mac editor results](unreal/discoveries/metal-stage.md) |
@@ -37,7 +38,7 @@ Start with the [walkthrough and rendered sheets](../examples/unreal-studio/READM
 | Question | Evidence and boundary |
 |---|---|
 | Can an agent drive a warm editor and see edits? | Yes on Mac and Linux RTX 4090. The controller inspected actors and assets, changed lights and camera parameters, captured different stills and restored a baseline on one PID. A human or multimodal agent must inspect the files. |
-| Can it use Blender assets and create a movie? | One original rigid FBX with reconstructed finishes, a Cine Camera Actor, a Level Sequence with camera cut and five seconds of Movie Render Queue footage passed Mac and Linux tests. No skeletal import claim. |
+| Can it use Blender assets and create a movie? | One original rigid FBX with reconstructed finishes, a Cine Camera Actor, a Level Sequence with camera cut and five seconds of Movie Render Queue footage passed Mac and Linux tests. The separate [Beacon trial](unreal/discoveries/beacon.md) covers a jointed mechanical character. |
 | Can work survive shutdown? | Local map, sequence and JSON checkpoint survived. The [speaker snapshot](unreal/discoveries/stage-restore.md) restores saved packages into a fresh local project. A [synthetic snapshot](unreal/discoveries/stage-restore.md#replicating-across-data-centres) survived Pod deletion and a change of data centre. A fresh Linux editor on the same Pod also replayed a real snapshot. A [speaker replay](unreal/discoveries/speaker-leases.md) after Pod deletion matched all eight actors and the original snapshot digest in a different data centre. A [radio trial](unreal/discoveries/managed-authoring.md) restored a new shot across two leases. A local interruption test blocked a mixed map and sidecar. Crash consistency across packages remains open. |
 | Which provider, at what cost? | One [Runpod RTX 4090](unreal/discoveries/runpod-vulkan.md) returned a synthetic Vulkan image twice at $0.89 per GPU hour. The [cloud movie trial](unreal/discoveries/linux-stage.md) used about $0.28 of GPU and temporary disk at quoted rates. The SSH adapter assumes an existing supervised host. The separate [Runpod controller](../examples/unreal-studio/README.md#operate-a-saved-take-from-the-laptop) can start a trusted snapshot after explicit budget and rate checks. |
 

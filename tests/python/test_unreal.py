@@ -52,7 +52,7 @@ class Studio(unittest.TestCase):
             result = smoke.bundle(first)
             self.assertEqual(result, smoke.bundle(self.root / "again.zip"))
         with zipfile.ZipFile(first) as archive:
-            self.assertEqual(len(archive.namelist()), 8)
+            self.assertEqual(len(archive.namelist()), 9)
             self.assertIn("examples/unreal-studio/stage.json", archive.namelist())
             self.assertTrue(
                 all(
@@ -72,7 +72,7 @@ class Studio(unittest.TestCase):
         result = smoke.bundle(first, worker=True)
         self.assertEqual(result, smoke.bundle(self.root / "second.zip", worker=True))
         with zipfile.ZipFile(first) as archive:
-            self.assertEqual(len(archive.namelist()), 17)
+            self.assertEqual(len(archive.namelist()), 18)
             self.assertTrue(
                 all(
                     k.endswith((".py", ".uproject", ".json"))
@@ -297,6 +297,13 @@ class Studio(unittest.TestCase):
                 studio.name(bad)
         with self.assertRaises(ValueError):
             studio.validate({"Camera": dict(self.scene["Camera"], script="arbitrary")})
+
+    def test_performance_locks_the_camera(self):
+        with patch.object(studio,"request",return_value={}) as call:
+            self.cmd("sequence",degrees=None,reading="pause")
+            call.assert_called_once_with(self.root,"sequence",degrees=0,reading="pause")
+            with self.assertRaisesRegex(ValueError,"locked"):
+                self.cmd("sequence",degrees=15,reading="prompt")
 
     def test_controller_failure(self):
         with self.assertRaises(RuntimeError):

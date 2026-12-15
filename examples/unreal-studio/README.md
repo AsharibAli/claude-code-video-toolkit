@@ -117,7 +117,7 @@ uv run tools/unreal_smoke.py --out scratch/first-editor --max-seconds 600
 
 Inspect reference.png and green.png alongside report.json in the output directory. Confirm a change in the key light on the same object. The report records both image hashes, mean green minus red change, startup, capture and total times. A shift above ten code values and one editor PID are required. The supervisor stops on completion or error. Its runtime limit only covers the editor. Set a separate provider deadline before any lease. On failure keep supervisor.log and stage/Saved/Studio private. Check the actual graphics adapter separately. Read the [image investigation](../../docs/unreal/discoveries/epic-images.md) before attempting a remote run.
 
-To prepare the test without transferring a checkout, use a clean trusted revision and a new ZIP path. The eight explicit inputs include the primitive scene and controller. Review the files before transfer. Verify the printed SHA256 at the destination before extracting into a new private directory. The host still needs Python, Pillow and its own licensed editor.
+To prepare the test without transferring a checkout, use a clean trusted revision and a new ZIP path. The nine explicit inputs include the primitive scene and controller. Review the files before transfer. Verify the printed SHA256 at the destination before extracting into a new private directory. The host still needs Python, Pillow and its own licensed editor.
 
 ```sh
 uv run tools/unreal_smoke.py --bundle scratch/editor-check.zip
@@ -140,7 +140,7 @@ A repeat checks existing hashes and skips unchanged writes. The manifest is writ
 
 ## Prepare a movie worker without a checkout
 
-Run the following on the laptop in a trusted checkout. Use a fresh filename. The ZIP contains 17 explicit toolkit inputs including the editor scripts, camera experiments, snapshot tools, example scenes and both image helpers. It includes no editor, FBX, user project or credentials. For the speaker, [export Product.fbx](#bring-in-the-speaker) separately using Blender. Record the ZIP hash from the JSON response and the FBX hash with `shasum -a 256 Product.fbx`.
+Run the following on the laptop in a trusted checkout. Use a fresh filename. The ZIP contains 18 explicit toolkit inputs including the editor scripts, camera experiments, snapshot tools, example scenes and both image helpers. It includes no editor, FBX, user project or credentials. For the speaker, [export Product.fbx](#bring-in-the-speaker) separately using Blender. Record the ZIP hash from the JSON response and the FBX hash with `shasum -a 256 Product.fbx`.
 
 ```sh
 uv run tools/unreal_smoke.py --worker-bundle scratch/movie-worker.zip
@@ -331,6 +331,45 @@ uv run tools/unreal_cloud.py reconcile
 uv run tools/qc.py --render "$REPLAY" --allow-silent
 uv run tools/unreal_benchmark.py compare-arc "$MOVIE" "$REPLAY"
 ```
+
+## Compare two Beacon performances
+
+[Beacon](performer.py) is an original mechanical character built with Blender primitives. The feet stay planted. A blink and turn precede a wave. A second reading delays the arm and mouth by 20 frames. Both use a single skeletal mesh, a single ten second action and a locked camera. This tests a rigid jointed character. It does not import a production rig, retarget another skeleton or solve a walk.
+
+Use a new private directory and Blender 5.3. The export writes Beacon.blend, Beacon.fbx and source.json with the material palette and joint positions. Preserve all three separately. Use the actual path to your Blender binary.
+
+```sh
+P=scratch/beacon-source
+mkdir "$P"
+"$BLENDER" --background --factory-startup --python-exit-code 1 \
+  --python examples/unreal-studio/performer.py -- "$P"
+shasum -a 256 "$P/Beacon.fbx"
+```
+
+**Local editor.** Start a disposable stage as above. Put the original Beacon.fbx in the project root. With that editor running, use the matching project path for every command. Save the map before creating either binding.
+
+```sh
+uv run tools/unreal_controller.py --project "$PROJECT" load examples/unreal-studio/beacon.json
+uv run tools/unreal_controller.py --project "$PROJECT" cast
+uv run tools/unreal_controller.py --project "$PROJECT" save
+uv run tools/unreal_controller.py --project "$PROJECT" sequence --reading prompt
+uv run tools/unreal_controller.py --project "$PROJECT" sequence --reading pause
+```
+
+**Private worker.** The laptop needs no editor. Quote first and use the [lease controls](#operate-a-saved-take-from-the-laptop) with --blank. Obtain separate approval for transferring the FBX. Set SHA to the approved digest. The perform command accepts one trusted binary export named Beacon.fbx up to 2 MiB. It sends the file to the disposable worker and checks the bytes there. Use only a new blank stage. The command stages both readings, checks the imported rig and returns two Arc names and two private journals. Render the Arc names without the /Game/ prefix.
+
+```sh
+uv run tools/unreal_cloud.py perform "$P/Beacon.fbx" --sha256 "$SHA" --allow-upload
+uv run tools/qc.py --project "$P"
+uv run tools/unreal_cloud.py render "$PROMPT_ARC"
+uv run tools/qc.py --project "$P"
+uv run tools/unreal_cloud.py render "$PAUSE_ARC"
+uv run tools/qc.py --render "$PROMPT_MOVIE" --allow-silent
+uv run tools/qc.py --render "$PAUSE_MOVIE" --allow-silent
+uv run examples/unreal-studio/check_beacon.py "$PROMPT_MOVIE" "$PAUSE_MOVIE"
+```
+
+Check frames 0, 23, 47, 64, 84 and 149 against the source. Watch the arm silhouette and the direction of the turn. The [pixel checks](check_beacon.py) rely on this camera, subject, lighting and palette. A stable sole row measures vertical image drift only. Preserve the chosen journal, both movies and a written decision. For an approved private snapshot, publish the chosen journal as in the radio example before stopping. Keep the original FBX and editable Blender source separately. Always run stop, pods and reconcile. See [the performance trials](../../docs/unreal/discoveries/beacon.md).
 
 ## Operate a saved take from the laptop
 

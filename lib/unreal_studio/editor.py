@@ -176,7 +176,7 @@ def import_product():
     }
 
 
-def sequence(token, degrees=None):
+def sequence(token, degrees=None, reading=None):
     from stage import camera, selected_view
 
     start = current["Camera"]
@@ -218,6 +218,10 @@ def sequence(token, degrees=None):
             channels, view["position"] + [r.roll, r.pitch, yaw, 1, 1, 1]
         ):
             channel.add_key(ue.FrameNumber(i), float(value))
+    if reading:
+        import performer
+
+        performer.bind(seq, actors, asset, reading)
     if not asset.save_loaded_asset(seq):
         raise RuntimeError("Sequence save failed")
     result = {"sequence": seq.get_path_name(), "frames": ARC_FRAMES}
@@ -274,7 +278,11 @@ def dispatch(req):
     if op == "render":
         return render(req["id"], req["sequence"])
     if op == "sequence":
-        return sequence(req["id"], req.get("degrees"))
+        return sequence(req["id"], req.get("degrees"), req.get("reading"))
+    if op == "cast":
+        import performer
+
+        return performer.cast(root, actors, finish)
     if op == "inspect":
         return inspect()
     if op == "import":
