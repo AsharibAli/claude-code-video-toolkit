@@ -370,6 +370,13 @@ and the second when it is over a centimetre: usually a step or a reach that was 
 | `palm_turn_deg` | 35 degrees | hands with fingers: a hanging hand's palm turning away from the leg as the arm swings in a walk (it reads as a flapping hand) |
 | `snap_m` | 2 cm | the chest or a hand moving much further in one frame than in the frames either side (a key beside another, a hand put from one spot to the next in a frame) |
 
+For a close grip on a flared prop, a steady wrist can hide a clipped thumb.
+Run [grip_samples](../../../docs/blender/discoveries/grasp-contact.md#a-fixed-wrist-can-hide-a-clipped-thumb)
+on each evaluated finger mesh through approach, closure, hold and release.
+Set a tolerance from pad size. Check depth on every frame, then gap and
+drift only during intended contact. Inspect the named finger and adjacent
+frames from the render camera. Repeat the correction at a second hand size.
+
 A thin thing (a door leaf, a desk top) counts as gone through once anything is half way into it, and `through`
 says how long it lasted ("from 14.50 s to 20.67 s"). A hand is checked at its palm and at every fingertip.
 

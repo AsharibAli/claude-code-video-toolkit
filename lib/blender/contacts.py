@@ -60,6 +60,40 @@ def relative_drift(prop_matrix, current, anchor):
     return (current - prop_matrix @ anchor).length
 
 
+def grip_samples(context, handle, fingers, frames, *, contact_start, contact_end):
+    """Yield per-finger measurements for ordered (frame, phase) pairs in Blender.
+
+    Map finger names to mesh objects with stable evaluated vertex order. Include
+    the first contact frame. Drift tracks the largest vertex displacement in
+    the rigid handle's frame during the inclusive locked interval. The scene
+    stays on the sampled frame so callers can inspect the camera or wrist.
+    """
+    if contact_start > contact_end:
+        raise ValueError("Contact ends before it starts")
+    anchors = {}
+    for frame, phase in frames:
+        context.scene.frame_set(frame)
+        graph = context.evaluated_depsgraph_get()
+        surface = Surface(handle, graph)
+        matrix = handle.evaluated_get(graph).matrix_world
+        if frame == contact_start:
+            inverse = matrix.inverted()
+        for name, finger in fingers.items():
+            points, _ = geometry(finger, graph)
+            distances = surface.measure(points)
+            drift = None
+            if contact_start <= frame <= contact_end:
+                if frame == contact_start:
+                    anchors[name] = [inverse @ point for point in points]
+                if name not in anchors:
+                    raise ValueError("Sample the first contact frame before measuring drift")
+                drift = max(
+                    relative_drift(matrix, point, anchor)
+                    for point, anchor in zip(points, anchors[name], strict=True)
+                )
+            yield dict(frame=frame, phase=phase, finger=name, drift=drift, **distances)
+
+
 def check_hand(side, forward, palm, across, nail, *, contact_normal=None, min_alignment=0.0):
     """Check a grip with the thumbnail facing away from the pads and towards the index side.
 

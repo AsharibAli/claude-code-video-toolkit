@@ -23,7 +23,7 @@ with stable vertex order for the finger and a rigid prop.
 import bpy
 from lib.blender.contacts import Surface, geometry, relative_drift
 
-def inspect_grip(finger, handle, body, start, closed, end):
+def inspect_grip(finger, handle, body, start, closed, release, end):
     scene = bpy.context.scene
     for frame in range(start, end + 1):
         scene.frame_set(frame)
@@ -35,7 +35,7 @@ def inspect_grip(finger, handle, body, start, closed, end):
         if frame == closed:
             anchors = [matrix.inverted() @ point for point in points]
         drift = None
-        if frame >= closed:
+        if closed <= frame < release:
             drift = max(relative_drift(matrix, point, anchor)
                         for point, anchor in zip(points, anchors, strict=True))
         print(frame, grip, cup, drift)
@@ -121,3 +121,60 @@ approach as well as the hold. A changing angle means the fingers slide around
 the shaft. For a locked grip, choose one offset before contact and hold it.
 Check the finger pads against the evaluated surface, especially near flared
 ends. A flat or keyed handle may give no room for this adjustment.
+
+## A fixed wrist can hide a clipped thumb
+
+**Verified on macOS with Blender 5.3.0, 15 December 2026.** The contact suite
+builds a moving shaft with a 45 degree flare and two opposed spherical pads.
+The initial wrist check passed with zero drift while the thumb crossed the
+flare on frame 5. Lowering the thumb onto the straight shaft cleared it.
+The index stayed in place. All distances below are in scene units.
+
+| Pad radius | Thumb depth at frame 5 | Corrected depth | Separate slide along shaft |
+| --- | --- | --- | --- |
+| 0.10 | 0.09994 | 0 | 0.08000 |
+| 0.15 | 0.11458 | 0 | 0.08000 |
+
+The tolerance of 0.005 is 5% of the smaller pad radius. It covers the
+faceting of the 64 sided shaft and sampled pads. The larger pad centre
+sits farther from the slope, so the expected penetration is its radius
+minus the perpendicular distance to the slope. The sliding pad stayed on
+the shaft with zero depth. A small gap alone passed even the clipped pose.
+
+From the toolkit root, run the suite and print the measurements directly
+with the second command. Both use factory Blender and synthetic geometry.
+
+```bash
+.venv/bin/python -m unittest discover -s tests/python -p test_blender_contacts.py -v
+blender -b --factory-startup --disable-autoexec -t 2 --python-exit-code 1 -P tests/fixtures/blender-contacts/flared_grip.py
+```
+
+For a shot with separate finger meshes, supply a rigid handle and a map
+such as `pads = {"thumb": thumb, "index": index}`. Set the limits for that
+shot. This example uses the fixture timing and tolerance.
+
+```python
+import bpy
+from lib.blender.contacts import grip_samples
+
+phases = ["approach", "approach", "closure", "closure", "hold", "hold", "release", "release"]
+for row in grip_samples(bpy.context, handle, pads, enumerate(phases, 1),
+                        contact_start=4, contact_end=6):
+    if row["depth"] > 0.005:
+        print("penetration", row)
+    elif row["drift"] is not None:
+        if row["gap"] > 0.005:
+            print("missed contact", row)
+        elif row["drift"] > 0.005:
+            print("possible slip", row)
+```
+
+Sample every frame in order. Include first contact and end the interval
+on the last locked frame. The helper leaves Blender on each sampled frame.
+It measures maximum vertex displacement relative to the handle, so stable
+vertex order is essential. Finger flexion can also produce drift. Inspect
+the affected patch before calling it slip. Sparse vertices can miss a
+crossing between samples and nearest face normals can mislead near seams
+or on open meshes. The fixture checks framing and casts camera rays to
+both corrected pad centres on frames 4 through 6. This checks visibility
+at those points only. Review the full silhouette in the shot.
