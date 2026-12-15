@@ -21,7 +21,7 @@ from unreal_smoke import bundle
 from unreal_controller import EXAMPLE, validate, digest
 from unreal_experiment import variants
 from blender_render import contact_sheet
-from stage import ARC_FRAMES, selected_view
+from stage import ARC_FRAMES, selected_view, render_range
 import unreal_snapshot as snapshot
 
 sys.path.insert(0, str(EXAMPLE))
@@ -202,12 +202,24 @@ def job_result(entry, args):
     return result
 
 
-def media(entry, sequence=None):
+def media(entry, sequence=None, *, hd_bounds=None):
     """Run a bounded job beyond the provider command timeout, then fetch verified chunks."""
     if sequence is not None and not re.fullmatch("Arc_[0-9a-f]{10}", sequence):
         raise ValueError("Expected a generated Arc name")
     args = ["render", sequence] if sequence else ["capture"]
+    if hd_bounds is not None:
+        if not sequence:
+            raise ValueError("HD requires an Arc")
+        first, stop = render_range("hd", hd_bounds)
+        args.extend(["--profile", "hd", "--bounds", str(first), str(stop)])
     result = job_result(entry, args)
+    if hd_bounds is not None and (
+        result["profile"] != "hd"
+        or result["fps"] != 30
+        or (result["first"], result["stop"], result["frames"])
+        != (first, stop, stop - first)
+    ):
+        raise RuntimeError("Unexpected HD render interval")
     file = result["video" if sequence else "png"]
     suffix = r"/studio\.mp4" if sequence else r"\.png"
     if not re.fullmatch(
@@ -248,18 +260,20 @@ def download(entry, file, sha):
     return data
 
 
-def performer_source(path, expected):
+def performer_source(path, expected, *, dialogue=False):
     """Only take the named test export, never neighbouring files or the source blend."""
+    limit = (8 if dialogue else 2) * 1024 * 1024
     if (
         path.name != "Beacon.fbx"
         or path.is_symlink()
         or not path.is_file()
-        or not 0 < path.stat().st_size <= 2 * 1024 * 1024
+        or not 0 < path.stat().st_size <= limit
     ):
-        raise ValueError("Choose the original Beacon.fbx export up to 2 MiB")
+        raise ValueError(f"Choose the original Beacon.fbx export up to {limit} bytes")
     data = path.read_bytes()
     if (
-        not data.startswith(b"Kaydara FBX Binary  ")
+        len(data) > limit
+        or not data.startswith(b"Kaydara FBX Binary  ")
         or hashlib.sha256(data).hexdigest() != expected
     ):
         raise ValueError("Expected the approved binary FBX and matching SHA256")
@@ -287,6 +301,70 @@ def send_performer(entry, data, expected):
     if remote(entry, USER + ["sha256sum", pending]).split()[0] != expected:
         raise ValueError("Worker FBX digest mismatch")
     remote(entry, USER + ["ln", pending, "/home/ue4/film/Beacon.fbx"])
+
+
+def dialogue_inputs(args):
+    """Only the verified FBX and the validated stage values may leave the laptop."""
+    if not re.fullmatch("[0-9a-f]{64}", args.sha256):
+        raise ValueError("Expected a lowercase FBX SHA256")
+    raw = args.stage.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != args.stage_sha256:
+        raise ValueError("Expected the approved stage SHA256")
+    scene = validate(json.loads(raw))
+    if scene.get("Camera", {}).get("type") != "camera" or any(
+        item["type"] == "product" for item in scene.values()
+    ):
+        raise ValueError("Choose a primitive stage with Camera")
+    selected_view(scene["Camera"], 0, args.degrees)
+    render_range("hd", args.bounds)
+    if args.clip_start < 0:
+        raise ValueError("Choose a nonnegative clip start")
+    data = (
+        performer_source(args.cast, args.sha256, dialogue=True) if args.cast else None
+    )
+    return scene, data
+
+
+def dialogue_shot(entry, args, scene, data):
+    if data is not None:
+        if job_result(entry, ["inspect"])["scene"]:
+            raise ValueError("Use an empty stage for the first dialogue shot")
+        send_performer(entry, data, args.sha256)
+    elif (
+        remote(entry, USER + ["sha256sum", "/home/ue4/film/Beacon.fbx"]).split()[0]
+        != args.sha256
+    ):
+        raise ValueError("Unexpected worker FBX")
+    apply_stage(entry, scene)
+    rig = job_result(entry, ["cast"]) if data is not None else None
+    job_result(entry, ["save"])
+    motion = job_result(
+        entry,
+        [
+            "sequence",
+            "--degrees",
+            str(args.degrees),
+            "--clip-start",
+            str(args.clip_start),
+        ],
+    )
+    if (
+        motion["clip_start"] != args.clip_start
+        or motion["frames"] != ARC_FRAMES
+        or motion["first"] != scene["Camera"]
+        or motion["degrees"] != args.degrees
+    ):
+        raise RuntimeError("Unexpected dialogue sequence")
+    arc = motion["sequence"].split(".")[-1]
+    movie = media(entry, arc, hd_bounds=args.bounds)
+    return dict(
+        movie=movie,
+        motion=motion,
+        bounds=args.bounds,
+        rig=rig,
+        fbx_sha256=args.sha256,
+        stage_sha256=args.stage_sha256,
+    )
 
 
 def perform(entry, data, expected, scene, *, step_source=None):
@@ -842,6 +920,21 @@ def main():
         help="Check the step export against its local source.json",
     )
     action.add_argument("--allow-upload", action="store_true", required=True)
+    shot = sub.add_parser(
+        "dialogue", help="Render one HD interval from an approved stage and rig"
+    )
+    shot.add_argument("stage", type=Path)
+    shot.add_argument("--stage-sha256", required=True)
+    shot.add_argument(
+        "--cast", type=Path, help="Upload Beacon.fbx on the first shot only"
+    )
+    shot.add_argument(
+        "--sha256", required=True, help="Expected FBX digest on every shot"
+    )
+    shot.add_argument("--clip-start", type=int, required=True)
+    shot.add_argument("--degrees", type=float, default=0)
+    shot.add_argument("--bounds", type=int, nargs=2, default=[0, ARC_FRAMES])
+    shot.add_argument("--allow-upload", action="store_true", required=True)
     sub.add_parser("review").add_argument("stage", type=Path)
     choose = sub.add_parser("select")
     choose.add_argument("report", type=Path)
@@ -863,6 +956,8 @@ def main():
     for op in ("status", "stop", "inspect", "capture", "reconcile", "pods"):
         sub.add_parser(op)
     args = parser.parse_args()
+    if args.op == "dialogue":
+        scene, data = dialogue_inputs(args)
     if args.op == "perform":
         data = performer_source(args.file, args.sha256)
         scene = validate(read(EXAMPLE / ("step.json" if args.step else "beacon.json")))
@@ -925,7 +1020,7 @@ def main():
                 status="absent",
                 hint="Run stop to verify deletion and close the receipt",
             )
-        if args.op in ("review", "select", "publish", "perform"):
+        if args.op in ("review", "select", "publish", "perform", "dialogue"):
             if entry["take"] is not None:
                 raise ValueError("Authoring requires a blank lease")
             if args.op in ("select", "publish") and decision["lease"] != entry["name"]:
@@ -935,6 +1030,8 @@ def main():
         ):
             raise ValueError("Restore the selected snapshot first")
         check(entry)
+        if args.op == "dialogue":
+            return dialogue_shot(entry, args, scene, data)
         if args.op == "perform":
             return perform(entry, data, args.sha256, scene, step_source=step_source)
         if args.op == "review":
