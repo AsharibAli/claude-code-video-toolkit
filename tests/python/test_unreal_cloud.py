@@ -573,6 +573,96 @@ class Authoring(unittest.TestCase):
                 cloud.main()
             api.assert_not_called()
 
+    def test_step_source_checked_before_provider(self):
+        path = self.root / "Beacon.fbx"
+        path.write_bytes(b"Kaydara FBX Binary  step")
+        cloud.write(self.root / "source.json", dict(samples=[]))
+        args = [
+            "cloud",
+            "perform",
+            str(path),
+            "--step",
+            "--sha256",
+            cloud.digest(path),
+            "--allow-upload",
+        ]
+        with (
+            patch.object(sys, "argv", args),
+            patch.object(cloud.provider, "api") as api,
+            patch.object(cloud, "send_performer") as send,
+        ):
+            with self.assertRaisesRegex(ValueError, "301"):
+                cloud.main()
+            api.assert_not_called()
+            send.assert_not_called()
+
+    def test_step_contact_before_sequences(self):
+        from step_motion import stride
+
+        scene = cloud.read(cloud.EXAMPLE / "step.json")
+        plane = scene["Sensor"]["position"][1] - scene["Sensor"]["scale"][1] * 50
+        samples, source = [], []
+        for i in range(300):
+            x, feet = stride(i % 150)
+            hold = 92 <= i < 112 or 254 <= i < 274
+            pose = dict(
+                Anchor=[0, x, 0],
+                Pad=[0, plane if hold else plane - 1, 49],
+                Wrist=[0, 90, 49],
+            )
+            for side, (a, z) in feet.items():
+                pose["Foot" + side] = [0, a, z]
+            samples.append(pose)
+            source.append({k: [b, a, c] for k, (a, b, c) in pose.items()})
+            source[-1]["Furthest"] = source[-1]["Pad"]
+        source.append(source[-1])
+        cloud.check_step.preflight(source, scene["Sensor"])
+        rig = dict(
+            joints="Anchor Chest Head Eyes Smile Shoulder Elbow Wrist Pad LeftArm FootL LegL FootR LegR".split(),
+            slots="Marigold Graphite Lagoon Porcelain Ice".split(),
+            seconds=10,
+            bounds=[25, 35, 52],
+        )
+        assets = ["/Game/Arc_" + c * 10 + ".Arc_" + c * 10 for c in "ab"]
+        keys = [
+            dict(
+                sequence=asset,
+                frames=150,
+                first=scene["Camera"],
+                last=scene["Camera"],
+                degrees=0,
+            )
+            for asset in assets
+        ]
+        final = dict(scene=scene, actors=[dict(label="Beacon")], assets=assets)
+        responses = [{"scene": {}}, rig, {}, dict(samples=samples), *keys, final]
+        with (
+            patch.object(cloud, "send_performer") as send,
+            patch.object(cloud, "apply_stage"),
+            patch.object(cloud, "job_result", side_effect=responses) as job,
+        ):
+            result = cloud.perform(self.entry, b"fbx", "sha", scene, step_source=source)
+            send.assert_called_once_with(self.entry, b"fbx", "sha")
+            self.assertEqual(job.call_args_list[3].args[1], ["sample"])
+            self.assertEqual(result["contact"]["contact_samples"], 40)
+            folder = Path(result["evidence"])
+            self.assertEqual(cloud.read(folder / "imported.json")["samples"], samples)
+            self.assertFalse((folder / "source.json").exists())
+            for label in ("prompt", "pause"):
+                self.assertEqual(
+                    cloud.read(Path(result[label]["journal"]))["contact"],
+                    result["contact"],
+                )
+        samples[254]["Pad"][1] -= 0.01
+        with (
+            patch.object(cloud, "send_performer"),
+            patch.object(cloud, "apply_stage"),
+            patch.object(cloud, "job_result", side_effect=responses) as job,
+        ):
+            with self.assertRaisesRegex(ValueError, "timing at frame 254"):
+                cloud.perform(self.entry, b"fbx", "sha", scene, step_source=source)
+            self.assertEqual(job.call_count, 4)
+
     def test_performer_does_not_replace_an_existing_stage(self):
         with (
             patch.object(cloud, "job_result", return_value={"scene": self.base}),

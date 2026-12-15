@@ -8,7 +8,21 @@ import sys
 from step_motion import stride
 
 
-def check(source, imported, sensor):
+def preflight(source, sensor):
+    """Check the local export against the stage before sending the FBX."""
+    if len(source) != 301:
+        raise ValueError("Expected 301 step keys")
+    poses = []
+    for frame in source[:-1]:
+        pose = {}
+        for key in ("Anchor", "FootL", "FootR", "Pad", "Wrist"):
+            x, y, z = frame[key]
+            pose[key] = [y, x, z]
+        poses.append(pose)
+    check(source, poses, sensor, exact_holds=True)
+
+
+def check(source, imported, sensor, *, exact_holds=False):
     if len(source) != 301 or len(imported) != 300:
         raise ValueError("Check the 10 second action and closing source key")
     extent = [50 * v for v in sensor["scale"]]
@@ -38,6 +52,13 @@ def check(source, imported, sensor):
             raise ValueError("No grounded foot")
         t = i % 150
         start = 92 if i < 150 else 104
+        if exact_holds:
+            gap = plane - frame["Pad"][1]
+            if gap < -0.005:
+                raise ValueError(f"Pad penetrated the sensor at frame {i}")
+            touching = gap <= 0.005
+            if touching != (start <= t < start + 20):
+                raise ValueError(f"Unexpected sensor timing at frame {i}")
         if start <= t < start + 20:
             pad = frame["Pad"]
             if math.dist(ref["Furthest"], ref["Pad"]) > 0.001 or any(
