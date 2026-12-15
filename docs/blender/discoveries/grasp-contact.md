@@ -46,6 +46,9 @@ with Blender on PATH. The test measures a scaled and mirrored cube, an evaluated
 modifier, a bevelled curve and a landmark on a moving prop. It skips without Blender.
 
 The minimum sampled gap can be close to zero even with a deep crossing.
+For a separate rigid patch in a still, [bracket the exit from the prop](contact-bracket.md)
+when a face cuts through between vertices.
+
 Check depth separately. It estimates inward distance using the nearest face
 normal. Open ends, reversed normals and sparse sampling can mislead it.
 Drift includes intentional deformation. All three distances use world scene
