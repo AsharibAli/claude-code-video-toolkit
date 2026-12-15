@@ -79,3 +79,7 @@ uv run tools/unreal.py --project scratch/verification stop
 ```
 
 If a command times out, check the last editor.log in Saved/Studio under the project and run inspect. A late operation can still finish. Stop the supervisor before restarting. Never post raw logs or project state to a public issue.
+
+## Linux graphics prerequisite
+
+Before transferring an editor, follow the [Runpod Vulkan test](../../docs/unreal/discoveries/runpod-vulkan.md). The optional script runs independently of the editor. It requires wgpu only on the probe host.

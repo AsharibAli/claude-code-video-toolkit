@@ -28,7 +28,7 @@ Start with the [walkthrough and rendered sheets](../examples/unreal-studio/READM
 | Can an agent drive a warm editor and see edits? | Yes on one Mac. The controller inspected actors and assets, changed lights and camera parameters, captured different stills and restored a baseline on one PID. A human or multimodal agent must inspect the files. |
 | Can it use Blender assets and create a movie? | One original rigid FBX with reconstructed finishes, a Cine Camera Actor, a Level Sequence with camera cut and five seconds of Movie Render Queue footage passed local tests. No skeletal import claim. |
 | Can work survive shutdown? | Local map, sequence and JSON checkpoint survived. A content manifest and offline SSH tests prepare the next check. Cross-machine restore, crash consistency and unattended cloud rendering remain open. |
-| Which provider, at what cost? | None rented. No cloud claim. Linux graphics qualification comes first. The SSH adapter assumes an existing supervised host. All automatic provision requests fail closed. |
+| Which provider, at what cost? | One [Runpod RTX 4090](unreal/discoveries/runpod-vulkan.md) returned a synthetic Vulkan image twice at $0.89 per GPU hour. The remote editor remains untested. The SSH adapter assumes an existing supervised host. All automatic provision requests fail closed. |
 
 ### Repository baseline
 

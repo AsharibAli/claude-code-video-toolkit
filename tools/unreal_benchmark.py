@@ -1,6 +1,9 @@
 """Offline cost bounds, host graphics evidence and incremental project manifests."""
 
 import argparse
+import base64
+import hashlib
+import io
 import json
 import re
 import platform
@@ -61,6 +64,46 @@ def estimate(rate, seconds, budget, storage, transfer):
         raise ValueError("Estimate exceeds budget")
     return dict(
         estimate_usd=total, remaining_usd=budget - total, provisioning_enabled=False
+    )
+
+
+def verify_vulkan(record, destination):
+    """Check returned evidence independently. Never infer an Unreal render."""
+    from PIL import Image
+
+    if (
+        not isinstance(record, dict)
+        or record.get("backend") != "Vulkan"
+        or record.get("hardware") is not True
+    ):
+        raise ValueError("Require a hardware Vulkan result")
+    device = record.get("device")
+    if not isinstance(device, str) or not device.startswith("NVIDIA "):
+        raise ValueError("Require the NVIDIA device name")
+    payload = record.get("png")
+    if not isinstance(payload, str) or len(payload) > 131072:
+        raise ValueError("Expected a small base64 PNG")
+    raw = base64.b64decode(payload, validate=True)
+    if hashlib.sha256(raw).hexdigest() != record.get("sha256"):
+        raise ValueError("Vulkan frame digest mismatch")
+    with Image.open(io.BytesIO(raw)) as im:
+        if im.format != "PNG" or im.mode != "RGBA" or im.size != (128, 128):
+            raise ValueError("Expected a 128 by 128 RGBA PNG")
+        # Rasterise the triangle analytically at pixel centres on the receiving side.
+        for y in range(128):
+            for x in range(128):
+                inside = y < 112 and 2 * abs(x + 0.5 - 64) < y + 0.5 - 16
+                expected = (255, 128, 0, 255) if inside else (0, 0, 64, 255)
+                if any(abs(a - b) > 1 for a, b in zip(im.getpixel((x, y)), expected)):
+                    raise ValueError("Unexpected triangle pixels")
+    with destination.open("xb") as f:
+        f.write(raw)
+    return dict(
+        device=device,
+        graphics_verified=True,
+        unreal_verified=False,
+        sha256=record["sha256"],
+        png=str(destination),
     )
 
 
@@ -148,6 +191,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="op", required=True)
     sub.add_parser("probe")
+    verify = sub.add_parser(
+        "verify-vulkan",
+        help="Validate one returned hardware probe result and save its PNG",
+    )
+    verify.add_argument("file", type=Path)
+    verify.add_argument("--out", type=Path, required=True)
     files = sub.add_parser("manifest")
     files.add_argument("--project", type=Path, default=DEFAULT)
     files.add_argument("--previous", type=Path)
@@ -170,6 +219,8 @@ def main():
             "--" + field, type=int if field == "seconds" else float, required=True
         )
     a = parser.parse_args()
+    if a.op == "verify-vulkan":
+        return verify_vulkan(read(a.file), a.out)
     if a.op == "report":
         return metrics(
             a.project, a.file, a.posted_usd, a.window, a.useful, a.finished_seconds

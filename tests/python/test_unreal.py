@@ -267,3 +267,44 @@ class Studio(unittest.TestCase):
         self.assertEqual(env["STUDIO_RUN"], "run")
         for key in ("RUNPOD_API_KEY", "AWS_SESSION_TOKEN", "R2_SECRET"):
             self.assertNotIn(key, env)
+
+    def test_vulkan_evidence(self):
+        import base64
+        import hashlib
+        import io
+
+        image = Image.new("RGBA", (128, 128), (0, 0, 64, 255))
+        for y in range(16, 112):
+            half = (y - 15) // 2
+            for x in range(64 - half, 64 + half):
+                image.putpixel((x, y), (255, 127, 0, 255))
+
+        def payload():
+            buf = io.BytesIO()
+            image.save(buf, format="PNG")
+            return dict(
+                device="NVIDIA GeForce RTX 4090",
+                hardware=True,
+                backend="Vulkan",
+                sha256=hashlib.sha256(buf.getvalue()).hexdigest(),
+                png=base64.b64encode(buf.getvalue()).decode(),
+            )
+
+        dest = self.root / "gpu.png"
+        good = payload()
+        for bad in [
+            dict(good, hardware=False),
+            dict(good, device="llvmpipe"),
+            dict(good, backend="Metal"),
+            dict(good, sha256="wrong"),
+        ]:
+            with self.assertRaises(ValueError):
+                benchmark.verify_vulkan(bad, dest)
+        image.putpixel((60, 60), (0, 0, 64, 255))
+        with self.assertRaisesRegex(ValueError, "pixels"):
+            benchmark.verify_vulkan(payload(), dest)
+        result = benchmark.verify_vulkan(good, dest)
+        self.assertTrue(result["graphics_verified"])
+        self.assertFalse(result["unreal_verified"])
+        with self.assertRaises(FileExistsError):
+            benchmark.verify_vulkan(good, dest)
