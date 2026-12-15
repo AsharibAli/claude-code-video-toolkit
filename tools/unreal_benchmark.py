@@ -16,6 +16,48 @@ import sys
 from unreal import DEFAULT, digest, read, number
 
 
+SLIM_DIGEST = "24aec43b98e8adce5608901e80f7ae69c1374ff897cc9be93110b8117f49211d"
+
+
+def image_cache(folder):
+    """Verify a pinned, single-platform Skopeo dir without running its code."""
+    index = folder / "manifest.json"
+    if index.is_symlink() or index.stat().st_size > 1024 * 1024:
+        raise ValueError("Invalid image manifest")
+    raw = index.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != SLIM_DIGEST:
+        raise ValueError("Expected the pinned Epic dev-slim-5.9.0 image")
+    data = json.loads(raw)
+    blobs = [data["config"], *data["layers"]]
+    missing = 0
+    verified = 0
+    for blob in blobs:
+        sha = blob["digest"].removeprefix("sha256:")
+        if not re.fullmatch("[0-9a-f]{64}", sha):
+            raise ValueError("Invalid blob digest")
+        path = folder / sha
+        if path.is_symlink():
+            raise ValueError("Linked image blob")
+        if not path.exists():
+            missing += blob["size"]
+            continue
+        if (
+            not path.is_file()
+            or path.stat().st_size != blob["size"]
+            or digest(path) != sha
+        ):
+            raise ValueError("Corrupt image blob")
+        verified += 1
+    return dict(
+        image_verified=verified == len(blobs),
+        blobs=len(blobs),
+        verified=verified,
+        missing_bytes=missing,
+        largest_blob=max(b["size"] for b in blobs),
+        unreal_verified=False,
+    )
+
+
 def manifest(root, previous):
     if not (root / "Stage.uproject").is_file() or not isinstance(previous, dict):
         raise ValueError(
@@ -191,6 +233,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="op", required=True)
     sub.add_parser("probe")
+    cache = sub.add_parser(
+        "image-cache", help="Check all pinned slim image blobs in a Skopeo directory"
+    )
+    cache.add_argument("folder", type=Path)
     verify = sub.add_parser(
         "verify-vulkan",
         help="Validate one returned hardware probe result and save its PNG",
@@ -219,6 +265,8 @@ def main():
             "--" + field, type=int if field == "seconds" else float, required=True
         )
     a = parser.parse_args()
+    if a.op == "image-cache":
+        return image_cache(a.folder)
     if a.op == "verify-vulkan":
         return verify_vulkan(read(a.file), a.out)
     if a.op == "report":
@@ -234,7 +282,10 @@ def main():
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(main()))
+        report = main()
+        print(json.dumps(report))
+        if report.get("image_verified") is False:
+            sys.exit(1)
     except (ValueError, TypeError, KeyError, OSError, subprocess.TimeoutExpired) as e:
         print(
             json.dumps({"error": str(e) if type(e) == ValueError else type(e).__name__})

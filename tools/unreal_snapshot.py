@@ -96,9 +96,9 @@ def save(root, store, expected_sequence=None):
         )
 
 
-def restore(root, store, snapshot):
-    if root.exists() or root.is_symlink() or not HASH.fullmatch(snapshot):
-        raise ValueError("Use a new destination and a SHA256 snapshot ID")
+def inventory(store, snapshot):
+    if not HASH.fullmatch(snapshot):
+        raise ValueError("Use a SHA256 snapshot ID")
     index = store / snapshot
     check(index, snapshot)
     data = read(index)
@@ -109,12 +109,52 @@ def restore(root, store, snapshot):
         or not REQUIRED <= files.keys()
     ):
         raise ValueError("Invalid snapshot manifest")
+    for key, sha in files.items():
+        if not included(key) or not isinstance(sha, str) or not HASH.fullmatch(sha):
+            raise ValueError("Invalid snapshot entry")
+    return files
+
+
+def replicate(store, snapshot, destination):
+    """Single writer to an existing private directory. Publish the index last."""
+    if (
+        not destination.is_dir()
+        or destination.is_symlink()
+        or destination.samefile(store)
+    ):
+        raise ValueError("Choose a separate existing private replica directory")
+    files = inventory(store, snapshot)
+    copied = 0
+    added = 0
+    objects = sorted(set(files.values())) + [snapshot]
+    for sha in objects:
+        src, target = store / sha, destination / sha
+        check(src, sha)
+        if target.exists() or target.is_symlink():
+            check(target, sha)
+            continue
+        with src.open("rb") as source, target.open("xb") as out:
+            shutil.copyfileobj(source, out)
+        check(target, sha)
+        copied += 1
+        added += src.stat().st_size
+    return dict(
+        snapshot=snapshot,
+        sequences=sequences(files),
+        objects=len(objects),
+        copied=copied,
+        new_bytes=added,
+    )
+
+
+def restore(root, store, snapshot):
+    if root.exists() or root.is_symlink():
+        raise ValueError("Use a new destination")
+    files = inventory(store, snapshot)
     with tempfile.TemporaryDirectory(dir=root.parent) as temp:
         stage = Path(temp) / "stage"
         prepare(stage)
         for key, sha in files.items():
-            if not included(key) or not isinstance(sha, str) or not HASH.fullmatch(sha):
-                raise ValueError("Invalid snapshot entry")
             src = store / sha
             if src.is_symlink() or not src.is_file():
                 raise ValueError("Missing snapshot asset")
@@ -142,17 +182,24 @@ def main():
     backup.add_argument(
         "--expect-sequence", help="Require the accepted Arc asset before saving"
     )
+    copy = ops.add_parser(
+        "replicate",
+        help="Verify and copy one snapshot into an existing private directory",
+    )
+    copy.add_argument("snapshot")
+    copy.add_argument("--to", type=Path, required=True)
     load = ops.add_parser("restore")
     load.add_argument("snapshot")
     load.add_argument("--project", type=Path, required=True)
     args = parser.parse_args()
     start = time.monotonic()
     try:
-        result = (
-            save(args.project, args.store, args.expect_sequence)
-            if args.op == "save"
-            else restore(args.project, args.store, args.snapshot)
-        )
+        if args.op == "save":
+            result = save(args.project, args.store, args.expect_sequence)
+        elif args.op == "replicate":
+            result = replicate(args.store, args.snapshot, args.to)
+        else:
+            result = restore(args.project, args.store, args.snapshot)
     except (ValueError, RuntimeError, TypeError, KeyError, OSError) as exc:
         print(
             json.dumps(

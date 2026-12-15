@@ -124,3 +124,14 @@ python3 -m zipfile -e editor-check.zip editor-check
 python3 editor-check/tools/unreal_smoke.py --check
 python3 editor-check/tools/unreal_smoke.py --out result
 ```
+
+## Copy a saved take to private storage
+
+Use a verified private mount and an existing destination directory with one writer. Keep the ID and an independent copy outside the worker. Use the local store for save. After copying, restore from the replica into a new local project on the next host.
+
+```sh
+uv run tools/unreal_snapshot.py --store scratch/stage-store replicate SNAPSHOT_ID --to /vault/takes
+uv run tools/unreal_snapshot.py --store /vault/takes restore SNAPSHOT_ID --project scratch/recovered
+```
+
+A repeat checks existing hashes and skips unchanged writes. The manifest is written last. See the [two-host test](../../docs/unreal/discoveries/stage-restore.md#replicating-across-data-centres). Store finished MP4s and review sheets separately.

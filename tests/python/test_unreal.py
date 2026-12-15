@@ -248,6 +248,59 @@ class Studio(unittest.TestCase):
         with self.assertRaises(ValueError):
             snapshot.restore(dest, store, first["snapshot"])
 
+    def test_image_cache_requires_pinned_index_and_all_blobs(self):
+        import hashlib
+
+        blobs = [b"configuration", b"compressed layer"]
+        entries = [
+            {"digest": "sha256:" + hashlib.sha256(b).hexdigest(), "size": len(b)}
+            for b in blobs
+        ]
+        index = self.root / "manifest.json"
+        studio.write(index, {"config": entries[0], "layers": entries[1:]})
+        with self.assertRaises(ValueError):
+            benchmark.image_cache(self.root)
+        with patch.object(benchmark, "SLIM_DIGEST", studio.digest(index)):
+            report = benchmark.image_cache(self.root)
+            self.assertFalse(report["image_verified"])
+            self.assertEqual(report["missing_bytes"], sum(map(len, blobs)))
+            for data in blobs:
+                path = self.root / hashlib.sha256(data).hexdigest()
+                path.write_bytes(data)
+            self.assertTrue(benchmark.image_cache(self.root)["image_verified"])
+            path.write_bytes(b"X" * len(blobs[-1]))
+            with self.assertRaises(ValueError):
+                benchmark.image_cache(self.root)
+
+    def test_replica_cross_store_and_delta(self):
+        stage, store, dest = self.saved_stage()
+        replica = self.root / "private"
+        replica.mkdir()
+        first = snapshot.save(stage, store)["snapshot"]
+        with patch.object(Path, "hardlink_to", side_effect=AssertionError):
+            result = snapshot.replicate(store, first, replica)
+            self.assertEqual(result["copied"], 3)
+            self.assertEqual(snapshot.replicate(store, first, replica)["new_bytes"], 0)
+        (stage / "Content/StudioStage.umap").write_bytes(b"edited")
+        second = snapshot.save(stage, store)["snapshot"]
+        self.assertEqual(snapshot.replicate(store, second, replica)["copied"], 2)
+        store.rename(self.root / "unavailable")
+        snapshot.restore(dest, replica, first)
+        self.assertEqual((dest / "Content/StudioStage.umap").read_bytes(), b"map")
+
+    def test_replica_refuses_corruption_before_manifest(self):
+        stage, store, dest = self.saved_stage()
+        dest.mkdir()
+        key = snapshot.save(stage, store)["snapshot"]
+        sha = studio.read(store / key)["files"]["Content/StudioStage.umap"]
+        (dest / sha).write_bytes(b"incomplete")
+        with self.assertRaises(ValueError):
+            snapshot.replicate(store, key, dest)
+        self.assertFalse((dest / key).exists())
+        self.assertEqual((dest / sha).read_bytes(), b"incomplete")
+        with self.assertRaises(ValueError):
+            snapshot.replicate(store, key, store)
+
     def test_snapshot_requires_selected_take(self):
         stage, store, dest = self.saved_stage()
         with self.assertRaises(ValueError):

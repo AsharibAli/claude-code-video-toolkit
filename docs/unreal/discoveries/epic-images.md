@@ -45,3 +45,13 @@ Both attempts used one Secure RTX 4090 at $0.89 per GPU hour, 120 GB ephemeral c
 Both deletes returned 204 and each subsequent list was empty. These intervals include API time. At the quoted rate plus [temporary disk](https://docs.runpod.io/pods/pricing), charging every second would cost about $0.087 combined. Neither Pod had a posted billing row on the initial checks. Reconcile by ID in the private ledger. No editor process, toolkit payload, GPU rendering or full image pull was verified. The logs do not establish which quota fired.
 
 **Proposed next experiment.** Avoid more direct GPU pulls until the staging path changes. On a private authorised Linux host, test a single concurrent layer transfer with bounded backoff and digest verification. [Skopeo copy](https://github.com/podman-container-tools/skopeo/blob/main/docs/skopeo-copy.1.md) supports --image-parallel-copies and --retry-times. [Docker](https://docs.docker.com/reference/cli/docker/image/pull/) exposes download concurrency on the daemon. The Runpod Pod request did not expose a daemon setting. A private staging destination needs separate approval, a storage and transfer quote, a retention limit and a plan for getting the image onto the final worker. Never publish the engine to a public registry. This recovery path is untested.
+
+## Checking a private cache
+
+**Verified locally with metadata and test blobs.** The pinned slim manifest contains 30 layers and one config, 25,225,261,528 bytes combined. The largest single blob is 13,397,860,863 bytes. With just the original manifest present, the following check returned zero verified objects and exit status 1. Offline tests cover a complete synthetic directory and a modified layer of unchanged length. A complete Epic cache has yet to pass.
+
+```sh
+uv run tools/unreal_benchmark.py image-cache /private/staging/slim-5.9.0
+```
+
+The verifier expects Skopeo's [directory layout](https://github.com/containers/image/blob/main/directory/directory_transport.go) with the original manifest.json and unprefixed SHA256 filenames. Pin the source by digest and preserve digests during copy. Only a successful exit verifies all payloads. A matching image says nothing about runtime graphics. The [global volume test](stage-restore.md#replicating-across-data-centres) proved small file retention. A Pod must boot a separate lightweight image before it can read that volume. An archive there cannot replace the provider's initial container pull. Stage into private storage and materialise the editor on a local filesystem with executable permissions before launch. The provider registry credential is for pulls and is unavailable to a staging tool inside a running Pod.

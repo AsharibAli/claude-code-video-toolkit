@@ -1252,7 +1252,7 @@
     },
     "unreal_snapshot": {
       "path": "tools/unreal_snapshot.py",
-      "description": "Back up a stopped speaker stage and verify a local restore in a fresh directory",
+      "description": "Save a stopped speaker stage, replicate it to private storage and verify a fresh restore",
       "usage": "uv run tools/unreal_snapshot.py --store scratch/stage-store save",
       "status": "experimental"
     },
