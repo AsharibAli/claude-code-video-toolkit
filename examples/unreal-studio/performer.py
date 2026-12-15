@@ -232,7 +232,17 @@ for i in range(301):
                 for v in mesh.data.vertices
                 if any(g.group == index for g in v.groups)
             ]
-        point = max((transform @ v for v in hand), key=lambda p: p.x)
+        if focus:
+            # Resolve equal depth on the flat palm in favour of the pad.
+            points = [transform @ v for v in hand]
+            depth = max(v.x for v in points)
+            pad = rig.pose.bones["Pad"].head
+            point = min(
+                (v for v in points if depth - v.x < 0.00001),
+                key=lambda v: (v - pad).length,
+            )
+        else:
+            point = max((transform @ v for v in hand), key=lambda p: p.x)
         sample["Furthest"] = list(point)
     samples.append(sample)
 scene.frame_set(1)

@@ -8,9 +8,70 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/unreal-studio"))
 from check_focus import contact, gaze, measure, vectors
+from step_motion import stride
+
+
+def readings():
+    """Idealised markers. Only the displayed keys enter the independent source."""
+    stage = dict(
+        Camera=dict(position=[-264, 100, 64]),
+        Sensor=dict(type="cube", position=[0, 109.05054, 49], scale=[0.17, 0.11, 0.18]),
+    )
+    rows, refs = [], []
+    for take in (0, 1):
+        for tick in range(1193):
+            t = tick / 8
+            root, feet = stride(t)
+            pressed = 92 <= t - 12 * take <= 111
+            y = 100 if pressed else 98
+            row = dict(
+                Anchor=[0, root, 0],
+                Wrist=[0, y, 49],
+                Pad=[0, y + 3.55054, 49],
+                PalmX=[0, y + 10, 49],
+                PalmY=[10, y, 49],
+                PalmZ=[0, y, 59],
+            )
+            lens = t < 10 or t >= 130 + 12 * take or (take and 74 <= t <= 77)
+            target = stage["Camera"]["position"] if lens else [-6, 103.55054, 56]
+            for side, (x, z) in feet.items():
+                row["Foot" + side] = [0, x, z]
+                eye = np.array([0, root + (8 if side == "R" else -8), 74])
+                row["Eye" + side] = eye.tolist()
+                ray = target - eye
+                row["Sight" + side] = (eye + 10 * ray / np.linalg.norm(ray)).tolist()
+            if tick % 8 == 0:
+                ref = {k: [b, a, c] for k, (a, b, c) in row.items()}
+                ref["Furthest"] = ref["Pad"]
+                refs.append(ref)
+            rows.append(dict(row, tick=tick + 1200 * take))
+    source = dict(
+        samples=refs + [refs[-1]], wrist_vertices=[[3.55054, 0, 0]] + [[0, 0, 0]] * 303
+    )
+    return source, dict(subdivisions=8, samples=rows), stage
 
 
 class Focus(unittest.TestCase):
+    def test_both_readings(self):
+        source, imported, stage = readings()
+        report = measure(source, imported, stage)
+        self.assertEqual(report["surface"]["hold_samples"], 306)
+        for side in "LR":
+            self.assertEqual(report[side]["lens"]["samples"], 285)
+            self.assertEqual(report[side]["sensor"]["samples"], 1388)
+        rows = imported["samples"]
+        i = 75 * 8 + 4
+        # Lose one subframe of audience contact, then exchange one eye track.
+        saved = rows[1193 + i]["SightL"]
+        rows[1193 + i]["SightL"] = rows[i]["SightL"]
+        with self.assertRaisesRegex(ValueError, "missed"):
+            measure(source, imported, stage)
+        rows[1193 + i]["SightL"] = saved
+        for a, b in zip(rows[:1193], rows[1193:]):
+            a["SightR"], b["SightR"] = b["SightR"], a["SightR"]
+        with self.assertRaisesRegex(ValueError, "imported SightR"):
+            measure(source, imported, stage)
+
     def test_ray_must_point_forward(self):
         origin = np.zeros((2, 3))
         tips = np.array([[10.0, 0, 0], [-10.0, 0, 0]])
