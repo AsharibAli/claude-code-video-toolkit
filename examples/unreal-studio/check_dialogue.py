@@ -27,7 +27,8 @@ def timing(data, count):
         expected = 0
         limit = count * (rate // 30)
         for f in data["frames"]:
-            if f["media_type"] != kind:
+            # A decoded subtitle may have no selected frame fields.
+            if f.get("media_type") != kind:
                 continue
             if expected >= limit or f["pts"] * tick != Fraction(expected, rate):
                 raise ValueError(f"Unexpected {kind} timestamp")
