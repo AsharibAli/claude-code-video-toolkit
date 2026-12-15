@@ -575,3 +575,39 @@ A separate check of the mesh outside the arms found rim contact at
 165 through 174 and mug body contact at 166 through 172 on the head.
 The rim should meet the lips. Inspect the cup wall and face separately
 before accepting the close shot.
+
+## Keep the rim at the lower lip
+
+The second fit needs two separate checks during the full sip. The rim
+crossed the mouth at frame 163. At 169 the mug wall and rim both cut
+into the face above the lip. Later the head lifted away from the cup.
+Checking the distance to the mouth alone missed the earlier crossing.
+
+Use the optional `sip` entry in the second
+[grip profile](../../../examples/blender-kitchen/grips.json).
+Its `peak` is the frame of the single sip event inside the gap between
+two consecutive carry moves. Each `path` key gives an absolute frame
+and offsets in world Y and Z in metres. Start at the end of the first
+move and finish at the start of the next one, both at zero offset.
+Refit the path for another face, orientation or timing. Matching the
+peak alone cannot catch a change to the head motion.
+
+Lowering the cup 13 mm at 169 cleared the face. The hand then follows
+the lower lip as the head lifts. Store the original wrist orientations
+before moving the target. Restore them at whole frames after the elbow
+has moved. Pin the target handles at both ends first. Otherwise a key
+at 187 pulls the wrist forward by another 7.47 mm at frame 197.
+
+Repeat the two sip tests and dense checks above. The
+[fixture](../../../tests/fixtures/blender-contacts/fitted_grip.py)
+checks the hand, handle, wall and rim against the head and the separate
+mouth mesh from 160 through 194. On this fit the lower lip uses the
+first mouth material. Measure its vertices against the rim from 165
+through 185. The largest sampled gap was 0.942 mm at 167.5. Inspect
+the profile view too. A small gap is enough for the image and does
+not simulate pressure or deformation of the lip.
+
+At eight samples per frame over 162 to 190, peak wrist travel rose from
+0.354 to 0.384 m/s and rotation from 101 to 107 degrees per second.
+The peaks over the full hold stayed at 1.733 m/s and 427 degrees per
+second. Compiler stretch fell from 3.61 to 3.59 with 20 passes.
