@@ -377,6 +377,12 @@ Set a tolerance from pad size. Check depth on every frame, then gap and
 drift only during intended contact. Inspect the named finger and adjacent
 frames from the render camera. Repeat the correction at a second hand size.
 
+A wrist can twist while its centre stays still. For a fitted rig, run
+[joint_motion](../../../docs/blender/discoveries/joint-motion.md) on the
+child bones over one continuous action. Check bend and angular speed
+against an accepted motion. Inspect both sides of a spike and recheck
+contact after retiming the beat.
+
 A thin thing (a door leaf, a desk top) counts as gone through once anything is half way into it, and `through`
 says how long it lasted ("from 14.50 s to 20.67 s"). A hand is checked at its palm and at every fingertip.
 
