@@ -37,6 +37,7 @@ class DialogueCloud(unittest.TestCase):
             clip_start=185,
             degrees=-6,
         )
+        self.rig = dict(seconds=30, joints=["Head"], slots=["Ice"])
         self.motion = dict(
             first=self.camera,
             frames=150,
@@ -77,7 +78,7 @@ class DialogueCloud(unittest.TestCase):
             job.side_effect = [
                 dict(scene={}),
                 dict(scene=scene),
-                dict(seconds=30),
+                self.rig,
                 {},
                 self.motion,
             ]
@@ -92,6 +93,7 @@ class DialogueCloud(unittest.TestCase):
             remote.return_value = "bad  file"
             with self.assertRaisesRegex(ValueError, "worker FBX"):
                 cloud.dialogue_shot(self.entry, a, scene, None)
+            self.receipt.unlink()
             job.side_effect = [dict(scene=scene)]
             with self.assertRaisesRegex(ValueError, "empty stage"):
                 cloud.dialogue_shot(self.entry, a, scene, data)
@@ -100,7 +102,7 @@ class DialogueCloud(unittest.TestCase):
     def test_preserve_cast_after_failed_sequence(self):
         a = self.args
         scene, data = cloud.dialogue_inputs(a)
-        rig = dict(seconds=30, joints=["Head"])
+        rig = self.rig
         with (
             patch.object(cloud, "job_result") as job,
             patch.object(cloud, "send_performer") as send,
@@ -126,6 +128,10 @@ class DialogueCloud(unittest.TestCase):
                     cloud.dialogue_shot(self.entry, a, scene, None)
             remote.assert_not_called()
 
+    def test_cast_needs_evidence(self):
+        for bad in (dict(ok=True), dict(self.rig, slots=[]), dict(self.rig, seconds=0)):
+            self.assertFalse(cloud.complete_cast(bad))
+
     def test_partial_cast_cannot_be_reused(self):
         a = self.args
         scene, data = cloud.dialogue_inputs(a)
@@ -136,7 +142,7 @@ class DialogueCloud(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "receipt"):
                 cloud.dialogue_shot(self.entry, a, scene, None)
-            for state, results in (("pending", []), ("imported", [dict(seconds=30)])):
+            for state, results in (("pending", []), ("imported", [self.rig])):
                 self.receipt.unlink(missing_ok=True)
                 job.side_effect = [
                     dict(scene={}), dict(scene=scene), *results, TimeoutError()

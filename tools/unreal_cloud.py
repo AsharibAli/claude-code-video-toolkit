@@ -7,6 +7,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import re
 import signal
 import sys
@@ -325,6 +326,21 @@ def dialogue_inputs(args):
     return scene, data
 
 
+def complete_cast(rig):
+    """Require the evidence an operator needs to check an imported performance."""
+    return (
+        isinstance(rig, dict)
+        and type(rig.get("seconds")) in (float, int)
+        and 0 < rig["seconds"] < math.inf
+        and all(
+            isinstance(rig.get(k), list)
+            and rig[k]
+            and all(isinstance(v, str) and v for v in rig[k])
+            for k in ("joints", "slots")
+        )
+    )
+
+
 def dialogue_shot(entry, args, scene, data):
     name = entry["name"]
     if not re.fullmatch(r"studio-ue-[0-9a-f]{16}", name):
@@ -342,8 +358,7 @@ def dialogue_shot(entry, args, scene, data):
             not isinstance(saved, dict)
             or any(saved.get(k) != v for k, v in identity.items())
             or saved.get("state") != "saved"
-            or not isinstance(saved.get("rig"), dict)
-            or not saved["rig"]
+            or not complete_cast(saved.get("rig"))
         ):
             raise ValueError("Missing or incomplete cast receipt. Stop this worker")
         if (
@@ -355,7 +370,7 @@ def dialogue_shot(entry, args, scene, data):
     rig = None
     if data is not None:
         rig = job_result(entry, ["cast"])
-        if not isinstance(rig, dict) or not rig:
+        if not complete_cast(rig):
             raise RuntimeError("Missing cast result. Stop this worker")
         write(receipt, dict(**identity, state="imported", rig=rig))
     job_result(entry, ["save"])
