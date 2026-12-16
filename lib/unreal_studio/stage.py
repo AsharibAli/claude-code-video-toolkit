@@ -2,6 +2,7 @@
 
 import math
 import re
+import struct
 
 # The example has one fixed time base shared by editor, controller and QC.
 ARC_FPS = 30
@@ -15,9 +16,17 @@ def clip_ticks(first, seconds, numerator, denominator):
         type(first) is not int
         or first < 0
         or not math.isfinite(seconds)
-        or first + ARC_FRAMES > seconds * ARC_FPS + 1e-4
     ):
         raise ValueError("Choose 150 complete source frames inside the action")
+    end = first + ARC_FRAMES
+    if end > seconds * ARC_FPS + 1e-4:
+        # A float32 play length can round down by more than the old tolerance.
+        # Only recognise the exact rounded endpoint within 0.001 frame.
+        if (
+            end > seconds * ARC_FPS + 0.001
+            or seconds != struct.unpack("f", struct.pack("f", end / ARC_FPS))[0]
+        ):
+            raise ValueError("Choose 150 complete source frames inside the action")
     if not all(type(v) is int and v > 0 for v in (numerator, denominator)):
         raise ValueError("Expected positive tick resolution")
     offset, remainder = divmod(first * numerator, ARC_FPS * denominator)
@@ -39,6 +48,18 @@ def render_range(profile, bounds=None):
     ):
         raise ValueError("Choose an HD or EXR range inside the shot, end exclusive")
     return tuple(bounds)
+
+
+def dialogue_window(first, stop, total, lead=0):
+    """Fit one half-open source interval into a complete Arc, all in frames."""
+    if not all(type(v) is int and v >= 0 for v in (first, stop, total, lead)):
+        raise ValueError("Expected nonnegative integer frame counts")
+    if total < ARC_FRAMES or not first < stop <= total or stop - first > ARC_FRAMES:
+        raise ValueError("Choose one shot inside a complete animation window")
+    earliest = max(0, stop - ARC_FRAMES)
+    latest = min(first, total - ARC_FRAMES)
+    offset = min(latest, max(earliest, first - lead))
+    return offset, (first - offset, stop - offset)
 
 
 def plan_ranges(cuts, setup_starts, stop, before=0, after=0):
