@@ -30,3 +30,5 @@ Adding a mov_text track to the HD delivery exposed a difference from the audio t
 See [HD dialogue intervals](dialogue-cloud.md) for a longer imported action on a disposable worker.
 
 See [rehearsing a hidden prop](sightlines.md) for a scene where two viewpoints need different information.
+
+See [character finishes](character-finishes.md) for comparing enamel, trim, eye details and practical light size on a retained performance.

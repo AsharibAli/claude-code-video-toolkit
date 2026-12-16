@@ -12,8 +12,26 @@ COLORS = {
     "Midnight": (0.003, 0.008, 0.021),
 }
 
+# New slot names keep earlier casts and their cached materials unchanged.
+# Linear base colour, metallic fraction and roughness.
+FINISHES = {
+    "SatinBrass": ((0.75, 0.39, 0.105), 0.78, 0.28),
+    "WornCopper": ((0.44, 0.125, 0.053), 0.68, 0.42),
+    "CreamEnamel": ((0.78, 0.60, 0.36), 0.04, 0.24),
+    "SeaEnamel": ((0.009, 0.22, 0.205), 0.09, 0.22),
+    "AmberEnamel": ((0.88, 0.157, 0.014), 0.08, 0.23),
+    "DarkGlass": ((0.004, 0.012, 0.023), 0.13, 0.19),
+    "RubberSeal": ((0.008, 0.014, 0.021), 0.0, 0.73),
+    "LensBlue": ((0.025, 0.23, 0.33), 0.3, 0.17),
+    "LensGold": ((0.52, 0.18, 0.034), 0.3, 0.17),
+}
+
 # The example rig can carry practical lights and distant scenery.
 EMISSION = {
+    "PilotLight": (1.25, 0.44, 0.08),
+    "PinLight": (2.1, 2.45, 2.55),
+    "Twilight": (0.001, 0.004, 0.016),
+    "RainSilver": (0.073, 0.17, 0.23),
     "NightSky": (0.002, 0.009, 0.042),
     "Haze": (0.019, 0.048, 0.12),
     "DeepWater": (0.002, 0.011, 0.031),
@@ -54,6 +72,11 @@ def cast(root, actors, finish):
     comp.set_skeletal_mesh_asset(mesh)
     slots = list(map(str, comp.get_material_slot_names()))
     for index, key in enumerate(slots):
+        if key in FINISHES:
+            rgb, metallic, roughness = FINISHES[key]
+            mat = finish("Beacon" + key, rgb, surface=(metallic, roughness))
+            comp.set_material(index, mat)
+            continue
         emissive = key in EMISSION
         rgb = (EMISSION if emissive else COLORS)[key]
         comp.set_material(index, finish("Beacon" + key, rgb, emissive=emissive))

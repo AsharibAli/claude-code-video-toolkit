@@ -164,6 +164,9 @@ def validate(scene):
             "product": {"scale"},
         }
         keys = set(actor)
+        if kind == "light" and "source_radius" in keys:
+            number(actor["source_radius"], 0, 1000)
+            keys.remove("source_radius")
         if kind == "camera" and "exposure_bias" in keys:
             number(actor["exposure_bias"], -8, 8)
             keys.remove("exposure_bias")
