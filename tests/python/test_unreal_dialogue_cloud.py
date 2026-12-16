@@ -16,6 +16,11 @@ class DialogueCloud(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
+        home = patch.object(cloud, "HOME", root)
+        home.start()
+        self.addCleanup(home.stop)
+        self.entry = dict(name="studio-ue-" + "0" * 16, id="example")
+        self.receipt = root / (self.entry["name"] + ".cast.json")
         file = root / "Beacon.fbx"
         file.write_bytes(b"Kaydara FBX Binary  " + bytes(2**21))
         stage = root / "shot.json"
@@ -32,6 +37,7 @@ class DialogueCloud(unittest.TestCase):
             clip_start=185,
             degrees=-6,
         )
+        self.rig = dict(seconds=30, joints=["Head"], slots=["Ice"])
         self.motion = dict(
             first=self.camera,
             frames=150,
@@ -72,25 +78,84 @@ class DialogueCloud(unittest.TestCase):
             job.side_effect = [
                 dict(scene={}),
                 dict(scene=scene),
-                dict(seconds=30),
+                self.rig,
                 {},
                 self.motion,
             ]
-            result = cloud.dialogue_shot({}, a, scene, data)
+            result = cloud.dialogue_shot(self.entry, a, scene, data)
             self.assertEqual(result["rig"]["seconds"], 30)
-            movie.assert_called_once_with({}, "Arc_123456789a", hd_bounds=[4, 54])
+            movie.assert_called_once_with(self.entry, "Arc_123456789a", hd_bounds=[4, 54])
             a.cast = None
             remote.return_value = a.sha256 + "  file"
             job.side_effect = [dict(scene=scene), {}, self.motion]
-            cloud.dialogue_shot({}, a, *cloud.dialogue_inputs(a))
-            send.assert_called_once_with({}, data, a.sha256)
+            cloud.dialogue_shot(self.entry, a, *cloud.dialogue_inputs(a))
+            send.assert_called_once_with(self.entry, data, a.sha256)
             remote.return_value = "bad  file"
             with self.assertRaisesRegex(ValueError, "worker FBX"):
-                cloud.dialogue_shot({}, a, scene, None)
+                cloud.dialogue_shot(self.entry, a, scene, None)
+            self.receipt.unlink()
             job.side_effect = [dict(scene=scene)]
             with self.assertRaisesRegex(ValueError, "empty stage"):
-                cloud.dialogue_shot({}, a, scene, data)
+                cloud.dialogue_shot(self.entry, a, scene, data)
             self.assertEqual(send.call_count, 1)
+
+    def test_preserve_cast_after_failed_sequence(self):
+        a = self.args
+        scene, data = cloud.dialogue_inputs(a)
+        rig = self.rig
+        with (
+            patch.object(cloud, "job_result") as job,
+            patch.object(cloud, "send_performer") as send,
+            patch.object(cloud, "media"),
+            patch.object(cloud, "remote", return_value=a.sha256 + "  file"),
+        ):
+            job.side_effect = [
+                dict(scene={}), dict(scene=scene), rig, {}, TimeoutError()
+            ]
+            with self.assertRaises(TimeoutError):
+                cloud.dialogue_shot(self.entry, a, scene, data)
+            saved = cloud.read(self.receipt)
+            self.assertEqual(saved["rig"], rig)
+            self.assertEqual(saved["state"], "saved")
+            job.side_effect = [dict(scene=scene), {}, self.motion]
+            cloud.dialogue_shot(self.entry, a, scene, None)
+            send.assert_called_once()
+            self.assertEqual(cloud.read(self.receipt), saved)
+        with patch.object(cloud, "remote") as remote:
+            for field in ("pod", "lease", "fbx_sha256", "rig"):
+                cloud.write(self.receipt, {**saved, field: None})
+                with self.assertRaisesRegex(ValueError, "receipt"):
+                    cloud.dialogue_shot(self.entry, a, scene, None)
+            remote.assert_not_called()
+
+    def test_cast_needs_evidence(self):
+        for bad in (dict(ok=True), dict(self.rig, slots=[]), dict(self.rig, seconds=0)):
+            self.assertFalse(cloud.complete_cast(bad))
+
+    def test_partial_cast_cannot_be_reused(self):
+        a = self.args
+        scene, data = cloud.dialogue_inputs(a)
+        with (
+            patch.object(cloud, "job_result") as job,
+            patch.object(cloud, "send_performer") as send,
+            patch.object(cloud, "remote") as remote,
+        ):
+            with self.assertRaisesRegex(ValueError, "receipt"):
+                cloud.dialogue_shot(self.entry, a, scene, None)
+            for state, results in (("pending", []), ("imported", [self.rig])):
+                self.receipt.unlink(missing_ok=True)
+                job.side_effect = [
+                    dict(scene={}), dict(scene=scene), *results, TimeoutError()
+                ]
+                with self.assertRaises(TimeoutError):
+                    cloud.dialogue_shot(self.entry, a, scene, data)
+                self.assertEqual(cloud.read(self.receipt)["state"], state)
+                with self.assertRaisesRegex(ValueError, "receipt"):
+                    cloud.dialogue_shot(self.entry, a, scene, None)
+                with self.assertRaisesRegex(ValueError, "empty stage"):
+                    cloud.dialogue_shot(self.entry, a, scene, data)
+            remote.assert_not_called()
+            self.assertEqual(send.call_count, 2)
 
     def test_reject_wrong_render_before_download(self):
         with patch.object(

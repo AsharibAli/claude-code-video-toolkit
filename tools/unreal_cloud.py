@@ -7,6 +7,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import re
 import signal
 import sys
@@ -325,19 +326,56 @@ def dialogue_inputs(args):
     return scene, data
 
 
+def complete_cast(rig):
+    """Require the evidence an operator needs to check an imported performance."""
+    return (
+        isinstance(rig, dict)
+        and type(rig.get("seconds")) in (float, int)
+        and 0 < rig["seconds"] < math.inf
+        and all(
+            isinstance(rig.get(k), list)
+            and rig[k]
+            and all(isinstance(v, str) and v for v in rig[k])
+            for k in ("joints", "slots")
+        )
+    )
+
+
 def dialogue_shot(entry, args, scene, data):
+    name = entry["name"]
+    if not re.fullmatch(r"studio-ue-[0-9a-f]{16}", name):
+        raise ValueError("Invalid dialogue lease")
+    receipt = HOME / (name + ".cast.json")
+    identity = dict(lease=name, pod=entry["id"], fbx_sha256=args.sha256)
     if data is not None:
-        if job_result(entry, ["inspect"])["scene"]:
+        if receipt.exists() or job_result(entry, ["inspect"])["scene"]:
             raise ValueError("Use an empty stage for the first dialogue shot")
+        write(receipt, dict(**identity, state="pending"))
         send_performer(entry, data, args.sha256)
-    elif (
-        remote(entry, USER + ["sha256sum", "/home/ue4/film/Beacon.fbx"]).split()[0]
-        != args.sha256
-    ):
-        raise ValueError("Unexpected worker FBX")
+    else:
+        saved = read(receipt) if receipt.is_file() else {}
+        if (
+            not isinstance(saved, dict)
+            or any(saved.get(k) != v for k, v in identity.items())
+            or saved.get("state") != "saved"
+            or not complete_cast(saved.get("rig"))
+        ):
+            raise ValueError("Missing or incomplete cast receipt. Stop this worker")
+        if (
+            remote(entry, USER + ["sha256sum", "/home/ue4/film/Beacon.fbx"]).split()[0]
+            != args.sha256
+        ):
+            raise ValueError("Unexpected worker FBX")
     apply_stage(entry, scene)
-    rig = job_result(entry, ["cast"]) if data is not None else None
+    rig = None
+    if data is not None:
+        rig = job_result(entry, ["cast"])
+        if not complete_cast(rig):
+            raise RuntimeError("Missing cast result. Stop this worker")
+        write(receipt, dict(**identity, state="imported", rig=rig))
     job_result(entry, ["save"])
+    if data is not None:
+        write(receipt, dict(**identity, state="saved", rig=rig))
     motion = job_result(
         entry,
         [
