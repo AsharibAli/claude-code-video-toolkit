@@ -87,6 +87,8 @@ class Finishes(unittest.TestCase):
         self.editor.actors.get_all_level_actors.return_value = [obj]
         self.editor.current.update(Key=spec)
         self.editor.apply({"Key": dict(spec, source_radius=12)})
+        # Simulate the stale scene record after a failure on a later actor.
+        self.editor.current.update(Key=spec)
         self.editor.apply({"Key": spec})
         light = obj.get_component_by_class.return_value
         self.assertEqual(

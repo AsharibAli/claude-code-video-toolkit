@@ -109,8 +109,9 @@ def apply(scene):
         obj.set_actor_location(pos, False, True)
         if kind == "light":
             light = obj.get_component_by_class(ue.PointLightComponent)
-            if "source_radius" in spec or "source_radius" in current.get(label, {}):
-                light.set_editor_property("source_radius", float(spec.get("source_radius", 0)))
+            # A previous apply can have changed the component before failing
+            # on a later actor. Reset from the incoming scene alone.
+            light.set_editor_property("source_radius", float(spec.get("source_radius", 0)))
             light.set_intensity(spec["intensity"])
             light.set_light_color(ue.LinearColor(*spec["color"], 1.0), False)
         elif kind == "camera":

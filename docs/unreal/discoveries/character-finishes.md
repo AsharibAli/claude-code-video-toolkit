@@ -9,7 +9,7 @@ The first dialogue rig used one colour per slot. The metal trim and rubber joint
 | RubberSeal, DarkGlass | Matte gaskets and opaque face panels |
 | LensBlue, LensGold | Coloured irises |
 
-PilotLight, PinLight, Twilight and RainSilver are emissive slots. Reserve the bright ones for small details. DarkGlass is opaque. Surface values are constant across each slot. Model edge wear separately. A metal part needs something bright to reflect.
+AmberSegment, BlueSegment, PilotLight, PinLight, Twilight and RainSilver are emissive slots. Reserve the bright ones for small details. DarkGlass is opaque. Surface values are constant across each slot. Model edge wear separately. A metal part needs something bright to reflect.
 
 ## Compare one decision at a time
 
@@ -24,4 +24,16 @@ For example, the following light can be added to a primitive stage.
 {"Key":{"type":"light","position":[-98,-53,137],"intensity":1.25,"color":[1,0.53,0.26],"source_radius":22}}
 ```
 
-The example imports a single cast per blank worker. Material assets are cached by label. Use a fresh project for changed definitions and keep the original export with its receipts. The offline tests use a mock editor to check material connections, slot names and light resets. Only a live render can establish the appearance.
+Use `dialogue` or a direct `cast` for custom slots. The older `perform` trial checks its original palette. Add the radius through a full scene apply. The controller's single field edit requires that the field already exist.
+
+A failed material connection may leave an incomplete asset registered. Stop the worker after a failed import and verify deletion before using a new one. The example imports a single cast per blank worker. Material assets are cached by label. Use a fresh project for changed definitions and keep the original export with its receipts. The offline tests use a mock editor to check material connections, slot names and light resets. Only a live render can establish the appearance.
+
+## First Linux pass
+
+A 15 second private rig with hinged shutters and coloured irises imported on a clean Linux HD worker. The receipt matched all 70 joints and 22 material slots. All four shots came back through Movie Render Queue. We kept the original animation clock and changed the cast, camera and lighting. This is a look comparison. It cannot isolate the effect of one shader control.
+
+Three problems were easy to miss in a middle frame.
+
+- At full closure the iris still showed through the upper shutter. An ellipsoid on the eye can fit at its centre and break through at its outer edge. Build the iris as concentric spherical bands. Include the small catchlight meshes in the maximum radius. Check the lid's inner faces, since a flat triangle cuts inside the radius at its corners. Review complete blinks from the final camera.
+- The luminous mouth lost the gaps between neighbouring segments. Keep hot emission for small lamps. Try the dimmer segment slots and inspect a held expression as well as speech.
+- Joint offsets appeared to agree throughout a landing. The closest sole vertex was actually a centimetre above the support. Transform the mesh points by the current pose and inverse bind matrix. Compare the sole to the supporting face along its normal and check its footprint in the tangent plane. Repeat on every held frame. This rigid check does not cover deforming contacts.

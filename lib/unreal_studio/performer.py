@@ -28,6 +28,8 @@ FINISHES = {
 
 # The example rig can carry practical lights and distant scenery.
 EMISSION = {
+    "AmberSegment": (0.32, 0.083, 0.008),
+    "BlueSegment": (0.076, 0.26, 0.3),
     "PilotLight": (1.25, 0.44, 0.08),
     "PinLight": (2.1, 2.45, 2.55),
     "Twilight": (0.001, 0.004, 0.016),
