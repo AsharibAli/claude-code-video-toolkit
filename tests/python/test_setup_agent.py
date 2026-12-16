@@ -13,14 +13,45 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import setup_agent  # noqa: E402
 
 
-def _make_fake_repo(root: Path) -> Path:
+def _make_fake_repo(root: Path, *, include_agents_md: bool = True) -> Path:
     """Create a minimal fake toolkit checkout for isolated setup tests."""
     (root / "_internal").mkdir(parents=True, exist_ok=True)
-    (root / ".claude").mkdir(parents=True, exist_ok=True)
-    (root / "_internal" / "toolkit-registry.json").write_text(
-        json.dumps({"name": "agent-video-toolkit"}, indent=2),
+    (root / ".claude" / "commands").mkdir(parents=True, exist_ok=True)
+    (root / ".claude" / "skills" / "demo-skill").mkdir(parents=True, exist_ok=True)
+    (root / "codex").mkdir(parents=True, exist_ok=True)
+    (root / "kiro").mkdir(parents=True, exist_ok=True)
+
+    (root / "CLAUDE.md").write_text("# Agent Video Toolkit\n\nTest guidance.\n", encoding="utf-8")
+    if include_agents_md:
+        (root / "AGENTS.md").write_text("# Manual AGENTS intro\n", encoding="utf-8")
+    (root / ".claude" / "commands" / "video.md").write_text("# /video\n", encoding="utf-8")
+    (root / ".claude" / "skills" / "demo-skill" / "SKILL.md").write_text(
+        "---\nname: demo-skill\ndescription: Demo skill description\n---\n\nBody.\n",
         encoding="utf-8",
     )
+    (root / "_internal" / "toolkit-registry.json").write_text(
+        json.dumps(
+            {
+                "name": "agent-video-toolkit",
+                "commands": {
+                    "video": {
+                        "path": ".claude/commands/video.md",
+                        "description": "Create a video project",
+                    }
+                },
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    empty_map = {
+        "skip_commands": [],
+        "skip_skills": [],
+        "command_name_overrides": {},
+        "skill_name_overrides": {},
+    }
+    (root / "codex" / "migration_map.json").write_text(json.dumps(empty_map), encoding="utf-8")
+    (root / "kiro" / "migration_map.json").write_text(json.dumps(empty_map), encoding="utf-8")
     return root
 
 
@@ -82,6 +113,22 @@ class SetupAgentTests(unittest.TestCase):
         code, _, stderr = self._run_cli(["--agent", "mcp", "--allow-submit", "--skip-verify"])
         self.assertEqual(2, code)
         self.assertIn("--allow-submit", stderr)
+
+        code, _, stderr = self._run_cli(["--agent", "codex", "--workspace-skills", "--skip-verify"])
+        self.assertEqual(2, code)
+        self.assertIn("--workspace-skills", stderr)
+
+        code, _, stderr = self._run_cli(["--agent", "opencode", "--dest", "/tmp/x", "--skip-verify"])
+        self.assertEqual(2, code)
+        self.assertIn("--dest", stderr)
+
+        code, _, stderr = self._run_cli(["--agent", "codex", "--target", "/tmp/x", "--skip-verify"])
+        self.assertEqual(2, code)
+        self.assertIn("--target", stderr)
+
+        code, _, stderr = self._run_cli(["--agent", "codex", "--print", "--skip-verify"])
+        self.assertEqual(2, code)
+        self.assertIn("--print", stderr)
 
     def test_opencode_create_idempotent_preview_diff_merge_and_reset(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -387,6 +434,170 @@ class SetupAgentTests(unittest.TestCase):
             self.assertEqual(1, code)
             self.assertIn("Planned changes:", stderr)
             self.assertEqual(merged, mcp_file.read_text(encoding="utf-8"))
+
+    def test_codex_preview_guard_install_idempotency_and_reset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            fake_repo = _make_fake_repo(base / "repo")
+            dest = base / "codex-skills"
+            common = [
+                "--agent", "codex",
+                "--repo-root", str(fake_repo),
+                "--dest", str(dest),
+            ]
+            agents_before = (fake_repo / "AGENTS.md").read_text(encoding="utf-8")
+
+            # Existing AGENTS.md without a generated block: refused without --force,
+            # planned changes shown, and nothing is written anywhere.
+            code, _, stderr = self._run_cli(common)
+            self.assertEqual(1, code)
+            self.assertIn("Planned changes:", stderr)
+            self.assertIn("AGENTS.md", stderr)
+            self.assertIn("--force", stderr)
+            self.assertEqual(agents_before, (fake_repo / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertFalse(dest.exists())
+
+            # Dry-run previews cleanly without writing.
+            code, out, _ = self._run_cli([*common, "--dry-run", "--json"])
+            self.assertEqual(0, code)
+            dry = json.loads(out)["result"]
+            self.assertEqual("would_update", dry["status"])
+            self.assertEqual("overwrite", dry["plan"]["doc"]["action"])
+            self.assertFalse(dest.exists())
+
+            # Apply with --force: installs skills and appends generated block to AGENTS.md.
+            code, out, stderr = self._run_cli([*common, "--force", "--json"])
+            self.assertEqual(0, code, stderr)
+            self.assertEqual("updated", json.loads(out)["result"]["status"])
+            self.assertTrue((dest / "demo-skill" / "SKILL.md").exists())
+            self.assertTrue((dest / "video" / "SKILL.md").exists())
+            self.assertTrue((dest / "video-toolkit" / "SKILL.md").exists())
+            agents_text = (fake_repo / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("# Manual AGENTS intro", agents_text)
+            self.assertIn("BEGIN GENERATED: claude-to-codex", agents_text)
+
+            # Second run without --force is idempotent (up_to_date).
+            code, out, stderr = self._run_cli([*common, "--json"])
+            self.assertEqual(0, code, stderr)
+            self.assertEqual("up_to_date", json.loads(out)["result"]["status"])
+
+            # Unrelated user skill survives install/update and reset.
+            personal = dest / "personal-skill" / "SKILL.md"
+            personal.parent.mkdir(parents=True, exist_ok=True)
+            personal.write_text("personal\n", encoding="utf-8")
+
+            # Reset without --force shows planned removals and changes nothing.
+            code, _, stderr = self._run_cli([*common, "--reset"])
+            self.assertEqual(1, code)
+            self.assertIn("Planned changes:", stderr)
+            self.assertIn("--reset --force", stderr)
+            self.assertTrue((dest / "demo-skill" / "SKILL.md").exists())
+            self.assertIn("BEGIN GENERATED: claude-to-codex", (fake_repo / "AGENTS.md").read_text(encoding="utf-8"))
+
+            # Reset dry-run previews without removing.
+            code, out, _ = self._run_cli([*common, "--reset", "--dry-run", "--json"])
+            self.assertEqual(0, code)
+            self.assertEqual("would_reset", json.loads(out)["result"]["status"])
+            self.assertTrue((dest / "demo-skill" / "SKILL.md").exists())
+
+            # Reset with --force removes toolkit skills and generated block, preserving manual content.
+            code, out, stderr = self._run_cli([*common, "--reset", "--force", "--json"])
+            self.assertEqual(0, code, stderr)
+            self.assertEqual("reset", json.loads(out)["result"]["status"])
+            self.assertFalse((dest / "demo-skill").exists())
+            self.assertFalse((dest / "video").exists())
+            self.assertFalse((dest / "video-toolkit").exists())
+            self.assertTrue(personal.exists())
+            self.assertEqual(agents_before.strip(), (fake_repo / "AGENTS.md").read_text(encoding="utf-8").strip())
+
+            # A second reset reports nothing_to_remove.
+            code, out, _ = self._run_cli([*common, "--reset", "--json"])
+            self.assertEqual(0, code)
+            self.assertEqual("nothing_to_remove", json.loads(out)["result"]["status"])
+
+    def test_codex_refuses_to_overwrite_skill_collision_without_partial_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            fake_repo = _make_fake_repo(base / "repo", include_agents_md=False)
+            dest = base / "codex-skills"
+            collision = dest / "video" / "SKILL.md"
+            collision.parent.mkdir(parents=True, exist_ok=True)
+            collision.write_text("my personal video skill\n", encoding="utf-8")
+
+            code, _, stderr = self._run_cli([
+                "--agent", "codex",
+                "--repo-root", str(fake_repo),
+                "--dest", str(dest),
+            ])
+            self.assertEqual(1, code)
+            self.assertIn("Planned changes:", stderr)
+            self.assertIn("overwrite (1): video", stderr)
+            # Zero partial writes: AGENTS.md and other skills were not created.
+            self.assertFalse((fake_repo / "AGENTS.md").exists())
+            self.assertFalse((dest / "demo-skill").exists())
+            self.assertEqual("my personal video skill\n", collision.read_text(encoding="utf-8"))
+
+    def test_kiro_fresh_install_idempotent_workspace_skills_and_reset_guard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            fake_repo = _make_fake_repo(base / "repo")
+            dest = base / "kiro-skills"
+            common = [
+                "--agent", "kiro",
+                "--repo-root", str(fake_repo),
+                "--dest", str(dest),
+            ]
+            steering = fake_repo / ".kiro" / "steering" / "video-toolkit.md"
+
+            # Fresh Kiro install creates new steering file and skills without --force.
+            code, out, stderr = self._run_cli([*common, "--json"])
+            self.assertEqual(0, code, stderr)
+            self.assertEqual("installed", json.loads(out)["result"]["status"])
+            self.assertTrue(steering.exists())
+            self.assertTrue((dest / "demo-skill" / "SKILL.md").exists())
+            wrapper_text = (dest / "video" / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn(fake_repo.resolve().as_posix(), wrapper_text)
+
+            # Second run is up_to_date.
+            code, out, _ = self._run_cli([*common, "--json"])
+            self.assertEqual(0, code)
+            self.assertEqual("up_to_date", json.loads(out)["result"]["status"])
+
+            # Reset without --force refuses and leaves steering and skills intact.
+            code, _, stderr = self._run_cli([*common, "--reset"])
+            self.assertEqual(1, code)
+            self.assertIn("Planned changes:", stderr)
+            self.assertIn("--reset --force", stderr)
+            self.assertTrue(steering.exists())
+            self.assertTrue((dest / "video" / "SKILL.md").exists())
+
+            # Reset with --force removes skills and deletes steering file (contained only generated block).
+            code, out, stderr = self._run_cli([*common, "--reset", "--force", "--json"])
+            self.assertEqual(0, code, stderr)
+            self.assertEqual("reset", json.loads(out)["result"]["status"])
+            self.assertFalse(steering.exists())
+            self.assertFalse((dest / "video").exists())
+
+            # Workspace skills + manual steering content preserved across install and reset.
+            steering.parent.mkdir(parents=True, exist_ok=True)
+            steering.write_text("# My Kiro rules\n", encoding="utf-8")
+            ws = ["--agent", "kiro", "--repo-root", str(fake_repo), "--workspace-skills"]
+            # Existing steering file requires --force.
+            code, _, stderr = self._run_cli(ws)
+            self.assertEqual(1, code)
+            self.assertIn("Planned changes:", stderr)
+            self.assertFalse((fake_repo / ".kiro" / "skills" / "demo-skill").exists())
+
+            code, out, stderr = self._run_cli([*ws, "--force", "--json"])
+            self.assertEqual(0, code, stderr)
+            self.assertTrue((fake_repo / ".kiro" / "skills" / "demo-skill" / "SKILL.md").exists())
+            self.assertIn("# My Kiro rules", steering.read_text(encoding="utf-8"))
+
+            code, out, stderr = self._run_cli([*ws, "--reset", "--force", "--json"])
+            self.assertEqual(0, code, stderr)
+            self.assertFalse((fake_repo / ".kiro" / "skills" / "demo-skill").exists())
+            self.assertTrue(steering.exists())
+            self.assertEqual("# My Kiro rules", steering.read_text(encoding="utf-8").strip())
 
 
 if __name__ == "__main__":

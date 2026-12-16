@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
 """Unified agent setup CLI for agent-video-toolkit.
 
-Generates OpenCode and stdio MCP client configurations using the real local
+Configures Codex, Kiro CLI, OpenCode and stdio MCP clients using the real local
 checkout path on macOS, Linux and Windows, and reports local prerequisite
 status without installing software on the user's behalf.
 
+Existing files and directories are never modified or deleted without first
+showing the planned changes and receiving --force.
+
 Examples:
   uv run scripts/setup_agent.py --detect
+  uv run scripts/setup_agent.py --agent codex --dry-run
+  uv run scripts/setup_agent.py --agent codex --force
+  uv run scripts/setup_agent.py --agent kiro --force
   uv run scripts/setup_agent.py --agent opencode --target ../my-video-workdir
-  uv run scripts/setup_agent.py --agent opencode --target ../my-video-workdir --dry-run
   uv run scripts/setup_agent.py --agent opencode --print
   uv run scripts/setup_agent.py --agent mcp
   uv run scripts/setup_agent.py --agent mcp --target ~/.cursor/mcp.json --force
-  uv run scripts/setup_agent.py --agent opencode --target ../my-video-workdir --reset --force
+  uv run scripts/setup_agent.py --agent codex --reset --force
 """
 
 from __future__ import annotations
@@ -35,7 +40,19 @@ if str(SCRIPTS_DIR) not in sys.path:
 if str(REPO_TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(REPO_TOOLS_DIR))
 
-from _migrate_common import find_repo_root  # noqa: E402
+from _migrate_common import (  # noqa: E402
+    contains_generated_block,
+    copy_tree,
+    ensure_clean_dir,
+    find_repo_root,
+    load_mapping,
+    remove_dir,
+    remove_generated_block,
+    replace_generated_block,
+    write_text,
+)
+import migrate_to_codex  # noqa: E402
+import migrate_to_kiro  # noqa: E402
 import verify_setup  # noqa: E402
 
 try:
@@ -45,7 +62,7 @@ except ImportError:
         pass
 
 
-SUPPORTED_AGENTS = ("opencode", "mcp")
+SUPPORTED_AGENTS = ("codex", "kiro", "opencode", "mcp")
 
 AGENT_BINARIES = (
     ("claude", "claude", "Claude Code"),
@@ -75,12 +92,16 @@ OPENCODE_SUBMIT_TOOLS = (
 USAGE_EXAMPLES = """\
 Examples:
   uv run scripts/setup_agent.py --detect
+  uv run scripts/setup_agent.py --agent codex --dry-run
+  uv run scripts/setup_agent.py --agent codex --force
+  uv run scripts/setup_agent.py --agent kiro --force
+  uv run scripts/setup_agent.py --agent kiro --workspace-skills --force
   uv run scripts/setup_agent.py --agent opencode --target ../video-workdir
   uv run scripts/setup_agent.py --agent opencode --target ../video-workdir --dry-run
   uv run scripts/setup_agent.py --agent opencode --print
   uv run scripts/setup_agent.py --agent mcp
   uv run scripts/setup_agent.py --agent mcp --target /path/to/mcp.json --force
-  uv run scripts/setup_agent.py --agent opencode --target ../video-workdir --reset --force
+  uv run scripts/setup_agent.py --agent codex --reset --force
 """
 
 
@@ -94,6 +115,7 @@ class SetupError(Exception):
         hint: str | None = None,
         preview: str | None = None,
         planned_config: dict[str, Any] | None = None,
+        plan: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message
@@ -101,12 +123,13 @@ class SetupError(Exception):
         self.hint = hint
         self.preview = preview
         self.planned_config = planned_config
+        self.plan = plan
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="setup_agent.py",
-        description="Generate OpenCode or MCP client configs for agent-video-toolkit and check prerequisites.",
+        description="Configure Codex, Kiro, OpenCode or MCP clients for agent-video-toolkit and check prerequisites.",
         epilog=USAGE_EXAMPLES,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -114,7 +137,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--agent",
         choices=SUPPORTED_AGENTS,
         default=None,
-        help="Client to configure (opencode, mcp).",
+        help="Agent or client to configure (codex, kiro, opencode, mcp).",
     )
     parser.add_argument(
         "--detect",
@@ -134,6 +157,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="Target directory or JSON file for opencode (opencode.json) or mcp config.",
     )
     parser.add_argument(
+        "--dest",
+        type=Path,
+        default=None,
+        help="For codex or kiro: override destination skills directory.",
+    )
+    parser.add_argument(
+        "--map-file",
+        type=Path,
+        default=None,
+        help="For codex or kiro: optional migration map override file.",
+    )
+    parser.add_argument(
+        "--workspace-skills",
+        action="store_true",
+        help="For kiro: install skills to .kiro/skills inside the repo instead of ~/.kiro/skills.",
+    )
+    parser.add_argument(
         "--allow-submit",
         action="store_true",
         help="For opencode: also allow submit, cancel and resume MCP tools (read-only by default).",
@@ -146,23 +186,23 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Write changes to an existing config file (a merge, or with --reset a removal) after showing the diff.",
+        help="Apply changes to existing files or skills (an update/overwrite, or with --reset a removal) after previewing.",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Show planned config or diff without writing or removing files.",
+        help="Show planned changes or diff without writing or removing files.",
     )
     parser.add_argument(
         "--reset",
         action="store_true",
-        help="Remove toolkit entries from an existing opencode.json or MCP config file (shows the diff; --force applies it).",
+        help="Remove toolkit-installed skills, generated blocks, or MCP config entries (shows planned changes; --force applies).",
     )
     parser.add_argument(
         "--print",
         dest="print_only",
         action="store_true",
-        help="Print the generated JSON config to stdout without writing a file.",
+        help="For opencode or mcp: print the generated JSON config to stdout without writing a file.",
     )
     parser.add_argument(
         "--skip-verify",
@@ -347,6 +387,560 @@ def _read_json_object(path: Path) -> tuple[str, dict[str, Any]]:
             exit_code=1,
         )
     return raw_text, parsed
+
+
+def _collect_tree_files(root: Path) -> dict[str, bytes]:
+    files: dict[str, bytes] = {}
+    for item in sorted(root.rglob("*")):
+        if item.is_file():
+            rel = item.relative_to(root).as_posix()
+            files[rel] = item.read_bytes()
+    return files
+
+
+def _dir_matches_source(dest_dir: Path, src_dir: Path) -> bool:
+    if not dest_dir.is_dir():
+        return False
+    return _collect_tree_files(dest_dir) == _collect_tree_files(src_dir)
+
+
+def _dir_matches_single_file(dest_dir: Path, filename: str, expected_text: str) -> bool:
+    if not dest_dir.is_dir():
+        return False
+    files = _collect_tree_files(dest_dir)
+    if list(files.keys()) != [filename]:
+        return False
+    try:
+        return (dest_dir / filename).read_text(encoding="utf-8") == expected_text
+    except UnicodeDecodeError:
+        return False
+
+
+def _plan_managed_doc_install(
+    doc_path: Path,
+    new_block: str,
+    begin_marker: str,
+    end_marker: str,
+    label: str,
+) -> dict[str, Any]:
+    if not doc_path.exists():
+        after_text = f"{new_block}\n"
+        line_count = len(after_text.splitlines())
+        return {
+            "path": doc_path,
+            "action": "create",
+            "after_text": after_text,
+            "summary": f"{doc_path} (create: {label}, +{line_count} lines)",
+        }
+
+    existing = doc_path.read_text(encoding="utf-8")
+    if contains_generated_block(existing, begin_marker, end_marker):
+        after_text = replace_generated_block(existing, new_block, begin_marker, end_marker)
+        if existing == after_text:
+            return {
+                "path": doc_path,
+                "action": "up_to_date",
+                "after_text": after_text,
+                "summary": f"{doc_path} (up_to_date)",
+            }
+        delta = len(after_text.splitlines()) - len(existing.splitlines())
+        sign = "+" if delta >= 0 else ""
+        return {
+            "path": doc_path,
+            "action": "overwrite",
+            "after_text": after_text,
+            "summary": f"{doc_path} (update generated {label}, {sign}{delta} lines; manual content preserved)",
+        }
+
+    base = existing.rstrip()
+    after_text = f"{base}\n\n{new_block}\n" if base else f"{new_block}\n"
+    added = len(after_text.splitlines()) - len(existing.splitlines())
+    return {
+        "path": doc_path,
+        "action": "overwrite",
+        "after_text": after_text,
+        "summary": f"{doc_path} (append generated {label}, +{added} lines; manual content preserved)",
+    }
+
+
+def _plan_managed_doc_reset(
+    doc_path: Path,
+    begin_marker: str,
+    end_marker: str,
+    label: str,
+    *,
+    delete_if_empty: bool,
+) -> dict[str, Any]:
+    if not doc_path.exists():
+        return {
+            "path": doc_path,
+            "action": "missing",
+            "after_text": None,
+            "summary": f"{doc_path} (missing)",
+        }
+
+    existing = doc_path.read_text(encoding="utf-8")
+    if not contains_generated_block(existing, begin_marker, end_marker):
+        return {
+            "path": doc_path,
+            "action": "no_generated_block",
+            "after_text": existing,
+            "summary": f"{doc_path} (no generated block; untouched)",
+        }
+
+    after_text = remove_generated_block(existing, begin_marker, end_marker)
+    removed = len(existing.splitlines()) - len(after_text.splitlines())
+    if delete_if_empty and not after_text:
+        return {
+            "path": doc_path,
+            "action": "delete",
+            "after_text": None,
+            "summary": f"{doc_path} (delete: contained only generated {label})",
+        }
+    return {
+        "path": doc_path,
+        "action": "update",
+        "after_text": after_text,
+        "summary": f"{doc_path} (remove generated {label}, -{removed} lines; manual content preserved)",
+    }
+
+
+def _format_skill_install_preview(
+    *,
+    dest_root: Path,
+    doc_plan: dict[str, Any],
+    create_names: list[str],
+    overwrite_names: list[str],
+    up_to_date_names: list[str],
+) -> str:
+    lines = [
+        f"dest: {dest_root}",
+        f"doc: {doc_plan['summary']}",
+    ]
+    if overwrite_names:
+        lines.append(f"overwrite ({len(overwrite_names)}): {', '.join(overwrite_names)}")
+    if create_names:
+        lines.append(f"create ({len(create_names)}): {', '.join(create_names)}")
+    if up_to_date_names:
+        lines.append(f"up_to_date ({len(up_to_date_names)}): {', '.join(up_to_date_names)}")
+    return "\n".join(lines)
+
+
+def _format_skill_reset_preview(
+    *,
+    dest_root: Path,
+    doc_plan: dict[str, Any],
+    remove_names: list[str],
+) -> str:
+    lines = [
+        f"dest: {dest_root}",
+        f"doc: {doc_plan['summary']}",
+    ]
+    if remove_names:
+        lines.append(f"remove ({len(remove_names)}): {', '.join(remove_names)}")
+    return "\n".join(lines)
+
+
+def _run_skill_agent_install(
+    *,
+    agent: str,
+    dest_root: Path,
+    doc_field: str,
+    doc_plan: dict[str, Any],
+    copied_skills: list[tuple[str, Path]],
+    generated_skills: list[tuple[str, str]],
+    skills_count: int,
+    commands_count: int,
+    force: bool,
+    dry_run: bool,
+    next_steps: list[str],
+) -> dict[str, Any]:
+    create_names: list[str] = []
+    overwrite_names: list[str] = []
+    up_to_date_names: list[str] = []
+    copied_actions: list[tuple[str, Path, str]] = []
+    generated_actions: list[tuple[str, str, str]] = []
+
+    for name, src_dir in copied_skills:
+        target = dest_root / name
+        if not target.exists():
+            action = "create"
+            create_names.append(name)
+        elif _dir_matches_source(target, src_dir):
+            action = "up_to_date"
+            up_to_date_names.append(name)
+        else:
+            action = "overwrite"
+            overwrite_names.append(name)
+        copied_actions.append((name, src_dir, action))
+
+    for name, content in generated_skills:
+        target = dest_root / name
+        if not target.exists():
+            action = "create"
+            create_names.append(name)
+        elif _dir_matches_single_file(target, "SKILL.md", content):
+            action = "up_to_date"
+            up_to_date_names.append(name)
+        else:
+            action = "overwrite"
+            overwrite_names.append(name)
+        generated_actions.append((name, content, action))
+
+    doc_action = doc_plan["action"]
+    plan_obj: dict[str, Any] = {
+        "dest": str(dest_root),
+        "doc": {
+            "path": str(doc_plan["path"]),
+            "action": doc_action,
+            "summary": doc_plan["summary"],
+        },
+        "create": sorted(create_names),
+        "overwrite": sorted(overwrite_names),
+        "up_to_date": sorted(up_to_date_names),
+    }
+
+    if doc_action == "up_to_date" and not create_names and not overwrite_names:
+        return {
+            "agent": agent,
+            "action": "install",
+            "dry_run": dry_run,
+            "status": "up_to_date",
+            "dest": str(dest_root),
+            doc_field: str(doc_plan["path"]),
+            "skills_count": skills_count,
+            "commands_count": commands_count,
+            "plan": plan_obj,
+        }
+
+    preview = _format_skill_install_preview(
+        dest_root=dest_root,
+        doc_plan=doc_plan,
+        create_names=sorted(create_names),
+        overwrite_names=sorted(overwrite_names),
+        up_to_date_names=sorted(up_to_date_names),
+    )
+
+    has_existing_changes = doc_action == "overwrite" or bool(overwrite_names)
+
+    if dry_run:
+        return {
+            "agent": agent,
+            "action": "install",
+            "dry_run": True,
+            "status": "would_update" if has_existing_changes else "would_install",
+            "dest": str(dest_root),
+            doc_field: str(doc_plan["path"]),
+            "skills_count": skills_count,
+            "commands_count": commands_count,
+            "diff": preview,
+            "plan": plan_obj,
+        }
+
+    if has_existing_changes and not force:
+        reasons: list[str] = []
+        if doc_action == "overwrite":
+            reasons.append(str(doc_plan["path"]))
+        if overwrite_names:
+            reasons.append(f"{len(overwrite_names)} existing skill(s) in {dest_root}")
+        raise SetupError(
+            f"Refusing to modify existing files without --force: {', '.join(reasons)}.",
+            exit_code=1,
+            hint=f"Review the planned changes above, then re-run with --agent {agent} --force.",
+            preview=preview,
+            plan=plan_obj,
+        )
+
+    if doc_action in ("create", "overwrite"):
+        _atomic_write_text(doc_plan["path"], doc_plan["after_text"])
+
+    if create_names or overwrite_names:
+        dest_root.mkdir(parents=True, exist_ok=True)
+        for name, src_dir, action in copied_actions:
+            if action == "up_to_date":
+                continue
+            copy_tree(src_dir, dest_root / name, force=(action == "overwrite"), dry_run=False)
+        for name, content, action in generated_actions:
+            if action == "up_to_date":
+                continue
+            target = dest_root / name
+            ensure_clean_dir(target, force=(action == "overwrite"), dry_run=False)
+            write_text(target / "SKILL.md", content, dry_run=False)
+
+    return {
+        "agent": agent,
+        "action": "install",
+        "dry_run": False,
+        "status": "updated" if has_existing_changes else "installed",
+        "dest": str(dest_root),
+        doc_field: str(doc_plan["path"]),
+        "skills_count": skills_count,
+        "commands_count": commands_count,
+        "diff": preview,
+        "plan": plan_obj,
+        "next_steps": next_steps,
+    }
+
+
+def _run_skill_agent_reset(
+    *,
+    agent: str,
+    dest_root: Path,
+    doc_field: str,
+    doc_plan: dict[str, Any],
+    removable_names: list[str],
+    skills_count: int,
+    commands_count: int,
+    force: bool,
+    dry_run: bool,
+) -> dict[str, Any]:
+    existing_dirs = sorted(
+        name for name in removable_names if (dest_root / name).exists() and (dest_root / name).is_dir()
+    )
+    doc_changes = doc_plan["action"] in ("update", "delete")
+
+    plan_obj: dict[str, Any] = {
+        "dest": str(dest_root),
+        "doc": {
+            "path": str(doc_plan["path"]),
+            "action": doc_plan["action"],
+            "summary": doc_plan["summary"],
+        },
+        "remove": existing_dirs,
+    }
+
+    if not existing_dirs and not doc_changes:
+        return {
+            "agent": agent,
+            "action": "reset",
+            "dry_run": dry_run,
+            "status": "nothing_to_remove",
+            "dest": str(dest_root),
+            doc_field: str(doc_plan["path"]),
+            "skills_count": skills_count,
+            "commands_count": commands_count,
+            "plan": plan_obj,
+        }
+
+    preview = _format_skill_reset_preview(
+        dest_root=dest_root,
+        doc_plan=doc_plan,
+        remove_names=existing_dirs,
+    )
+
+    if dry_run:
+        return {
+            "agent": agent,
+            "action": "reset",
+            "dry_run": True,
+            "status": "would_reset",
+            "dest": str(dest_root),
+            doc_field: str(doc_plan["path"]),
+            "skills_count": skills_count,
+            "commands_count": commands_count,
+            "diff": preview,
+            "plan": plan_obj,
+        }
+
+    if not force:
+        raise SetupError(
+            f"Resetting {agent} would remove or update toolkit files.",
+            exit_code=1,
+            hint=f"Review the planned changes above, then re-run with --agent {agent} --reset --force.",
+            preview=preview,
+            plan=plan_obj,
+        )
+
+    for name in existing_dirs:
+        remove_dir(dest_root / name, dry_run=False)
+
+    if doc_plan["action"] == "delete":
+        doc_plan["path"].unlink()
+    elif doc_plan["action"] == "update":
+        _atomic_write_text(doc_plan["path"], doc_plan["after_text"])
+
+    return {
+        "agent": agent,
+        "action": "reset",
+        "dry_run": False,
+        "status": "reset",
+        "dest": str(dest_root),
+        doc_field: str(doc_plan["path"]),
+        "skills_count": skills_count,
+        "commands_count": commands_count,
+        "diff": preview,
+        "plan": plan_obj,
+    }
+
+
+def setup_codex(
+    repo_root: Path,
+    *,
+    dest_root: Path | None,
+    map_file: Path | None,
+    force: bool,
+    dry_run: bool,
+    reset: bool,
+) -> dict[str, Any]:
+    resolved_map = map_file or (repo_root / "codex" / "migration_map.json")
+    try:
+        mapping = load_mapping(resolved_map)
+    except SystemExit as exc:
+        raise SetupError(str(exc), exit_code=1) from exc
+
+    registry = migrate_to_codex.load_registry(repo_root)
+    toolkit_name = registry.get("name") or repo_root.name
+    commands = migrate_to_codex.load_command_specs(repo_root, registry, mapping)
+    skills = migrate_to_codex.load_skill_specs(repo_root, mapping)
+    dest = (
+        dest_root.expanduser().resolve()
+        if dest_root is not None
+        else (Path.home() / ".codex" / "skills").expanduser().resolve()
+    )
+    agents_path = repo_root / "AGENTS.md"
+
+    if reset:
+        removable = sorted({s.name for s in skills} | {c.name for c in commands} | {"video-toolkit"})
+        doc_plan = _plan_managed_doc_reset(
+            agents_path,
+            migrate_to_codex.GENERATED_AGENTS_BEGIN,
+            migrate_to_codex.GENERATED_AGENTS_END,
+            "Codex block",
+            delete_if_empty=False,
+        )
+        return _run_skill_agent_reset(
+            agent="codex",
+            dest_root=dest,
+            doc_field="agents_file",
+            doc_plan=doc_plan,
+            removable_names=removable,
+            skills_count=len(skills),
+            commands_count=len(commands),
+            force=force,
+            dry_run=dry_run,
+        )
+
+    skill_names = [s.name for s in skills]
+    command_names = [c.name for c in commands]
+    copied_skills = [(s.name, s.path) for s in skills]
+    generated_skills = [
+        (
+            c.name,
+            migrate_to_codex.command_wrapper_content(repo_root, c, skill_names, toolkit_name),
+        )
+        for c in commands
+    ]
+    generated_skills.append((
+        "video-toolkit",
+        migrate_to_codex.overview_skill_content(repo_root, command_names, skill_names, toolkit_name),
+    ))
+    doc_plan = _plan_managed_doc_install(
+        agents_path,
+        migrate_to_codex.build_agents_block(repo_root),
+        migrate_to_codex.GENERATED_AGENTS_BEGIN,
+        migrate_to_codex.GENERATED_AGENTS_END,
+        "Codex block from CLAUDE.md",
+    )
+    return _run_skill_agent_install(
+        agent="codex",
+        dest_root=dest,
+        doc_field="agents_file",
+        doc_plan=doc_plan,
+        copied_skills=copied_skills,
+        generated_skills=generated_skills,
+        skills_count=len(skills),
+        commands_count=len(commands),
+        force=force,
+        dry_run=dry_run,
+        next_steps=[
+            f"Start Codex in {repo_root}",
+            "Re-run `uv run scripts/setup_agent.py --agent codex --force` after CLAUDE.md changes.",
+        ],
+    )
+
+
+def setup_kiro(
+    repo_root: Path,
+    *,
+    dest_root: Path | None,
+    map_file: Path | None,
+    workspace_skills: bool,
+    force: bool,
+    dry_run: bool,
+    reset: bool,
+) -> dict[str, Any]:
+    default_map = repo_root / "kiro" / "migration_map.json"
+    resolved_map = map_file or (default_map if default_map.exists() else None)
+    try:
+        mapping = load_mapping(resolved_map)
+    except SystemExit as exc:
+        raise SetupError(str(exc), exit_code=1) from exc
+
+    registry = migrate_to_kiro.load_registry(repo_root)
+    toolkit_name = registry.get("name") or repo_root.name
+    commands = migrate_to_kiro.load_command_specs(repo_root, registry, mapping)
+    skills = migrate_to_kiro.load_skill_specs(repo_root, mapping)
+    if dest_root is not None:
+        dest = dest_root.expanduser().resolve()
+    elif workspace_skills:
+        dest = (repo_root / ".kiro" / "skills").resolve()
+    else:
+        dest = (Path.home() / ".kiro" / "skills").expanduser().resolve()
+    steering_path = repo_root / ".kiro" / "steering" / migrate_to_kiro.STEERING_FILE_NAME
+
+    if reset:
+        removable = sorted({s.name for s in skills} | {c.name for c in commands})
+        doc_plan = _plan_managed_doc_reset(
+            steering_path,
+            migrate_to_kiro.GENERATED_STEERING_BEGIN,
+            migrate_to_kiro.GENERATED_STEERING_END,
+            "Kiro steering block",
+            delete_if_empty=True,
+        )
+        return _run_skill_agent_reset(
+            agent="kiro",
+            dest_root=dest,
+            doc_field="steering_file",
+            doc_plan=doc_plan,
+            removable_names=removable,
+            skills_count=len(skills),
+            commands_count=len(commands),
+            force=force,
+            dry_run=dry_run,
+        )
+
+    skill_names = [s.name for s in skills]
+    copied_skills = [(s.name, s.path) for s in skills]
+    generated_skills = [
+        (
+            c.name,
+            migrate_to_kiro.command_wrapper_content(repo_root, c, skill_names, toolkit_name),
+        )
+        for c in commands
+    ]
+    doc_plan = _plan_managed_doc_install(
+        steering_path,
+        migrate_to_kiro.build_steering_block(repo_root),
+        migrate_to_kiro.GENERATED_STEERING_BEGIN,
+        migrate_to_kiro.GENERATED_STEERING_END,
+        "Kiro steering block from CLAUDE.md",
+    )
+    return _run_skill_agent_install(
+        agent="kiro",
+        dest_root=dest,
+        doc_field="steering_file",
+        doc_plan=doc_plan,
+        copied_skills=copied_skills,
+        generated_skills=generated_skills,
+        skills_count=len(skills),
+        commands_count=len(commands),
+        force=force,
+        dry_run=dry_run,
+        next_steps=[
+            "Run `kiro-cli chat` (from the toolkit root to load steering, or anywhere for global skills).",
+            "Re-run `uv run scripts/setup_agent.py --agent kiro --force` after CLAUDE.md changes.",
+        ],
+    )
 
 
 def _merge_opencode_config(
@@ -678,9 +1272,44 @@ def setup_mcp(
 def validate_args(args: argparse.Namespace) -> None:
     if not args.detect and args.agent is None:
         raise SetupError(
-            "Specify --agent <opencode|mcp> or --detect.",
+            "Specify --agent <codex|kiro|opencode|mcp> or --detect.",
             exit_code=2,
             hint="uv run scripts/setup_agent.py --detect",
+        )
+
+    if args.workspace_skills and args.agent != "kiro":
+        raise SetupError(
+            "--workspace-skills only applies to --agent kiro.",
+            exit_code=2,
+            hint="uv run scripts/setup_agent.py --agent kiro --workspace-skills --force",
+        )
+
+    if args.dest is not None and args.agent not in ("codex", "kiro"):
+        raise SetupError(
+            "--dest only applies to --agent codex or --agent kiro.",
+            exit_code=2,
+            hint="Use --target for --agent opencode or --agent mcp.",
+        )
+
+    if args.map_file is not None and args.agent not in ("codex", "kiro"):
+        raise SetupError(
+            "--map-file only applies to --agent codex or --agent kiro.",
+            exit_code=2,
+            hint="uv run scripts/setup_agent.py --agent codex --map-file codex/migration_map.json --dry-run",
+        )
+
+    if args.target is not None and args.agent not in ("opencode", "mcp"):
+        raise SetupError(
+            "--target only applies to --agent opencode or --agent mcp.",
+            exit_code=2,
+            hint="Use --dest to override the skills directory for --agent codex or --agent kiro.",
+        )
+
+    if args.server_name is not None and args.agent not in ("opencode", "mcp"):
+        raise SetupError(
+            "--server-name only applies to --agent opencode or --agent mcp.",
+            exit_code=2,
+            hint="uv run scripts/setup_agent.py --agent mcp --server-name video-toolkit",
         )
 
     if args.allow_submit and args.agent != "opencode":
@@ -724,8 +1353,18 @@ def format_human_report(payload: dict[str, Any]) -> str:
         agent = result["agent"]
         lines.append("")
         lines.append(f"Agent setup ({agent}): {result['status']}")
+        if "dest" in result:
+            lines.append(f"  dest: {result['dest']}")
         if "path" in result:
             lines.append(f"  config: {result['path']}")
+        if "agents_file" in result:
+            lines.append(f"  agents_file: {result['agents_file']}")
+        if "steering_file" in result:
+            lines.append(f"  steering_file: {result['steering_file']}")
+        if "skills_count" in result:
+            lines.append(f"  skills: {result['skills_count']}")
+        if "commands_count" in result:
+            lines.append(f"  commands: {result['commands_count']}")
         if result.get("diff"):
             lines.append("")
             lines.append("Changes:")
@@ -765,7 +1404,26 @@ def run(argv: list[str] | None = None) -> int:
         if args.detect:
             payload["detected_agents"] = detect_installed_agents()
 
-        if args.agent == "opencode":
+        if args.agent == "codex":
+            payload["result"] = setup_codex(
+                repo_root,
+                dest_root=args.dest,
+                map_file=args.map_file,
+                force=args.force,
+                dry_run=args.dry_run,
+                reset=args.reset,
+            )
+        elif args.agent == "kiro":
+            payload["result"] = setup_kiro(
+                repo_root,
+                dest_root=args.dest,
+                map_file=args.map_file,
+                workspace_skills=args.workspace_skills,
+                force=args.force,
+                dry_run=args.dry_run,
+                reset=args.reset,
+            )
+        elif args.agent == "opencode":
             payload["result"] = setup_opencode(
                 repo_root,
                 target=args.target,
@@ -806,6 +1464,8 @@ def run(argv: list[str] | None = None) -> int:
                 err_obj["diff"] = exc.preview
             if exc.planned_config is not None:
                 err_obj["planned_config"] = exc.planned_config
+            if exc.plan is not None:
+                err_obj["plan"] = exc.plan
             if exc.hint:
                 err_obj["hint"] = exc.hint
             print(json.dumps(err_obj, indent=2))

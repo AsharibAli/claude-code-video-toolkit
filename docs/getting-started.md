@@ -69,20 +69,22 @@ No API keys needed. Edit `src/config/sprint-config.ts` to customize content.
 
    Or configure manually: `cp .env.example .env` and edit with your API keys.
 
-## Optional: OpenCode and MCP Config Setup
+## Optional: Agent Setup (Codex, Kiro, OpenCode, MCP)
 
-If you connect OpenCode or another stdio MCP client to this checkout, generate its configuration with the real local checkout path and check local prerequisites using `scripts/setup_agent.py`:
+If you use a coding agent other than Claude Code, `scripts/setup_agent.py` checks local prerequisites, detects installed agent CLIs, and configures Codex, Kiro, OpenCode or a generic stdio MCP client from one command:
 
 ```bash
 uv run scripts/setup_agent.py --detect
+uv run scripts/setup_agent.py --agent codex --force
+uv run scripts/setup_agent.py --agent kiro --force
 uv run scripts/setup_agent.py --agent opencode --target /path/to/workdir
 uv run scripts/setup_agent.py --agent mcp
 uv run scripts/setup_agent.py --agent mcp --target /path/to/mcp.json --force
 ```
 
-When a target config file already exists and differs, the script shows a unified diff of the planned changes and changes nothing until you pass `--force`. Into a file you already have, it adds only the toolkit's server and its own tool permissions, with submit, cancel and resume denied unless you pass `--allow-submit`. `--reset` removes them again under the same rule, `--dry-run` previews and `--json` gives machine-readable output. Prerequisite checks only report what is installed; installing Node, `uv` or FFmpeg stays with you.
+Nothing that already exists is overwritten or deleted without first showing the planned changes and receiving `--force` (both for installs and for `--reset`). For OpenCode, merging into a file you already have adds only the toolkit's server and its own tool permissions, with submit, cancel and resume denied unless you pass `--allow-submit`. Use `--dry-run` to preview and `--json` for machine-readable output. Prerequisite checks only report what is installed; installing Node, `uv` or FFmpeg stays with you.
 
-The Codex and Kiro setups below still use their own scripts, `scripts/migrate_to_codex.py` and `scripts/migrate_to_kiro.py`.
+The standalone Codex and Kiro migration scripts (`scripts/migrate_to_codex.py` and `scripts/migrate_to_kiro.py`) keep working as documented below.
 
 ## Optional: Codex Setup
 
