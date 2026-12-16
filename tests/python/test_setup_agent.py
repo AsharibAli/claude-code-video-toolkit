@@ -1,5 +1,7 @@
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -601,6 +603,66 @@ class SetupAgentTests(unittest.TestCase):
                     self.assertFalse((dest / name).is_symlink())
                     self.assertTrue((dest / name / "SKILL.md").exists())
                 self.assertEqual("linked\n", (linked / "SKILL.md").read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(
+        sys.platform == "win32" and hasattr(os.path, "isjunction"),
+        "Windows directory junctions only",
+    )
+    def test_windows_junction_skill_is_replaced_without_touching_its_target(self):
+        for agent in ("codex", "kiro"):
+            with self.subTest(agent=agent), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                fake_repo = _make_fake_repo(base / "repo")
+                dest = base / "skills"
+                dest.mkdir()
+                linked = base / "elsewhere"
+                linked.mkdir()
+                (linked / "SKILL.md").write_text("junction target\n", encoding="utf-8")
+                gone = base / "gone"
+                gone.mkdir()
+
+                for link_path, target_path in (
+                    (dest / "demo-skill", fake_repo / ".claude" / "skills" / "demo-skill"),
+                    (dest / "video", linked),
+                ):
+                    res = subprocess.run(
+                        ["cmd", "/c", "mklink", "/J", str(link_path), str(target_path)],
+                        capture_output=True,
+                        text=True,
+                    )
+                    if res.returncode != 0:
+                        self.skipTest(f"junctions not available: {res.stderr.strip()}")
+                dangling = dest / "video-toolkit" if agent == "codex" else None
+                if dangling is not None:
+                    res = subprocess.run(
+                        ["cmd", "/c", "mklink", "/J", str(dangling), str(gone)],
+                        capture_output=True,
+                        text=True,
+                    )
+                    if res.returncode != 0:
+                        self.skipTest(f"junctions not available: {res.stderr.strip()}")
+                    gone.rmdir()
+
+                common = ["--agent", agent, "--repo-root", str(fake_repo), "--dest", str(dest)]
+
+                # Reset never deletes a junction, even when its target matches this checkout.
+                code, out, stderr = self._run_cli([*common, "--reset", "--force", "--json"])
+                self.assertEqual(0, code, stderr)
+                kept = json.loads(out)["result"]["plan"]["keep"]
+                self.assertIn("demo-skill", kept)
+                self.assertIn("video", kept)
+                self.assertTrue(os.path.isjunction(dest / "demo-skill"))
+                self.assertTrue(os.path.isjunction(dest / "video"))
+
+                # Force install replaces the differing/dangling junctions without touching targets.
+                code, _, stderr = self._run_cli([*common, "--force"])
+                self.assertEqual(0, code, stderr)
+                self.assertFalse(os.path.isjunction(dest / "video"))
+                self.assertTrue((dest / "video" / "SKILL.md").exists())
+                self.assertEqual("junction target\n", (linked / "SKILL.md").read_text(encoding="utf-8"))
+                if dangling is not None:
+                    self.assertFalse(os.path.isjunction(dangling))
+                    self.assertTrue((dangling / "SKILL.md").exists())
 
     def test_kiro_fresh_install_idempotent_workspace_skills_and_reset_guard(self):
         with tempfile.TemporaryDirectory() as tmp:

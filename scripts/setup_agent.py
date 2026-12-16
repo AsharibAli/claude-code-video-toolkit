@@ -431,9 +431,16 @@ def _skill_state(target: Path, source: Path | str) -> str:
     return "match" if same else "differs"
 
 
+def _is_link_or_junction(target: Path) -> bool:
+    if target.is_symlink():
+        return True
+    isjunction = getattr(os.path, "isjunction", None)
+    return bool(isjunction and isjunction(target))
+
+
 def _clear_skill_target(target: Path) -> None:
-    """Make way for a skill. A link is unlinked, so the folder it points to is untouched."""
-    if target.is_symlink() or target.is_file():
+    """Make way for a skill. A link or Windows junction is unlinked, so its target is untouched."""
+    if _is_link_or_junction(target) or target.is_file():
         target.unlink()
     elif target.exists():
         remove_dir(target, dry_run=False)
@@ -735,7 +742,7 @@ def _run_skill_agent_reset(
         state = _skill_state(target, source)
         if state == "missing":
             continue
-        if state == "match" and not target.is_symlink():
+        if state == "match" and not _is_link_or_junction(target):
             existing_dirs.append(name)
         else:
             kept_names.append(name)
