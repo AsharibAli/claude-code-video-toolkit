@@ -37,6 +37,7 @@ its own page, so read the one the job needs.
 | Local Blender exits before an Eevee still | [Mac graphics and startup checks](blender/discoveries/local-checks.md) |
 | Checking a small feature in a saved orthographic shot | [Render a detail](blender/discoveries/ortho-detail.md) |
 | A swept mesh disappears at a flat rim | [Repeated ring centres](blender/discoveries/sweep-endpoints.md) |
+| Paint that follows a deforming surface | [A small painted mark](blender/discoveries/painted-mark.md) |
 | Checking finger contact and slip on a moving prop | [Grasp diagnostics](blender/discoveries/grasp-contact.md) |
 | Inspecting bend and angular speed across adjacent frames | [Joint motion](blender/discoveries/joint-motion.md) |
 | Choosing a worker for a pose, a sequence or a portrait batch | [Complete session times and costs](blender/benchmarks/workloads.md) |
