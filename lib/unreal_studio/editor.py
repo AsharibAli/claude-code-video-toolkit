@@ -47,7 +47,7 @@ def setup():
         raise RuntimeError("new level failed")
 
 
-def finish(label, rgb, emissive=False):
+def finish(label, rgb, emissive=False, *, surface=None):
     path = "/Game/" + label
     if asset.does_asset_exist(path):
         return ue.load_asset(path)
@@ -64,6 +64,16 @@ def finish(label, rgb, emissive=False):
     )
     if not edit.connect_material_property(color, "", output):
         raise RuntimeError("Could not connect material color")
+    if surface is not None:
+        metallic, roughness = surface
+        for prop, value in (
+            (ue.MaterialProperty.MP_METALLIC, metallic),
+            (ue.MaterialProperty.MP_ROUGHNESS, roughness),
+        ):
+            node = edit.create_material_expression(mat, ue.MaterialExpressionConstant)
+            node.set_editor_property("r", value)
+            if not edit.connect_material_property(node, "", prop):
+                raise RuntimeError("Could not connect surface property")
     edit.recompile_material(mat)
     asset.save_loaded_asset(mat)
     return mat
@@ -99,6 +109,9 @@ def apply(scene):
         obj.set_actor_location(pos, False, True)
         if kind == "light":
             light = obj.get_component_by_class(ue.PointLightComponent)
+            # A previous apply can have changed the component before failing
+            # on a later actor. Reset from the incoming scene alone.
+            light.set_editor_property("source_radius", float(spec.get("source_radius", 0)))
             light.set_intensity(spec["intensity"])
             light.set_light_color(ue.LinearColor(*spec["color"], 1.0), False)
         elif kind == "camera":
