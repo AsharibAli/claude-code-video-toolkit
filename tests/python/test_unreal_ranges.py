@@ -1,4 +1,5 @@
 from pathlib import Path
+import struct
 import sys
 import unittest
 from unittest.mock import patch
@@ -63,6 +64,16 @@ class Ranges(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 plan_ranges([(0, "a")], {"a": offset}, stop, before=handle)
+
+    def test_fractional_play_length_at_last_window(self):
+        first, bounds = dialogue_window(2886, 2887, 2887)
+        self.assertEqual(bounds, (149, 150))
+        seconds = struct.unpack("f", struct.pack("f", 2887 / 30))[0]
+        self.assertLess(seconds * 30 + 1e-4, 2887)
+        self.assertEqual(clip_ticks(first, seconds, 24000, 1), first * 800)
+        for shorter in (seconds - 1e-6, seconds - 1 / 30):
+            with self.assertRaises(ValueError):
+                clip_ticks(first, shorter, 24000, 1)
 
     def test_exact_ticks(self):
         for frame in (0, 1, 149, 150, 300, 750):
