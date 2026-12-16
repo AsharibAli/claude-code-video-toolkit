@@ -37,3 +37,22 @@ The controller now writes a private `scratch/unreal-leases/<lease>.cast.json` be
 - Keep the receipt private. Never create it by hand to resume an interrupted import. A failed subsequent level save still requires the existing incomplete-save recovery procedure.
 
 For the listening shot the new set changed the background, palette and shading. Comparing raw pixels to the previous film would penalise those changes. Instead, confirm the authored head, eye, gaze and mouth positions at every source frame and compare movement in the rendered face crop. In this fixed-camera test we searched five frames either side of the intended timing. The initial glance, eye lift and release all matched best at zero shift. This checks timing only. Watch the entire cut with sound before judging the performance.
+
+## Fit a shot near the end of a long action
+
+A 96 second animation imported as a single action on Linux. We compared the imported joint names, material slots and duration with the source. A second angle reused the saved receipt and the same FBX. This exercises the normal path through the receipt changes. Interruptions were tested offline.
+
+A fixed six frames of lead can push a long shot outside its sequence. It can also leave too few source frames for a full sequence at the end of the action. For an independent camera setup use the offline helper from the repository root.
+
+```sh
+PYTHONPATH=lib/unreal_studio python3 - <<'PY'
+from stage import dialogue_window
+
+offset, bounds = dialogue_window(2746, 2880, 2880, lead=6)
+assert (offset, bounds) == (2730, (16, 150))
+PY
+```
+
+Use `--clip-start 2730 --bounds 16 150`. The last rendered source frame is 2879. Count only the action, excluding titles and the repeated closing key. Lead is a preferred position within the window. The helper moves the window earlier at the end and later when little room remains before a long shot. It preserves the exact requested interval. Check the camera at the returned local frames because the orbit runs across all 150 frames. For a returning shot that must keep a shared orbit use `plan_ranges` with the original offsets.
+
+Check the extremes of motion as well as the contact pose. Our first close angle cut through the performer's head during the rise. The contact itself looked fine. For a held landing, compare the support surface and the sole in the same space, including the offset of the moving hand from its joint. A glowing ornament near the support gave the wrong reference height. Review the rendered silhouettes after the source checks.

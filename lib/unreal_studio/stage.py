@@ -41,6 +41,18 @@ def render_range(profile, bounds=None):
     return tuple(bounds)
 
 
+def dialogue_window(first, stop, total, lead=0):
+    """Fit one half-open source interval into a complete Arc, all in frames."""
+    if not all(type(v) is int and v >= 0 for v in (first, stop, total, lead)):
+        raise ValueError("Expected nonnegative integer frame counts")
+    if total < ARC_FRAMES or not first < stop <= total or stop - first > ARC_FRAMES:
+        raise ValueError("Choose one shot inside a complete animation window")
+    earliest = max(0, stop - ARC_FRAMES)
+    latest = min(first, total - ARC_FRAMES)
+    offset = min(latest, max(earliest, first - lead))
+    return offset, (first - offset, stop - offset)
+
+
 def plan_ranges(cuts, setup_starts, stop, before=0, after=0):
     """Map story cuts to one half-open sequence range per setup at 30 fps."""
     if not all(type(v) is int and v >= 0 for v in (stop, before, after)):

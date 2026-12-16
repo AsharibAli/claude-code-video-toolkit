@@ -6,10 +6,35 @@ import argparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import unreal_controller as controller
-from stage import clip_ticks, plan_ranges
+from stage import clip_ticks, dialogue_window, plan_ranges
 
 
 class Ranges(unittest.TestCase):
+    def test_fit_dialogue_window(self):
+        for first, stop, expected in [
+            (0, 150, (0, (0, 150))),
+            (3, 21, (0, (3, 21))),
+            (512, 650, (506, (6, 144))),
+            (512, 661, (511, (1, 150))),
+            (2746, 2880, (2730, (16, 150))),
+            (2879, 2880, (2730, (149, 150))),
+        ]:
+            with self.subTest(first=first, stop=stop):
+                actual = dialogue_window(first, stop, 2880, lead=6)
+                self.assertEqual(actual, expected)
+                offset, (a, b) = actual
+                self.assertEqual((offset + a, offset + b), (first, stop))
+                self.assertEqual(clip_ticks(offset, 96, 24000, 1), 800 * offset)
+
+    def test_reject_incomplete_window(self):
+        for args in [
+            (0, 1, 149), (0, 151, 500), (10, 10, 300), (20, 19, 300),
+            (-1, 2, 300), (1, 151, 150), (False, 1, 150),
+            (0, 1, 150.0), (0, 1, 150, -1), (0, 1, 150, True),
+        ]:
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                dialogue_window(*args)
+
     def test_returning_setup_and_handles(self):
         cuts = [(0, "wide"), (92, "detail"), (100, "wide"), (150, "next")]
         offsets = {"wide": 0, "detail": 0, "next": 150}
