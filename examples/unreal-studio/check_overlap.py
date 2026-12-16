@@ -53,6 +53,11 @@ def overlaps(scene, first, second, start, end):
     for number in range(start, end + 1):
         scene.frame_set(number)
         obj = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        if not obj.is_evaluated or not mesh.visible_get() or obj.hide_viewport:
+            raise ValueError(f"Mesh unavailable in viewport on frame {number}")
+        for modifier in obj.modifiers:
+            if not modifier.show_viewport or modifier.object is None:
+                raise ValueError(f"Inactive armature on frame {number}")
         vertices = [v.co.copy() for v in obj.data.vertices]
         x = BVHTree.FromPolygons(vertices, a)
         y = BVHTree.FromPolygons(vertices, b)

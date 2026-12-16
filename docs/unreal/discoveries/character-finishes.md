@@ -49,6 +49,6 @@ blender -b --factory-startup --disable-autoexec rig.blend --python-exit-code 1 \
   -P examples/unreal-studio/check_overlap.py -- Shell Fin 139 450
 ```
 
-Choose disjoint groups with unit weights covering whole faces. Use an object in the active view layer with fixed topology and only armature modifiers. Check that the animation runs without scripted drivers. The example builds two bounding volume hierarchies from evaluated vertices in the same mesh space at each frame. It prints a JSON line with the sampled count and hit frames. Treat any nonzero exit as a failed check.
+Choose disjoint groups with unit weights covering whole faces. Use a visible object in the active view layer with fixed topology and only armature modifiers. Keep each armature modifier enabled in the viewport. Check that the animation runs without scripted drivers and matches the export. The example builds two bounding volume hierarchies from evaluated vertices in the same mesh space at each frame. It prints a JSON line with the sampled count and hit frames. Treat any nonzero exit as a failed check.
 
 This is a surface intersection test. Complete containment, grazing contact, coplanar faces, motion between frames and changes during import can escape it. Review the rendered silhouettes and test intended contacts separately. The [small fixture](../../../tests/python/test_unreal_overlap.py) checks for an intersection on the middle frame of three.

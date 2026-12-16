@@ -40,6 +40,23 @@ for args in [("left","right",3,2), ("left","left",1,2), ("left","absent",1,3)]:
     except ValueError:
         continue
     raise AssertionError(args)
+def must_reject(message):
+    try:
+        overlaps(scene, "left", "right", 1, 1)
+    except ValueError as exc:
+        assert message in str(exc), exc
+    else:
+        raise AssertionError(message)
+
+obj.hide_viewport = True
+must_reject("viewport")
+obj.hide_viewport = False
+rig = bpy.data.objects.new("Rig", bpy.data.armatures.new("Rig"))
+scene.collection.objects.link(rig)
+modifier = obj.modifiers.new("Rig", "ARMATURE")
+modifier.object = rig
+modifier.show_viewport = False
+must_reject("Inactive armature")
 print("overlap fixture passed")
 """
 
