@@ -392,6 +392,9 @@ def _read_json_object(path: Path) -> tuple[str, dict[str, Any]]:
 def _collect_tree_files(root: Path) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     for item in sorted(root.rglob("*")):
+        # Finder and Python leave these behind; they don't make a skill the user's own.
+        if item.name == ".DS_Store" or "__pycache__" in item.parts:
+            continue
         if item.is_file():
             rel = item.relative_to(root).as_posix()
             files[rel] = item.read_bytes()
@@ -414,6 +417,26 @@ def _dir_matches_single_file(dest_dir: Path, filename: str, expected_text: str) 
         return (dest_dir / filename).read_text(encoding="utf-8") == expected_text
     except UnicodeDecodeError:
         return False
+
+
+def _skill_state(target: Path, source: Path | str) -> str:
+    """Compare a skill folder with what this checkout installs (a folder to copy, or
+    the text of a generated SKILL.md): "missing", "match" or "differs"."""
+    if not os.path.lexists(target):
+        return "missing"
+    if isinstance(source, Path):
+        same = _dir_matches_source(target, source)
+    else:
+        same = _dir_matches_single_file(target, "SKILL.md", source)
+    return "match" if same else "differs"
+
+
+def _clear_skill_target(target: Path) -> None:
+    """Make way for a skill. A link is unlinked, so the folder it points to is untouched."""
+    if target.is_symlink() or target.is_file():
+        target.unlink()
+    elif target.exists():
+        remove_dir(target, dry_run=False)
 
 
 def _plan_managed_doc_install(
@@ -531,6 +554,7 @@ def _format_skill_reset_preview(
     dest_root: Path,
     doc_plan: dict[str, Any],
     remove_names: list[str],
+    keep_names: list[str],
 ) -> str:
     lines = [
         f"dest: {dest_root}",
@@ -538,6 +562,12 @@ def _format_skill_reset_preview(
     ]
     if remove_names:
         lines.append(f"remove ({len(remove_names)}): {', '.join(remove_names)}")
+    if keep_names:
+        lines.append(
+            f"keep ({len(keep_names)}): {', '.join(keep_names)} "
+            "(not what this checkout installs: your own, edited, or from another toolkit version; "
+            "delete by hand if you don't want them)"
+        )
     return "\n".join(lines)
 
 
@@ -562,11 +592,11 @@ def _run_skill_agent_install(
     generated_actions: list[tuple[str, str, str]] = []
 
     for name, src_dir in copied_skills:
-        target = dest_root / name
-        if not target.exists():
+        state = _skill_state(dest_root / name, src_dir)
+        if state == "missing":
             action = "create"
             create_names.append(name)
-        elif _dir_matches_source(target, src_dir):
+        elif state == "match":
             action = "up_to_date"
             up_to_date_names.append(name)
         else:
@@ -575,11 +605,11 @@ def _run_skill_agent_install(
         copied_actions.append((name, src_dir, action))
 
     for name, content in generated_skills:
-        target = dest_root / name
-        if not target.exists():
+        state = _skill_state(dest_root / name, content)
+        if state == "missing":
             action = "create"
             create_names.append(name)
-        elif _dir_matches_single_file(target, "SKILL.md", content):
+        elif state == "match":
             action = "up_to_date"
             up_to_date_names.append(name)
         else:
@@ -659,12 +689,14 @@ def _run_skill_agent_install(
         for name, src_dir, action in copied_actions:
             if action == "up_to_date":
                 continue
-            copy_tree(src_dir, dest_root / name, force=(action == "overwrite"), dry_run=False)
+            _clear_skill_target(dest_root / name)
+            copy_tree(src_dir, dest_root / name, force=False, dry_run=False)
         for name, content, action in generated_actions:
             if action == "up_to_date":
                 continue
             target = dest_root / name
-            ensure_clean_dir(target, force=(action == "overwrite"), dry_run=False)
+            _clear_skill_target(target)
+            ensure_clean_dir(target, force=False, dry_run=False)
             write_text(target / "SKILL.md", content, dry_run=False)
 
     return {
@@ -688,15 +720,25 @@ def _run_skill_agent_reset(
     dest_root: Path,
     doc_field: str,
     doc_plan: dict[str, Any],
-    removable_names: list[str],
+    toolkit_skills: list[tuple[str, Path | str]],
     skills_count: int,
     commands_count: int,
     force: bool,
     dry_run: bool,
 ) -> dict[str, Any]:
-    existing_dirs = sorted(
-        name for name in removable_names if (dest_root / name).exists() and (dest_root / name).is_dir()
-    )
+    # Names like "video" and "design" are common, so a name is not proof that a skill is
+    # ours. Only a folder that still holds what this checkout installs is removed.
+    existing_dirs: list[str] = []
+    kept_names: list[str] = []
+    for name, source in sorted(toolkit_skills, key=lambda item: item[0]):
+        target = dest_root / name
+        state = _skill_state(target, source)
+        if state == "missing":
+            continue
+        if state == "match" and not target.is_symlink():
+            existing_dirs.append(name)
+        else:
+            kept_names.append(name)
     doc_changes = doc_plan["action"] in ("update", "delete")
 
     plan_obj: dict[str, Any] = {
@@ -707,10 +749,18 @@ def _run_skill_agent_reset(
             "summary": doc_plan["summary"],
         },
         "remove": existing_dirs,
+        "keep": kept_names,
     }
+    preview = _format_skill_reset_preview(
+        dest_root=dest_root,
+        doc_plan=doc_plan,
+        remove_names=existing_dirs,
+        keep_names=kept_names,
+    )
 
     if not existing_dirs and not doc_changes:
         return {
+            **({"diff": preview} if kept_names else {}),
             "agent": agent,
             "action": "reset",
             "dry_run": dry_run,
@@ -721,12 +771,6 @@ def _run_skill_agent_reset(
             "commands_count": commands_count,
             "plan": plan_obj,
         }
-
-    preview = _format_skill_reset_preview(
-        dest_root=dest_root,
-        doc_plan=doc_plan,
-        remove_names=existing_dirs,
-    )
 
     if dry_run:
         return {
@@ -799,27 +843,6 @@ def setup_codex(
     )
     agents_path = repo_root / "AGENTS.md"
 
-    if reset:
-        removable = sorted({s.name for s in skills} | {c.name for c in commands} | {"video-toolkit"})
-        doc_plan = _plan_managed_doc_reset(
-            agents_path,
-            migrate_to_codex.GENERATED_AGENTS_BEGIN,
-            migrate_to_codex.GENERATED_AGENTS_END,
-            "Codex block",
-            delete_if_empty=False,
-        )
-        return _run_skill_agent_reset(
-            agent="codex",
-            dest_root=dest,
-            doc_field="agents_file",
-            doc_plan=doc_plan,
-            removable_names=removable,
-            skills_count=len(skills),
-            commands_count=len(commands),
-            force=force,
-            dry_run=dry_run,
-        )
-
     skill_names = [s.name for s in skills]
     command_names = [c.name for c in commands]
     copied_skills = [(s.name, s.path) for s in skills]
@@ -834,6 +857,27 @@ def setup_codex(
         "video-toolkit",
         migrate_to_codex.overview_skill_content(repo_root, command_names, skill_names, toolkit_name),
     ))
+
+    if reset:
+        doc_plan = _plan_managed_doc_reset(
+            agents_path,
+            migrate_to_codex.GENERATED_AGENTS_BEGIN,
+            migrate_to_codex.GENERATED_AGENTS_END,
+            "Codex block",
+            delete_if_empty=False,
+        )
+        return _run_skill_agent_reset(
+            agent="codex",
+            dest_root=dest,
+            doc_field="agents_file",
+            doc_plan=doc_plan,
+            toolkit_skills=[*copied_skills, *generated_skills],
+            skills_count=len(skills),
+            commands_count=len(commands),
+            force=force,
+            dry_run=dry_run,
+        )
+
     doc_plan = _plan_managed_doc_install(
         agents_path,
         migrate_to_codex.build_agents_block(repo_root),
@@ -888,8 +932,17 @@ def setup_kiro(
         dest = (Path.home() / ".kiro" / "skills").expanduser().resolve()
     steering_path = repo_root / ".kiro" / "steering" / migrate_to_kiro.STEERING_FILE_NAME
 
+    skill_names = [s.name for s in skills]
+    copied_skills = [(s.name, s.path) for s in skills]
+    generated_skills = [
+        (
+            c.name,
+            migrate_to_kiro.command_wrapper_content(repo_root, c, skill_names, toolkit_name),
+        )
+        for c in commands
+    ]
+
     if reset:
-        removable = sorted({s.name for s in skills} | {c.name for c in commands})
         doc_plan = _plan_managed_doc_reset(
             steering_path,
             migrate_to_kiro.GENERATED_STEERING_BEGIN,
@@ -902,22 +955,13 @@ def setup_kiro(
             dest_root=dest,
             doc_field="steering_file",
             doc_plan=doc_plan,
-            removable_names=removable,
+            toolkit_skills=[*copied_skills, *generated_skills],
             skills_count=len(skills),
             commands_count=len(commands),
             force=force,
             dry_run=dry_run,
         )
 
-    skill_names = [s.name for s in skills]
-    copied_skills = [(s.name, s.path) for s in skills]
-    generated_skills = [
-        (
-            c.name,
-            migrate_to_kiro.command_wrapper_content(repo_root, c, skill_names, toolkit_name),
-        )
-        for c in commands
-    ]
     doc_plan = _plan_managed_doc_install(
         steering_path,
         migrate_to_kiro.build_steering_block(repo_root),

@@ -537,6 +537,71 @@ class SetupAgentTests(unittest.TestCase):
             self.assertFalse((dest / "demo-skill").exists())
             self.assertEqual("my personal video skill\n", collision.read_text(encoding="utf-8"))
 
+    def test_reset_keeps_a_skill_the_toolkit_did_not_install(self):
+        for agent in ("codex", "kiro"):
+            with self.subTest(agent=agent), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                fake_repo = _make_fake_repo(base / "repo")
+                dest = base / "skills"
+                common = ["--agent", agent, "--repo-root", str(fake_repo), "--dest", str(dest)]
+
+                # The user's own "video" skill, with nothing of ours installed.
+                own = dest / "video" / "SKILL.md"
+                own.parent.mkdir(parents=True)
+                own.write_text("my personal video skill\n", encoding="utf-8")
+                code, out, stderr = self._run_cli([*common, "--reset", "--force", "--json"])
+                self.assertEqual(0, code, stderr)
+                result = json.loads(out)["result"]
+                self.assertEqual("nothing_to_remove", result["status"])
+                self.assertEqual(["video"], result["plan"]["keep"])
+                self.assertEqual("my personal video skill\n", own.read_text(encoding="utf-8"))
+
+                # Installed skills go, except one the user has edited since. Files that
+                # Finder or Python add do not count as an edit.
+                code, _, stderr = self._run_cli([*common, "--force"])
+                self.assertEqual(0, code, stderr)
+                own.write_text("edited since\n", encoding="utf-8")
+                (dest / "demo-skill" / ".DS_Store").write_bytes(b"x")
+                code, out, stderr = self._run_cli([*common, "--reset", "--force", "--json"])
+                self.assertEqual(0, code, stderr)
+                result = json.loads(out)["result"]
+                self.assertEqual(["video"], result["plan"]["keep"])
+                self.assertIn("keep (1): video", result["diff"])
+                self.assertFalse((dest / "demo-skill").exists())
+                self.assertEqual("edited since\n", own.read_text(encoding="utf-8"))
+
+    def test_linked_skill_is_replaced_without_touching_its_target(self):
+        for agent in ("codex", "kiro"):
+            with self.subTest(agent=agent), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                fake_repo = _make_fake_repo(base / "repo")
+                dest = base / "skills"
+                dest.mkdir()
+                linked = base / "elsewhere"
+                linked.mkdir()
+                (linked / "SKILL.md").write_text("linked\n", encoding="utf-8")
+                try:
+                    (dest / "demo-skill").symlink_to(linked, target_is_directory=True)
+                    (dest / "video").symlink_to(base / "gone", target_is_directory=True)
+                except OSError as exc:
+                    self.skipTest(f"symlinks not available: {exc}")
+                common = ["--agent", agent, "--repo-root", str(fake_repo), "--dest", str(dest)]
+
+                # A link is never removed by a reset, and a dangling one counts as existing.
+                code, out, stderr = self._run_cli([*common, "--reset", "--force", "--json"])
+                self.assertEqual(0, code, stderr)
+                self.assertEqual(["demo-skill", "video"], json.loads(out)["result"]["plan"]["keep"])
+                code, _, stderr = self._run_cli(common)
+                self.assertEqual(1, code)
+                self.assertIn("overwrite (2): demo-skill, video", stderr)
+
+                code, _, stderr = self._run_cli([*common, "--force"])
+                self.assertEqual(0, code, stderr)
+                for name in ("demo-skill", "video"):
+                    self.assertFalse((dest / name).is_symlink())
+                    self.assertTrue((dest / name / "SKILL.md").exists())
+                self.assertEqual("linked\n", (linked / "SKILL.md").read_text(encoding="utf-8"))
+
     def test_kiro_fresh_install_idempotent_workspace_skills_and_reset_guard(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

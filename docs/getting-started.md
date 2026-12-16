@@ -82,7 +82,7 @@ uv run scripts/setup_agent.py --agent mcp
 uv run scripts/setup_agent.py --agent mcp --target /path/to/mcp.json --force
 ```
 
-Nothing that already exists is overwritten or deleted without first showing the planned changes and receiving `--force` (both for installs and for `--reset`). For OpenCode, merging into a file you already have adds only the toolkit's server and its own tool permissions, with submit, cancel and resume denied unless you pass `--allow-submit`. Use `--dry-run` to preview and `--json` for machine-readable output. Prerequisite checks only report what is installed; installing Node, `uv` or FFmpeg stays with you.
+Nothing that already exists is overwritten or deleted without first showing the planned changes and receiving `--force` (both for installs and for `--reset`). A reset removes only the skills that still match what this checkout installs. Your own skills, edited ones and those from another toolkit version are kept and listed. For OpenCode, merging into a file you already have adds only the toolkit's server and its own tool permissions, with submit, cancel and resume denied unless you pass `--allow-submit`. Use `--dry-run` to preview and `--json` for machine-readable output. Prerequisite checks only report what is installed; installing Node, `uv` or FFmpeg stays with you.
 
 The standalone Codex and Kiro migration scripts (`scripts/migrate_to_codex.py` and `scripts/migrate_to_kiro.py`) keep working as documented below.
 
