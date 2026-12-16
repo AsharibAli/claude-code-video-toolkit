@@ -26,6 +26,14 @@ The same licensed build ran on a disposable Secure Cloud RTX 4090 with 160 GB of
 
 Both hosts read the same FBX and stage digests. The imported joint and slot sets matched. Compare only the frames that enter the edit. The Mac proof included handles. The worker delivered the 63 selected frames directly. At 384 by 216 the mean absolute RGB difference was 1.49 levels out of 255. We averaged RGB to grey, excluded 25 columns at left and 39 at right and compared successive frame differences over nine offsets. The strongest normalised correlation was 0.993 at zero shift. This is one shot on one pair of hosts. Recheck other materials, exposure choices and machines separately.
 
-Avoid blind retries. An interrupted first call can leave a linked file, an applied scene or a partial import. If the import never finished, terminate the worker and verify cleanup before arranging a new blank lease. If the call fails after import, the cast receipt may be lost. The reuse path checks the original FBX digest but cannot reconstruct that receipt.
+## Recover after import
+
+A local verification once looked for a previous host's rig after a successful import. The first shot receipt survived, so we compared its joints, material slots and duration with the actual source export and continued without another upload. A failure during sequencing or download could previously lose the entire cast result.
+
+The controller now writes a private `scratch/unreal-leases/<lease>.cast.json` before transfer, immediately after import and after the first level save. Keep it with the original ledger and stage digests. The CLI holds the lease lock during these changes.
+
+- A missing, pending or imported receipt leaves the first save unconfirmed. Stop and verify deletion. An earlier client may have created a worker without this receipt. Finish that lease with the same client or stop it before upgrading.
+- A saved receipt contains the original cast result. Compare it with the expected rig. Check the worker and confirm any failed operation has finished before requesting another angle without the cast option. The controller checks lease, Pod and source identity, then compares the remote file digest again. A receipt cannot prove the editor still has the actor or that a timed out job has ended.
+- Keep the receipt private. Never create it by hand to resume an interrupted import. A failed subsequent level save still requires the existing incomplete-save recovery procedure.
 
 For the listening shot the new set changed the background, palette and shading. Comparing raw pixels to the previous film would penalise those changes. Instead, confirm the authored head, eye, gaze and mouth positions at every source frame and compare movement in the rendered face crop. In this fixed-camera test we searched five frames either side of the intended timing. The initial glance, eye lift and release all matched best at zero shift. This checks timing only. Watch the entire cut with sound before judging the performance.
